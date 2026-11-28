@@ -68,6 +68,11 @@ namespace Silence.View
         readonly List<Shown> shown = new List<Shown>();
         readonly List<Image> rockImages = new List<Image>();
         readonly List<CardView> handViews = new List<CardView>();
+        /// <summary>The hand as shown: grouped by the ship each card comes from. Number keys follow this order.</summary>
+        readonly List<OpenCard> handOrder = new List<OpenCard>();
+        /// <summary>The ship whose card is under the pointer, lit on the table, or -1.</summary>
+        int cardShip = -1;
+        static readonly Color CallSignCol = Skin.Hex("e8c870");
         readonly List<Image> pips = new List<Image>(), sockets = new List<Image>();
         string flash = "";
         float flashUntil;
@@ -460,6 +465,20 @@ namespace Silence.View
                 var col = ship.Side == OpenSide.Player ? PlayerCol : EnemyCol;
                 int heading = sh.Heading;
                 Ring(under, sh.Pos, ship.Radius, i == hoverShip ? Color.white : col, 2f);
+                if (ship.Side == OpenSide.Player && !busy)
+                {
+                    // its call sign under the base, and a bright ring and beam when one of its cards is under the pointer
+                    var under0 = P(sh.Pos) + new Vector2(0f, ship.Radius * U * KY * 1.414f + 26f);
+                    bool lit = i == cardShip;
+                    Callout(under0, CallSign(ship), lit ? Color.white : CallSignCol);
+                    if (lit)
+                    {
+                        Ring(under, sh.Pos, ship.Radius + 350f, CallSignCol, 3f);
+                        Ring(under, sh.Pos, ship.Radius + 700f, new Color(CallSignCol.r, CallSignCol.g, CallSignCol.b, 0.4f), 1f, 2);
+                        var top = Model(sh.Pos);
+                        over.Line(P(sh.Pos), top - new Vector2(0f, 40f), 2f, new Color(CallSignCol.r, CallSignCol.g, CallSignCol.b, 0.8f));
+                    }
+                }
                 // the beam of light the model stands on
                 var foot = P(sh.Pos);
                 under.Quad(foot + new Vector2(-3f, 0f), foot + new Vector2(3f, 0f), foot + new Vector2(1f, -Hover), foot + new Vector2(-1f, -Hover),
@@ -628,7 +647,7 @@ namespace Silence.View
                 plate.gameObject.AddComponent<PointerRelay>().Click = _ => { if (shown[id].Alive && mode == Mode.Idle) { helm = id; Refresh(); } };
                 if (id == helm) Ui.Img(p, "Selected", Skin.Frame, -2, -2, 304, 108, PlayerCol, true);
                 var sh = shown[s.Id];
-                Ui.Label(p, (sh.Alive ? s.Name : s.Name + " - lost").ToUpperInvariant(), Skin.Stencil, 12, sh.Alive ? Skin.Text : Skin.Faint, 14, 12, 190, 14);
+                Ui.Label(p, $"<color=#e8c870>{CallSign(s)}</color>  " + (sh.Alive ? s.Name : s.Name + " - lost").ToUpperInvariant(), Skin.Stencil, 12, sh.Alive ? Skin.Text : Skin.Faint, 14, 12, 190, 14);
                 Ui.Label(p, $"SH {sh.Shields}", Skin.Stencil, 12, Skin.Cyan, 210, 12, 76, 14, TextAlignmentOptions.Right);
                 Ui.Bar(p, "Hull", 12, 32, 170, 14, sh.Hull / (float)s.MaxHull, Skin.Good);
                 Ui.Label(p, $"{sh.Hull}/{s.MaxHull}", Skin.Mono, 12, Skin.Text, 186, 33, 50, 14);
@@ -659,24 +678,45 @@ namespace Silence.View
             }
         }
 
+        /// <summary>A ship's call sign: the first letters of its name's words, or its first two letters ("LP", "OU").</summary>
+        static string CallSign(OpenShip s)
+        {
+            var words = s.Name.Replace("'", "").Split(' ');
+            return (words.Length > 1 ? $"{words[0][0]}{words[1][0]}" : s.Name.Substring(0, Mathf.Min(2, s.Name.Length))).ToUpperInvariant();
+        }
+
         void RebuildHand()
         {
             Ui.Clear(handRoot);
             handViews.Clear();
-            int n = battle.Hand.Count;
+            handOrder.Clear();
+            // grouped by ship, in fleet order, with a gap between ships
+            handOrder.AddRange(battle.Hand.OrderBy(c => c.SourceId).ThenBy(c => battle.Hand.IndexOf(c)));
+            int n = handOrder.Count;
+            int groups = handOrder.Select(c => c.SourceId).Distinct().Count();
+            float slots = (n - 1) + (groups - 1) * 0.6f;
+            float step = Mathf.Min(230f, 1080f / Mathf.Max(1f, slots));
+            float x = 985f - slots * step / 2f;
             for (int i = 0; i < n; i++)
             {
-                var c = battle.Hand[i];
+                var c = handOrder[i];
+                if (i > 0 && c.SourceId != handOrder[i - 1].SourceId) x += step * 0.6f;
                 var src = battle.Get(c.SourceId);
                 var def = new CardDef { Id = c.Art, Name = c.Name, Cost = c.Cost, Type = c.Type, Text = c.Text };
                 var view = CardView.Create(handRoot, def, src.Name, $"iso_{src.Art}_east", c.Cost, c.Text, false);
-                // centred between the command pips and End turn, overlapping when the hand is long
-                float step = Mathf.Min(230f, 1080f / Mathf.Max(1, n - 1));
-                view.Rect.anchoredPosition = new Vector2(Mathf.Round(985f - (n - 1) * step / 2f + i * step), -(c == selected ? 1060f : 1076f));
+                view.Rect.anchoredPosition = new Vector2(Mathf.Round(x), -(c == selected ? 1060f : 1076f));
+                x += step;
                 view.SetPlayable(mode != Mode.Busy && mode != Mode.Over && battle.WhyNot(c) == null, c.Cost);
                 view.SetSelected(c == selected);
+                // the ship's call sign on the card, over the top-left of its picture
+                var badge = Ui.Fill(view.Rect, "CallSign", 22, 64, 46, 22, new Color(0.03f, 0.04f, 0.06f, 0.92f)); // left edge: it stays in view when cards overlap
+                Ui.Img(badge.transform, "Edge", Skin.Frame, -1, -1, 48, 24, CallSignCol, true);
+                Ui.Label(badge.transform, CallSign(src), Skin.Heading, 16, CallSignCol, 0, 3, 46, 18, TextAlignmentOptions.Center);
                 var card = c;
+                int ship = src.Id;
                 view.Clicked = _ => OnCard(card);
+                view.Hovered = v => { v.transform.SetAsLastSibling(); cardShip = ship; Redraw(); hint.text = $"<color=#e8c870>{CallSign(src)}</color>  {card.Name} is {src.Name}'s card. {(battle.WhyNot(card) ?? "")}"; };
+                view.Unhovered = _ => { if (cardShip == ship) { cardShip = -1; Redraw(); ShowHint(); } };
                 handViews.Add(view);
             }
         }
@@ -733,7 +773,7 @@ namespace Silence.View
                 if (kb.tabKey.wasPressedThisFrame) NextHelm();
             }
             for (int i = 0; i < 9; i++)
-                if (kb[Key.Digit1 + i].wasPressedThisFrame && i < battle.Hand.Count) OnCard(battle.Hand[i]);
+                if (kb[Key.Digit1 + i].wasPressedThisFrame && i < handOrder.Count) OnCard(handOrder[i]);
             if (flashUntil > 0 && Time.unscaledTime >= flashUntil)
             {
                 flashUntil = 0;

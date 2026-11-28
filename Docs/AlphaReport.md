@@ -982,3 +982,10 @@ Kade asked for the mock-up's dragged orders and bigger fleets, long-range missil
   no opening course into debris). Bot over 40 seeds: 19 wins, 21 losses, about 20 turns.
 - Checked in Play Mode by script: the fleets, a drag preview, a missile launch and flight, a lost salvo, and a bot
   fight at speed with no errors. Not yet played by hand; the minimap from the mock-up is still to do.
+
+### Which ship a card belongs to (2026-11-28)
+
+Kade found it hard to tell which ship each card came from. Each ship now has a two-letter call sign (LP, CC, MO, OU, QL,
+OH) shown on its cards (top left, so it stays visible when cards overlap), on its panel and under it on the table. The
+hand is grouped by ship with a gap between groups (number keys follow the shown order), and hovering a card lights its
+ship on the table with gold rings and a beam and names it in the hint line. Checked in Play Mode by script.
