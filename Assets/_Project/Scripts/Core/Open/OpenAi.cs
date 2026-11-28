@@ -9,8 +9,37 @@ namespace Silence.Core.Open
     /// </summary>
     public static class OpenAi
     {
-        /// <summary>The shot that would take the most hull, if any gun bears. Ties go to the flagship.</summary>
+        /// <summary>
+        /// The gun shot that would take the most hull, if any gun bears (ties go to the flagship). Then, if its
+        /// launchers have reloaded, a missile salvo at the nearest ship in range, the enemy flagship first.
+        /// </summary>
         public static bool Fire(OpenBattle b, OpenShip ship)
+        {
+            bool fired = FireGuns(b, ship);
+            if (ship.Reload > 0) ship.Reload--;
+            if (ship.Reload > 0) return fired;
+            foreach (var w in ship.Weapons)
+            {
+                if (!w.Missile) continue;
+                OpenShip pick = null;
+                int bestDist = int.MaxValue;
+                foreach (var t in b.Ships)
+                {
+                    if (!t.Alive || t.Side == ship.Side || b.Check(ship, w, t) != Shot.Clear) continue;
+                    int d = OpenMath.Dist(ship.Pos, t.Pos) - (t.Flagship ? 100000 : 0);
+                    if (d >= bestDist) continue;
+                    bestDist = d;
+                    pick = t;
+                }
+                if (pick == null) continue;
+                b.Launch(ship, w, pick);
+                ship.Reload = w.Reload;
+                return true;
+            }
+            return fired;
+        }
+
+        static bool FireGuns(OpenBattle b, OpenShip ship)
         {
             OpenWeapon bestWeapon = null;
             OpenShip bestTarget = null;
@@ -18,7 +47,7 @@ namespace Silence.Core.Open
             foreach (var w in ship.Weapons)
                 foreach (var t in b.Ships)
                 {
-                    if (!t.Alive || t.Side == ship.Side || b.Check(ship, w, t) != Shot.Clear) continue;
+                    if (w.Missile || !t.Alive || t.Side == ship.Side || b.Check(ship, w, t) != Shot.Clear) continue;
                     int rest = Math.Max(0, w.Damage - t.Shields);
                     int hull = Math.Max(0, rest - t.Armor[(int)OpenMath.ArcOf(t.Pos, t.Heading, ship.Pos)]);
                     int score = hull * 4 + w.Damage + (t.Flagship ? 1 : 0);
@@ -59,19 +88,19 @@ namespace Silence.Core.Open
             if (target == null) return;
             int ideal = ship.Broadsider ? 4000 : 3000;
             int bestHeading = ship.Heading, bestSpeed = 0, bestScore = int.MinValue;
-            for (int speed = Math.Max(0, ship.Speed - 1); speed <= Math.Min(ship.MaxSpeed, ship.Speed + 1); speed++)
+            for (int speed = Math.Max(0, ship.Speed - OpenBattle.SpeedStep); speed <= Math.Min(ship.MaxSpeed, ship.Speed + OpenBattle.SpeedStep); speed++)
             {
                 int limit = b.HelmTurn(ship, speed);
                 for (int off = -limit; off <= limit; off += OpenMath.HeadingStep)
                 {
                     int h = OpenMath.Norm(ship.Heading + off);
-                    var end = b.Trace(ship, h, speed * OpenMath.Span, out var stop);
+                    var end = b.Trace(ship, ship.Heading, h, speed * OpenMath.Span, out var stop);
                     if (stop != Stop.None) continue; // never plan a collision
                     int score = -Math.Abs(OpenMath.Dist(end, target.Pos) - ideal) / 10;
                     int shot = 0;
                     foreach (var w in ship.Weapons)
                         foreach (var t in b.Ships)
-                            if (t.Alive && t.Side != ship.Side && b.Check(end, h, w, t) == Shot.Clear) shot = Math.Max(shot, 600 + w.Damage * 10);
+                            if (!w.Missile && t.Alive && t.Side != ship.Side && b.Check(end, h, w, t) == Shot.Clear) shot = Math.Max(shot, 600 + w.Damage * 10);
                     if (shot > 0) score += shot;
                     else
                     {
@@ -104,6 +133,9 @@ namespace Silence.Core.Open
                 if (s.Alive && s.Side == OpenSide.Player && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
             for (int guard = 0; guard < 40 && b.Outcome == OpenOutcome.Ongoing; guard++)
                 if (!PlayOne(b)) break;
+            // Cards (a Burn) may have moved ships: set the helm again from where they are now.
+            foreach (var s in b.Ships)
+                if (s.Alive && s.Side == OpenSide.Player && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
             b.EndTurn();
         }
 
@@ -122,8 +154,14 @@ namespace Silence.Core.Open
                     int h = OpenMath.Norm(s.StartHeading + off);
                     int guns = Guns(b, s, h);
                     long score = guns * 1000L;
-                    var end = b.Trace(s, h, speed * OpenMath.Span, out var stop);
-                    if (stop != Stop.None) score -= 2000;
+                    var end = b.Trace(s, s.StartHeading, h, speed * OpenMath.Span, out var stop);
+                    if (stop != Stop.None) score -= 20000; // never trade a crash for a shot
+                    else if (speed > 0)
+                    {
+                        // Keep room to stop: slowing as hard as the helm allows next turn must not run into anything.
+                        b.TraceFrom(s, end, h, h, Math.Max(0, speed - OpenBattle.SpeedStep) * OpenMath.Span, out var next);
+                        if (next == Stop.Wreck || next == Stop.Edge) score -= 6000;
+                    }
                     score -= Math.Abs(OpenMath.Dist(end, near.Pos) - 3500) / 10;
                     if (b.Sight(end, near.Pos) == null) score += 150;
                     else if (guns == 0)
@@ -150,7 +188,8 @@ namespace Silence.Core.Open
                 if (c.Kind != OpenKind.Fire || b.WhyNot(c) != null) continue;
                 var src = b.Get(c.SourceId);
                 foreach (var t in b.Ships)
-                    if (t.Alive && t.Side != src.Side && b.Check(src, c.Weapon, t) == Shot.Clear)
+                    if (t.Alive && t.Side != src.Side && b.Check(src, c.Weapon, t) == Shot.Clear
+                        && (!c.Weapon.Missile || b.Sight(src.Pos, t.Pos) == null)) // a salvo only along a clear line
                         return b.Play(c.Id, OpenChoice.At(t.Id)) == null;
             }
             foreach (var c in b.Hand)
@@ -181,7 +220,7 @@ namespace Silence.Core.Open
             int n = 0;
             foreach (var c in b.Hand)
             {
-                if (c.Kind != OpenKind.Fire || c.SourceId != src.Id) continue;
+                if (c.Kind != OpenKind.Fire || c.Weapon.Missile || c.SourceId != src.Id) continue; // missiles fly from any heading
                 foreach (var t in b.Ships)
                     if (t.Alive && t.Side != src.Side && b.Check(src.Pos, heading, c.Weapon, t) == Shot.Clear) { n++; break; }
             }

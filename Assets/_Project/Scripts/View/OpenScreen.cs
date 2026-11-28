@@ -55,6 +55,10 @@ namespace Silence.View
         int hoverShip = -1;
         /// <summary>The ship the helm steers (one of yours), and the heading under the pointer in its fan, or -1.</summary>
         int helm = -1, helmPreview = -1;
+        /// <summary>The ship whose course is being dragged, and the heading and speed the drag has picked.</summary>
+        int dragShip = -1, dragHeading, dragSpeed;
+        /// <summary>Missile salvos on the table: where each is drawn, its target, and whose it is.</summary>
+        readonly Dictionary<int, (Vector2 Pos, int Target, bool Mine)> flying = new Dictionary<int, (Vector2, int, bool)>();
         Vector2 pointer;
 
         RectTransform root, spriteRoot, labelRoot, handRoot, panelRoot, overlayRoot;
@@ -93,7 +97,13 @@ namespace Silence.View
             var input = catcher.gameObject.AddComponent<BoardInput>();
             input.Move = e => OnPointer(e, false);
             input.Click = e => OnPointer(e, true);
-            input.Drag = e => { camF += new Vector2(-e.delta.x, e.delta.y) / Ui.PixelScale; ClampCam(); ViewChanged(); };
+            input.BeginDrag = BeginOrder;
+            input.Drag = e =>
+            {
+                if (dragShip >= 0) DragOrder(e);
+                else { camF += new Vector2(-e.delta.x, e.delta.y) / Ui.PixelScale; ClampCam(); ViewChanged(); }
+            };
+            input.EndDrag = _ => EndOrder();
             input.Scroll = e => { if ((e.scrollDelta.y > 0) == (scale == 1)) Zoom(Layout(e.position)); };
             input.Exit = () => { if (hoverShip != -1 || helmPreview != -1) { hoverShip = -1; helmPreview = -1; Redraw(); } };
 
@@ -156,7 +166,7 @@ namespace Silence.View
             DrawFloor();
             mode = Mode.Idle;
             PickHelm();
-            Flash("Steer with the green fan around your ship: click a heading, or A and D; W and S for speed. Hover an enemy to see its guns.", 12f);
+            Flash("Drag a ship, or the end of its dashed course, to where it should be when the turn ends. The whole fleet moves together.", 12f);
             Refresh();
         }
 
@@ -172,6 +182,8 @@ namespace Silence.View
                 sh.Shields = ship.Shields;
                 sh.Alive = ship.Alive;
             }
+            flying.Clear();
+            foreach (var m in battle.Missiles) flying[m.Id] = (new Vector2(m.Pos.X, m.Pos.Y), m.TargetId, m.Side == OpenSide.Player);
             PlaceShips();
         }
 
@@ -403,6 +415,12 @@ namespace Silence.View
 
         void WeaponArcs(Vector2 centre, int heading, int radius, OpenWeapon w, Color col)
         {
+            if (w.Missile)
+            {
+                // a launcher reaches every way: just its range
+                Ring(under, centre, w.Range, new Color(col.r, col.g, col.b, Mathf.Min(1f, col.a * 6f)), 1f, 2);
+                return;
+            }
             if (w.Fore) Wedge(centre, heading - 30, heading + 30, radius, w.Range, col);
             if (w.Sides)
             {
@@ -449,18 +467,23 @@ namespace Silence.View
                 if (i == helm && !busy) Ring(under, sh.Pos, ship.Radius + 180f, new Color(col.r, col.g, col.b, 0.6f), 1f, 3);
                 under.Line(Polar(sh.Pos, heading, ship.Radius), Polar(sh.Pos, heading, ship.Radius + 420f), 3f, col);
 
-                if (!busy && ship.Speed > 0)
+                bool dragging = i == dragShip && !busy;
+                int speedNow = dragging ? dragSpeed : ship.Speed;
+                if (!busy && speedNow > 0)
                 {
-                    // Momentum: where it will be when its side's turn ends.
-                    var end = battle.Trace(ship, heading, ship.Speed * OpenMath.Span, out var stop);
+                    // Momentum: the course it sweeps when its side's turn ends, an arc if it is coming round.
+                    bool mine = ship.Side == OpenSide.Player;
+                    var path = new List<Vec>();
+                    var end = battle.Trace(ship, mine ? ship.StartHeading : heading, dragging ? dragHeading : heading, speedNow * OpenMath.Span, out var stop, path);
                     var endP = new Vector2(end.X, end.Y);
                     // An enemy will turn and change speed before it drifts, so its line is only its present course.
-                    bool mine = ship.Side == OpenSide.Player;
-                    var faint = new Color(col.r, col.g, col.b, mine ? 0.7f : 0.3f);
+                    var faint = dragging ? Color.white : new Color(col.r, col.g, col.b, mine ? 0.7f : 0.3f);
                     if (!mine) stop = Stop.None;
-                    under.Dashed(Polar(sh.Pos, heading, ship.Radius + 420f), P(endP), mine ? 2f : 1f, faint, 8f, 6f);
+                    for (int k = 0; k + 1 < path.Count; k++)
+                        under.Dashed(P(path[k]), P(path[k + 1]), mine ? 2f : 1f, faint, 8f, 6f);
                     Ring(under, endP, ship.Radius, stop == Stop.None ? faint : Skin.Bad, stop == Stop.None ? 1f : 2f, 2);
                     if (stop != Stop.None) Callout(P(endP) + new Vector2(0, -22), stop == Stop.Wreck ? "COLLISION" : "STOPPED", Skin.Bad);
+                    if (dragging) Callout(P(endP) + new Vector2(0, 26), $"SPEED {dragSpeed}  HEADING {dragHeading:000}", Color.white);
                 }
 
                 // Hull over shields, under the base.
@@ -481,7 +504,14 @@ namespace Silence.View
                     if (shot == Shot.Clear)
                     {
                         over.Line(Model(shown[src.Id].Pos), at, t.Id == hoverShip ? 3f : 2f, Lit);
-                        Callout(at + new Vector2(0, -t.Radius * U - 34), $"{Predict(src, selected.Weapon, t)}  CLICK TO FIRE", Lit);
+                        if (selected.Weapon.Missile)
+                        {
+                            int gap = Mathf.Max(0, OpenMath.Dist(src.Pos, t.Pos) - t.Radius);
+                            int turns = Mathf.Max(1, (gap + selected.Weapon.Speed - 1) / selected.Weapon.Speed);
+                            bool rocks = battle.Sight(src.Pos, t.Pos) != null;
+                            Callout(at + new Vector2(0, -t.Radius * U - 34), rocks ? "WRECK IN THE WAY  CLICK TO LAUNCH" : $"IMPACT IN {turns}  CLICK TO LAUNCH", rocks ? Skin.Bad : Lit);
+                        }
+                        else Callout(at + new Vector2(0, -t.Radius * U - 34), $"{Predict(src, selected.Weapon, t)}  CLICK TO FIRE", Lit);
                     }
                     else
                     {
@@ -490,7 +520,29 @@ namespace Silence.View
                     }
                 }
             }
+            DrawMissiles(busy);
             if (!busy && mode == Mode.Idle && helm >= 0 && shown[helm].Alive) DrawHelm();
+        }
+
+        /// <summary>Salvos in flight: a bright mark at model height, a faint line to the target and, between turns, when they land.</summary>
+        void DrawMissiles(bool busy)
+        {
+            foreach (var kv in flying)
+            {
+                var (pos, target, mine) = kv.Value;
+                var col = mine ? Skin.Hex("ffc46a") : Skin.Hex("ff6a50");
+                var at = Model(pos);
+                over.Quad(at + new Vector2(-12, 0), at + new Vector2(0, -8), at + new Vector2(12, 0), at + new Vector2(0, 8), new Color(col.r, col.g, col.b, 0.25f));
+                over.Quad(at + new Vector2(-7, 0), at + new Vector2(0, -5), at + new Vector2(7, 0), at + new Vector2(0, 5), col);
+                over.Rect(at.x - 1, at.y - 1, 3, 3, Color.white);
+                if (target < 0 || target >= shown.Count || !shown[target].Alive) continue;
+                over.Dashed(at, Model(shown[target].Pos), 1f, new Color(col.r, col.g, col.b, 0.45f), 4f, 6f);
+                if (busy) continue;
+                var m = battle.Missiles.Find(x => x.Id == kv.Key);
+                if (m == null) continue;
+                int turns = battle.TurnsToImpact(m);
+                Callout(at + new Vector2(0, -18), mine ? (turns <= 1 ? "IMPACT THIS TURN" : $"IMPACT IN {turns}") : (turns <= 1 ? "INCOMING NEXT TURN" : $"INCOMING IN {turns}"), col);
+            }
         }
 
         /// <summary>
@@ -514,14 +566,14 @@ namespace Silence.View
                 bool now = OpenMath.Norm(a) == s.Heading;
                 // A heading whose drift at the present speed would hit something is marked red.
                 var hit = Stop.None;
-                if (s.Speed > 0) battle.Trace(s, OpenMath.Norm(a), s.Speed * OpenMath.Span, out hit);
+                if (s.Speed > 0) battle.Trace(s, s.StartHeading, OpenMath.Norm(a), s.Speed * OpenMath.Span, out hit);
                 bool blocked = hit != Stop.None;
                 under.Line(Polar(c, a, reach - 500f), Polar(c, a, reach), now ? 3f : 2f, now ? Color.white : blocked ? Skin.Bad : PlayerCol);
             }
             if (helmPreview < 0 || helmPreview == s.Heading) return;
             under.Line(Polar(c, helmPreview, s.Radius), Polar(c, helmPreview, reach), 2f, Color.white);
             if (s.Speed == 0) return;
-            var end = battle.Trace(s, helmPreview, s.Speed * OpenMath.Span, out var stop);
+            var end = battle.Trace(s, s.StartHeading, helmPreview, s.Speed * OpenMath.Span, out var stop);
             var endP = new Vector2(end.X, end.Y);
             under.Dashed(Polar(c, helmPreview, s.Radius + 420f), P(endP), 2f, new Color(1f, 1f, 1f, 0.7f), 8f, 6f);
             Ring(under, endP, s.Radius, stop == Stop.None ? new Color(1f, 1f, 1f, 0.7f) : Skin.Bad, 2f, 2);
@@ -567,37 +619,31 @@ namespace Silence.View
         {
             Ui.Clear(panelRoot);
             float y = 64;
+            // One compact plate per ship of the fleet: hull and heat, the helm's state, and its controls.
             foreach (var s in battle.Ships.Where(x => x.Side == OpenSide.Player))
             {
-                var plate = Ui.Plate(panelRoot, s.Name, 12, y, 300, 196);
+                var plate = Ui.Plate(panelRoot, s.Name, 12, y, 300, 104);
                 var p = plate.transform;
                 int id = s.Id;
                 plate.gameObject.AddComponent<PointerRelay>().Click = _ => { if (shown[id].Alive && mode == Mode.Idle) { helm = id; Refresh(); } };
-                if (id == helm) Ui.Img(p, "Selected", Skin.Frame, -2, -2, 304, 200, PlayerCol, true);
+                if (id == helm) Ui.Img(p, "Selected", Skin.Frame, -2, -2, 304, 108, PlayerCol, true);
                 var sh = shown[s.Id];
-                Ui.Heading(p, sh.Alive ? s.Name : s.Name + " - lost", 16, 16, 14, 200, 20, TextAlignmentOptions.Left, sh.Alive ? Skin.Text : Skin.Faint);
-                Ui.Label(p, s.Flagship ? "FLAGSHIP" : "ESCORT", Skin.Stencil, 12, Skin.BrassDark, 190, 18, 94, 14, TextAlignmentOptions.Right);
-                Ui.Label(p, "HULL", Skin.Stencil, 12, Skin.Good, 16, 44, 60, 14);
-                Ui.Bar(p, "Hull", 70, 40, 150, 18, sh.Hull / (float)s.MaxHull, Skin.Good);
-                Ui.Label(p, $"{sh.Hull}/{s.MaxHull}", Skin.Mono, 12, Skin.Text, 228, 44, 60, 14);
-                Ui.Label(p, "HEAT", Skin.Stencil, 12, Skin.Warn, 16, 66, 60, 14);
-                Ui.Bar(p, "Heat", 70, 62, 150, 18, s.Heat / (float)s.HeatCap, Skin.Warn);
-                Ui.Label(p, $"{s.Heat}/{s.HeatCap}", Skin.Mono, 12, Skin.Text, 228, 66, 60, 14);
-                Ui.Label(p, $"SHIELDS {sh.Shields}", Skin.Stencil, 12, Skin.Cyan, 16, 90, 130, 14);
-                Ui.Label(p, $"ARMOR F{s.Armor[0]} S{s.Armor[1]} A{s.Armor[2]} P{s.Armor[3]}", Skin.Stencil, 12, Skin.Dim, 130, 90, 160, 14, TextAlignmentOptions.Right);
-                Ui.Label(p, $"SPEED {s.Speed}", Skin.Stencil, 12, Skin.Cyan, 16, 118, 90, 14);
-                Ui.Label(p, $"HELM {battle.HelmMin(s)}-{battle.HelmMax(s)} OF {s.MaxSpeed}", Skin.Stencil, 12, Skin.Faint, 16, 134, 140, 14);
+                Ui.Label(p, (sh.Alive ? s.Name : s.Name + " - lost").ToUpperInvariant(), Skin.Stencil, 12, sh.Alive ? Skin.Text : Skin.Faint, 14, 12, 190, 14);
+                Ui.Label(p, $"SH {sh.Shields}", Skin.Stencil, 12, Skin.Cyan, 210, 12, 76, 14, TextAlignmentOptions.Right);
+                Ui.Bar(p, "Hull", 12, 32, 170, 14, sh.Hull / (float)s.MaxHull, Skin.Good);
+                Ui.Label(p, $"{sh.Hull}/{s.MaxHull}", Skin.Mono, 12, Skin.Text, 186, 33, 50, 14);
+                Ui.Bar(p, "Heat", 238, 32, 50, 14, s.Heat / (float)s.HeatCap, Skin.Warn);
                 int left = Mathf.Max(0, battle.HelmTurn(s, s.Speed) - Mathf.Abs(OpenMath.Diff(s.StartHeading, s.Heading)));
-                Ui.Label(p, $"HEADING {sh.Heading:000}", Skin.Stencil, 12, Skin.Dim, 16, 152, 140, 14);
-                Ui.Label(p, $"TURN LEFT {left}", Skin.Stencil, 12, Skin.Faint, 16, 166, 140, 14);
+                Ui.Label(p, $"SPD {s.Speed} ({battle.HelmMin(s)}-{battle.HelmMax(s)})", Skin.Stencil, 12, Skin.Cyan, 14, 56, 130, 14);
+                Ui.Label(p, $"HDG {sh.Heading:000}  TURN {left}", Skin.Stencil, 12, Skin.Dim, 14, 74, 140, 14);
                 if (sh.Alive && mode != Mode.Busy && mode != Mode.Over)
                 {
-                    Ui.Btn(p, "-", 170, 112, 52, 36, () => { helm = id; Steer(s.Heading, s.Speed - 1); }, 16);
-                    Ui.Btn(p, "+", 230, 112, 52, 36, () => { helm = id; Steer(s.Heading, s.Speed + 1); }, 16);
-                    Ui.Btn(p, "<", 170, 146, 52, 34, () => { helm = id; Steer(s.Heading - OpenMath.HeadingStep, s.Speed); }, 16);
-                    Ui.Btn(p, ">", 230, 146, 52, 34, () => { helm = id; Steer(s.Heading + OpenMath.HeadingStep, s.Speed); }, 16);
+                    Ui.Btn(p, "-", 150, 52, 34, 40, () => { helm = id; Steer(s.Heading, s.Speed - 1); }, 16);
+                    Ui.Btn(p, "+", 186, 52, 34, 40, () => { helm = id; Steer(s.Heading, s.Speed + 1); }, 16);
+                    Ui.Btn(p, "<", 222, 52, 34, 40, () => { helm = id; Steer(s.Heading - OpenMath.HeadingStep, s.Speed); }, 16);
+                    Ui.Btn(p, ">", 258, 52, 34, 40, () => { helm = id; Steer(s.Heading + OpenMath.HeadingStep, s.Speed); }, 16);
                 }
-                y += 204;
+                y += 110;
             }
             var enemies = battle.Ships.Where(x => x.Side == OpenSide.Enemy).ToList();
             var e = Ui.Plate(panelRoot, "Enemies", 1608, 64, 300, 40 + enemies.Count * 40).transform;
@@ -624,7 +670,9 @@ namespace Silence.View
                 var src = battle.Get(c.SourceId);
                 var def = new CardDef { Id = c.Art, Name = c.Name, Cost = c.Cost, Type = c.Type, Text = c.Text };
                 var view = CardView.Create(handRoot, def, src.Name, $"iso_{src.Art}_east", c.Cost, c.Text, false);
-                view.Rect.anchoredPosition = new Vector2(960f - (n - 1) * 115f + i * 230f, -(c == selected ? 1060f : 1076f));
+                // centred between the command pips and End turn, overlapping when the hand is long
+                float step = Mathf.Min(230f, 1080f / Mathf.Max(1, n - 1));
+                view.Rect.anchoredPosition = new Vector2(Mathf.Round(985f - (n - 1) * step / 2f + i * step), -(c == selected ? 1060f : 1076f));
                 view.SetPlayable(mode != Mode.Busy && mode != Mode.Over && battle.WhyNot(c) == null, c.Cost);
                 view.SetSelected(c == selected);
                 var card = c;
@@ -643,14 +691,16 @@ namespace Silence.View
         {
             if (hint == null) return;
             if (mode == Mode.Busy) hint.text = "";
-            else if (mode == Mode.Target) hint.text = $"{selected.Name}: click an enemy in the lit arc. Wrecks and rocks block fire. Esc to put the card back.";
+            else if (mode == Mode.Target) hint.text = selected.Weapon.Missile
+                ? $"{selected.Name}: click an enemy inside the range ring. Any arc; wrecks in the salvo's path stop it. Esc to put the card back."
+                : $"{selected.Name}: click an enemy in the lit arc. Wrecks and rocks block fire. Esc to put the card back.";
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
                 hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}.")) + "  It fires first, then turns and drifts.";
             }
             else if (Time.unscaledTime < flashUntil) hint.text = flash;
-            else if (helm >= 0) hint.text = $"Steering {battle.Ships[helm].Name}: click a heading in the green fan, or A and D; W and S for speed. Tab or click a ship to switch.";
+            else if (helm >= 0) hint.text = $"{battle.Ships[helm].Name}: drag it (or the end of its course) to set where it goes; or the fan, A and D, W and S. Tab switches ship.";
             else hint.text = "Pick a card. Ships drift along their heading when you end the turn.";
         }
 
@@ -750,6 +800,62 @@ namespace Silence.View
                 Redraw();
                 ShowHint();
             }
+        }
+
+        /// <summary>A drag that starts on one of your ships, or on the end of its course, sets that ship's course; anywhere else it pans.</summary>
+        void BeginOrder(PointerEventData e)
+        {
+            dragShip = -1;
+            if (battle == null || mode != Mode.Idle) return;
+            var p = ToPlane(Layout(e.pressPosition));
+            float best = float.MaxValue;
+            for (int i = 0; i < shown.Count; i++)
+            {
+                var s = battle.Ships[i];
+                if (!shown[i].Alive || s.Side != OpenSide.Player) continue;
+                var end = battle.DriftEnd(s, out _);
+                float d = Mathf.Min((shown[i].Pos - p).magnitude, (new Vector2(end.X, end.Y) - p).magnitude);
+                if (d > s.Radius * 1.6f + 500f || d >= best) continue;
+                best = d;
+                dragShip = i;
+            }
+            if (dragShip < 0) return;
+            helm = dragShip;
+            dragHeading = battle.Ships[dragShip].Heading;
+            dragSpeed = battle.Ships[dragShip].Speed;
+            DragOrder(e);
+        }
+
+        /// <summary>The course (heading and speed the helm allows) whose end lies nearest the pointer, not into a wreck if it can help it.</summary>
+        void DragOrder(PointerEventData e)
+        {
+            var s = battle.Ships[dragShip];
+            var p = ToPlane(Layout(e.position));
+            float best = float.MaxValue;
+            for (int speed = battle.HelmMin(s); speed <= battle.HelmMax(s); speed++)
+            {
+                int limit = battle.HelmTurn(s, speed);
+                for (int off = -limit; off <= limit; off += OpenMath.HeadingStep)
+                {
+                    int h = OpenMath.Norm(s.StartHeading + off);
+                    var end = battle.Trace(s, s.StartHeading, h, speed * OpenMath.Span, out var stop);
+                    float cost = (new Vector2(end.X, end.Y) - p).magnitude + (stop != Stop.None ? 3000f : 0f) + Mathf.Abs(off) * 0.5f;
+                    if (cost >= best) continue;
+                    best = cost;
+                    dragHeading = h;
+                    dragSpeed = speed;
+                }
+            }
+            Redraw();
+            hint.text = $"{s.Name}: speed {dragSpeed} (helm {battle.HelmMin(s)}-{battle.HelmMax(s)}), heading {dragHeading:000}. Let go to give the order.";
+        }
+
+        void EndOrder()
+        {
+            if (dragShip < 0) return;
+            helm = dragShip;
+            dragShip = -1;
+            Steer(dragHeading, dragSpeed);
         }
 
         /// <summary>The heading the helm ship would take toward a point in its fan, or -1 when the point is outside it.</summary>
@@ -869,35 +975,55 @@ namespace Silence.View
                 switch (e.Kind)
                 {
                     case OpenEventKind.Moved:
+                    case OpenEventKind.MissileMoved:
                     {
-                        Vector2 a = new Vector2(e.From.X, e.From.Y), b = new Vector2(e.To.X, e.To.Y);
-                        float seconds = Mathf.Clamp((b - a).magnitude / 4000f, 0.2f, 0.7f);
+                        // Everything that moves at this point moves together: a fleet under way, salvos in flight.
+                        var group = new List<OpenEvent> { e };
+                        while (logCursor < battle.Log.Count && (battle.Log[logCursor].Kind == OpenEventKind.Moved || battle.Log[logCursor].Kind == OpenEventKind.MissileMoved))
+                            group.Add(battle.Log[logCursor++]);
+                        float longest = 0f;
+                        foreach (var g in group) longest = Mathf.Max(longest, PathLength(g));
+                        float seconds = Mathf.Clamp(longest / 14000f, 0.35f, 0.9f);
                         for (float t = 0; t < seconds; t += Time.deltaTime)
                         {
-                            sh.Pos = Vector2.Lerp(a, b, Mathf.SmoothStep(0f, 1f, t / seconds));
+                            float f = Mathf.SmoothStep(0f, 1f, t / seconds);
+                            foreach (var g in group) Follow(g, f);
                             PlaceShips();
                             Redraw();
                             yield return null;
                         }
-                        sh.Pos = b;
+                        foreach (var g in group) Follow(g, 1f);
                         break;
                     }
+                    case OpenEventKind.Launched:
+                        flying[e.Amount] = (new Vector2(e.From.X, e.From.Y), e.TargetId, battle.Ships[e.ShipId].Side == OpenSide.Player);
+                        Floater(Model(sh.Pos) + new Vector2(0, -40), "MISSILES AWAY", battle.Ships[e.ShipId].Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Bad, 12);
+                        Redraw();
+                        yield return new WaitForSeconds(0.2f);
+                        break;
+                    case OpenEventKind.MissileLost:
+                        flying.Remove(e.Amount);
+                        Floater(P(new Vector2(e.From.X, e.From.Y)) + new Vector2(0, -30), e.Text == "target gone" ? "MISSILES ADRIFT" : "MISSILES LOST ON " + e.Text.ToUpperInvariant(), Skin.Dim, 12);
+                        Redraw();
+                        yield return new WaitForSeconds(0.15f);
+                        break;
                     case OpenEventKind.Turned:
                         sh.Heading = e.Absorbed;
                         PlaceShips();
                         Redraw();
-                        yield return new WaitForSeconds(0.18f);
+                        yield return new WaitForSeconds(0.03f);
                         break;
                     case OpenEventKind.Speed:
-                        Floater(P(sh.Pos) + new Vector2(0, -50), "SPEED " + e.Amount, Skin.Cyan, 12);
-                        yield return new WaitForSeconds(0.12f);
+                        if (battle.Ships[e.ShipId].Side == OpenSide.Enemy) Floater(Model(sh.Pos) + new Vector2(0, -40), "SPEED " + e.Amount, Skin.Cyan, 12);
+                        yield return new WaitForSeconds(0.02f);
                         break;
                     case OpenEventKind.Fired:
                     {
                         var target = shown[e.TargetId];
                         var col = battle.Ships[e.ShipId].Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Cyan;
-                        Sfx.Play("sfx_lance");
-                        for (float t = 0; t < 0.22f; t += Time.deltaTime)
+                        Sfx.Play(e.Missile ? "sfx_explosion" : "sfx_lance");
+                        if (e.Missile) flying.Remove(flying.Keys.FirstOrDefault(k => flying[k].Target == e.TargetId && (flying[k].Pos - target.Pos).sqrMagnitude < 4e6f));
+                        for (float t = 0; t < (e.Missile ? 0f : 0.22f); t += Time.deltaTime)
                         {
                             Redraw();
                             over.Line(Model(sh.Pos), Model(target.Pos), 4f, col);
@@ -959,6 +1085,43 @@ namespace Silence.View
             if (mode == Mode.Over) ShowEnd();
         }
 
+        static float PathLength(OpenEvent g)
+        {
+            if (g.Kind == OpenEventKind.MissileMoved || g.Path == null || g.Path.Length < 2) return OpenMath.Dist(g.From, g.To);
+            float len = 0f;
+            for (int i = 0; i + 1 < g.Path.Length; i++) len += OpenMath.Dist(g.Path[i], g.Path[i + 1]);
+            return len;
+        }
+
+        /// <summary>Put a moving ship or salvo a fraction f of the way along its path.</summary>
+        void Follow(OpenEvent g, float f)
+        {
+            if (g.Kind == OpenEventKind.MissileMoved)
+            {
+                if (flying.TryGetValue(g.Amount, out var m))
+                    flying[g.Amount] = (Vector2.Lerp(new Vector2(g.From.X, g.From.Y), new Vector2(g.To.X, g.To.Y), f), m.Target, m.Mine);
+                return;
+            }
+            var sh = shown[g.ShipId];
+            if (g.Path == null || g.Path.Length < 2)
+            {
+                sh.Pos = Vector2.Lerp(new Vector2(g.From.X, g.From.Y), new Vector2(g.To.X, g.To.Y), f);
+                return;
+            }
+            float want = PathLength(g) * f, run = 0f;
+            for (int i = 0; i + 1 < g.Path.Length; i++)
+            {
+                float seg = OpenMath.Dist(g.Path[i], g.Path[i + 1]);
+                if (run + seg >= want || i + 2 == g.Path.Length)
+                {
+                    float k = seg > 0f ? Mathf.Clamp01((want - run) / seg) : 1f;
+                    sh.Pos = Vector2.Lerp(new Vector2(g.Path[i].X, g.Path[i].Y), new Vector2(g.Path[i + 1].X, g.Path[i + 1].Y), k);
+                    return;
+                }
+                run += seg;
+            }
+        }
+
         void Floater(Vector2 at, string text, Color col, float size) => StartCoroutine(FloatUp(at, text, col, size));
 
         IEnumerator FloatUp(Vector2 at, string text, Color col, float size)
@@ -1000,8 +1163,9 @@ namespace Silence.View
             Ui.Btn(d, "Close", 810, 30, 150, 48, () => Destroy(shade.gameObject), 16);
             string text =
                 "Ships stand on round bases anywhere on the field and face one of eight headings.\n\n" +
-                "The helm is free. Each turn, each of your ships may turn as far as its fan shows and change Speed by one, as often as you like until you end the turn: the fan is measured from where the turn began, so turning back costs nothing. At top speed a ship turns one point less. Click a heading in the fan, or use A and D, W and S; Tab or click a ship to switch.\n\n" +
-                "Momentum. Every ship keeps its Speed. When you end the turn, each of your ships drifts that many spans straight ahead: the dashed line and ghost base show where. Burn pushes past the helm's speed step, Hard About and Come About widen the fan.\n\n" +
+                "Orders. Drag a ship, or the end of its dashed course, to where it should be when the turn ends: it picks the heading and speed that get it nearest. A ship that turns sweeps round in an arc as it moves, and the whole fleet moves together. The fan, A and D, W and S, and the panel buttons do the same by hand; Tab or click a ship to switch.\n\n" +
+                "Momentum. Every ship keeps its Speed, and the helm changes it by up to two a turn, so brake early near wrecks. A ship turns as far as its fan shows, measured from where the turn began, so taking a turn back costs nothing; one point less at top speed. Burn pushes past the speed step; Hard About and Come About widen the turn.\n\n" +
+                "Missiles. A salvo can be launched at anything in range, whatever the arc, and flies 10 spans each time your turn ends until it hits. Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks.\n\n" +
                 "Guns need the target in arc, in range and in sight. Pick a weapon card and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it.\n\n" +
                 "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft.\n\n" +
                 "The enemy. After your drift each enemy fires once from where it sits, then turns, changes speed and drifts. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
@@ -1013,15 +1177,15 @@ namespace Silence.View
     /// <summary>Pointer events on the field: click, move, drag to pan and the wheel to zoom.</summary>
     public sealed class BoardInput : MonoBehaviour, IPointerClickHandler, IPointerMoveHandler, IPointerExitHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IScrollHandler
     {
-        public System.Action<PointerEventData> Click, Move, Drag, Scroll;
+        public System.Action<PointerEventData> Click, Move, Drag, Scroll, BeginDrag, EndDrag;
         public System.Action Exit;
 
         public void OnPointerClick(PointerEventData e) => Click?.Invoke(e);
         public void OnPointerMove(PointerEventData e) => Move?.Invoke(e);
         public void OnPointerExit(PointerEventData e) => Exit?.Invoke();
-        public void OnBeginDrag(PointerEventData e) { }
+        public void OnBeginDrag(PointerEventData e) => BeginDrag?.Invoke(e);
         public void OnDrag(PointerEventData e) => Drag?.Invoke(e);
-        public void OnEndDrag(PointerEventData e) { }
+        public void OnEndDrag(PointerEventData e) => EndDrag?.Invoke(e);
         public void OnScroll(PointerEventData e) => Scroll?.Invoke(e);
     }
 }

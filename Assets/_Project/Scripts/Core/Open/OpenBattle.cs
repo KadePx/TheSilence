@@ -23,11 +23,17 @@ namespace Silence.Core.Open
         public bool Fore, Sides, Aft;
         public int Range;
         public int Damage;
+        /// <summary>A missile launcher: any arc, long range, no line of sight needed to launch. The missiles fly
+        /// <see cref="Speed"/> a turn toward their target and are stopped by wrecks and rocks in their path.</summary>
+        public bool Missile;
+        public int Speed = 8000;
+        /// <summary>Enemy launchers: turns between salvos.</summary>
+        public int Reload;
 
         public bool Bears(OpenArc arc)
-            => arc == OpenArc.Fore ? Fore : arc == OpenArc.Aft ? Aft : Sides;
+            => Missile || (arc == OpenArc.Fore ? Fore : arc == OpenArc.Aft ? Aft : Sides);
 
-        public string ArcText => Fore && Sides ? "fore or side arcs" : Fore ? "fore arc" : Sides ? "port or starboard arc" : "aft arc";
+        public string ArcText => Missile ? "missiles, any arc" : Fore && Sides ? "fore or side arcs" : Fore ? "fore arc" : Sides ? "port or starboard arc" : "aft arc";
     }
 
     public sealed class OpenShip
@@ -57,6 +63,8 @@ namespace Silence.Core.Open
         /// <summary>Enemy ships only: what they shoot with, and whether they want the target on their beam.</summary>
         public List<OpenWeapon> Weapons = new List<OpenWeapon>();
         public bool Broadsider;
+        /// <summary>Enemy ships: turns until their missiles are ready again.</summary>
+        public int Reload;
         public bool Alive => Hull > 0;
     }
 
@@ -67,6 +75,18 @@ namespace Silence.Core.Open
         public string Art;
         public Vec Pos;
         public int Radius;
+    }
+
+    /// <summary>A missile salvo in flight. It homes on its target each time its side's turn ends.</summary>
+    public sealed class OpenMissile
+    {
+        public int Id;
+        public OpenSide Side;
+        public int SourceId, TargetId;
+        public Vec Pos;
+        public int Damage, Speed;
+        public string Name;
+        public bool Alive = true;
     }
 
     public sealed class OpenCard
@@ -82,7 +102,7 @@ namespace Silence.Core.Open
         public int SourceId;
     }
 
-    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Over }
+    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over }
 
     public struct OpenEvent
     {
@@ -93,6 +113,10 @@ namespace Silence.Core.Open
         public OpenArc Arc;
         public Shot Shot;
         public string Text;
+        /// <summary>Moved: the points the ship passed through (an arc when it turned on the way).</summary>
+        public Vec[] Path;
+        /// <summary>Fired: the hit was a missile arriving, not a gun.</summary>
+        public bool Missile;
     }
 
     /// <summary>What the player picks when playing a card: a target ship, or nothing.</summary>
@@ -114,8 +138,8 @@ namespace Silence.Core.Open
     public sealed class OpenBattle
     {
         /// <summary>Half the size of the field. Nothing may leave it.</summary>
-        public int HalfWidth = 20000, HalfHeight = 12000;
-        public const int HandSize = 5;
+        public int HalfWidth = 24000, HalfHeight = 14000;
+        public const int HandSize = 8;
         const int StepSize = 100;
 
         public readonly Pcg32 Rng;
@@ -123,9 +147,10 @@ namespace Silence.Core.Open
         public readonly List<OpenRock> Rocks = new List<OpenRock>();
         public readonly List<OpenCard> DrawPile = new List<OpenCard>(), Hand = new List<OpenCard>(), Discard = new List<OpenCard>();
         public readonly List<OpenEvent> Log = new List<OpenEvent>();
-        public int Turn, Command, MaxCommand = 4;
+        public readonly List<OpenMissile> Missiles = new List<OpenMissile>();
+        public int Turn, Command, MaxCommand = 7;
         public OpenOutcome Outcome = OpenOutcome.Ongoing;
-        int nextCard;
+        int nextCard, nextMissile;
 
         public OpenBattle(ulong seed)
         {
@@ -173,6 +198,7 @@ namespace Silence.Core.Open
 
         public Shot Check(Vec pos, int heading, OpenWeapon weapon, OpenShip target)
         {
+            if (weapon.Missile) return OpenMath.Dist(pos, target.Pos) - target.Radius > weapon.Range ? Shot.OutOfRange : Shot.Clear;
             if (!weapon.Bears(OpenMath.ArcOf(pos, heading, target.Pos))) return Shot.OutOfArc;
             if (OpenMath.Dist(pos, target.Pos) - target.Radius > weapon.Range) return Shot.OutOfRange;
             return Sight(pos, target.Pos) == null ? Shot.Clear : Shot.Blocked;
@@ -186,17 +212,45 @@ namespace Silence.Core.Open
             return null;
         }
 
-        /// <summary>Where a ship ends up moving a distance along a heading: it stops short of anything in the way.</summary>
-        public Vec Trace(OpenShip ship, int heading, int distance, out Stop stop)
+        /// <summary>Where a ship ends up moving a distance straight along a heading: it stops short of anything in the way.</summary>
+        public Vec Trace(OpenShip ship, int heading, int distance, out Stop stop) => Trace(ship, heading, heading, distance, out stop);
+
+        /// <summary>
+        /// Where a ship ends up moving a distance while it comes round from one heading to another: an arc, in
+        /// equal pieces of 15 degrees each, so a turned ship sweeps onto its new course rather than pivoting. It
+        /// stops short of anything in the way. <paramref name="path"/>, if given, gets the corners of the arc.
+        /// </summary>
+        public Vec Trace(OpenShip ship, int fromHeading, int toHeading, int distance, out Stop stop, List<Vec> path = null)
+            => TraceFrom(ship, ship.Pos, fromHeading, toHeading, distance, out stop, path);
+
+        /// <summary>As <see cref="Trace(OpenShip, int, int, int, out Stop, List{Vec})"/>, as if the ship started somewhere else (to look a turn ahead).</summary>
+        public Vec TraceFrom(OpenShip ship, Vec origin, int fromHeading, int toHeading, int distance, out Stop stop, List<Vec> path = null)
         {
             stop = Stop.None;
-            var at = ship.Pos;
-            for (int d = StepSize; d <= distance; d += StepSize)
+            var at = origin;
+            path?.Add(at);
+            if (distance <= 0) return at;
+            int turn = OpenMath.Diff(fromHeading, toHeading);
+            int pieces = Math.Max(1, Math.Abs(turn) / 15);
+            for (int i = 0; i < pieces; i++)
             {
-                var next = OpenMath.Step(ship.Pos, heading, d);
-                stop = Blocked(ship, next);
-                if (stop != Stop.None) return at;
-                at = next;
+                int len = distance * (i + 1) / pieces - distance * i / pieces;
+                // the heading at the middle of this piece, on the 15 degree table
+                int mid = turn * (2 * i + 1) / (2 * pieces);
+                int h = OpenMath.Norm(fromHeading + (mid >= 0 ? (mid + 7) / 15 : (mid - 7) / 15) * 15);
+                var start = at;
+                for (int d = Math.Min(StepSize, len); d > 0; d = d == len ? 0 : Math.Min(d + StepSize, len))
+                {
+                    var next = OpenMath.Step(start, h, d);
+                    stop = Blocked(ship, next);
+                    if (stop != Stop.None)
+                    {
+                        path?.Add(at);
+                        return at;
+                    }
+                    at = next;
+                }
+                path?.Add(at);
             }
             return at;
         }
@@ -212,7 +266,7 @@ namespace Silence.Core.Open
         }
 
         /// <summary>Where the ship will be after it drifts at the end of its side's turn.</summary>
-        public Vec DriftEnd(OpenShip ship, out Stop stop) => Trace(ship, ship.Heading, ship.Speed * OpenMath.Span, out stop);
+        public Vec DriftEnd(OpenShip ship, out Stop stop) => Trace(ship, ship.StartHeading, ship.Heading, ship.Speed * OpenMath.Span, out stop);
 
         /// <summary>
         /// How far from its starting heading the helm may turn a ship at a given speed: one point less at top
@@ -222,9 +276,12 @@ namespace Silence.Core.Open
             => ship.StartSpeed == 0 && speed == 0 ? 180
             : Math.Max(0, ship.Agility - (speed >= ship.MaxSpeed ? OpenMath.HeadingStep : 0)) + ship.TurnBonus;
 
-        /// <summary>Slowest and fastest the helm may set this turn: one step either way from the starting speed.</summary>
-        public int HelmMin(OpenShip ship) => Math.Max(0, ship.StartSpeed - 1);
-        public int HelmMax(OpenShip ship) => Math.Min(ship.MaxSpeed, ship.StartSpeed + 1);
+        /// <summary>How far the helm may change speed in one turn, either way.</summary>
+        public const int SpeedStep = 2;
+
+        /// <summary>Slowest and fastest the helm may set this turn: <see cref="SpeedStep"/> either way from the starting speed.</summary>
+        public int HelmMin(OpenShip ship) => Math.Max(0, ship.StartSpeed - SpeedStep);
+        public int HelmMax(OpenShip ship) => Math.Min(ship.MaxSpeed, ship.StartSpeed + SpeedStep);
 
         /// <summary>
         /// Set a player ship's heading and speed for this turn. Free, any number of times before the turn ends,
@@ -282,7 +339,8 @@ namespace Silence.Core.Open
                     if (shot == Shot.OutOfRange) return "Out of range.";
                     if (shot == Shot.Blocked) return "No line of sight.";
                     Pay(card, src);
-                    Hit(src, card.Weapon, target);
+                    if (card.Weapon.Missile) Launch(src, card.Weapon, target);
+                    else Hit(src, card.Weapon, target);
                     break;
                 case OpenKind.Turn:
                     Pay(card, src);
@@ -294,7 +352,7 @@ namespace Silence.Core.Open
                     Pay(card, src);
                     src.StartSpeed = Math.Min(src.MaxSpeed, src.StartSpeed + 1);
                     SetSpeed(src, Math.Min(src.MaxSpeed, src.Speed + 1));
-                    Move(src, card.Amount * OpenMath.Span);
+                    Move(src, card.Amount * OpenMath.Span, src.Heading);
                     break;
                 case OpenKind.Brake:
                     Pay(card, src);
@@ -332,7 +390,8 @@ namespace Silence.Core.Open
             Discard.AddRange(Hand);
             Hand.Clear();
             foreach (var s in Ships)
-                if (s.Alive && s.Side == OpenSide.Player) Move(s, s.Speed * OpenMath.Span);
+                if (s.Alive && s.Side == OpenSide.Player) Move(s, s.Speed * OpenMath.Span, s.StartHeading);
+            FlyMissiles(OpenSide.Player);
             if (CheckOver()) return;
 
             foreach (var s in Ships)
@@ -348,8 +407,9 @@ namespace Silence.Core.Open
                 s.StartHeading = s.Heading;
                 s.StartSpeed = s.Speed;
                 OpenAi.Manoeuvre(this, s);
-                Move(s, s.Speed * OpenMath.Span);
+                Move(s, s.Speed * OpenMath.Span, s.StartHeading);
             }
+            FlyMissiles(OpenSide.Enemy);
             if (CheckOver()) return;
             BeginPlayerTurn();
         }
@@ -400,15 +460,25 @@ namespace Silence.Core.Open
             Log.Add(new OpenEvent { Kind = OpenEventKind.Speed, ShipId = ship.Id, TargetId = -1, Amount = speed });
         }
 
-        /// <summary>Move straight ahead. Running into a wreck costs hull; anything in the way kills the ship's speed.</summary>
-        public void Move(OpenShip ship, int distance)
+        /// <summary>
+        /// Move a distance, sweeping from <paramref name="fromHeading"/> round to the ship's heading on the way.
+        /// Running into a wreck costs hull; anything in the way kills the ship's speed.
+        /// </summary>
+        public void Move(OpenShip ship, int distance, int fromHeading)
         {
             if (distance <= 0 || !ship.Alive) return;
             var from = ship.Pos;
-            var to = Trace(ship, ship.Heading, distance, out var stop);
+            var path = new List<Vec>();
+            var to = Trace(ship, fromHeading, ship.Heading, distance, out var stop, path);
             ship.Pos = to;
-            if (to != from) Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = to });
+            if (to != from) Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = to, Path = path.ToArray() });
             if (stop == Stop.None) return;
+            if (stop == Stop.Ship && FriendAt(ship, to))
+            {
+                // Ships of one fleet keep station: one stops short of a friend without harm and keeps its speed.
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Collision, ShipId = ship.Id, TargetId = -1, Amount = 0, Text = "a friendly ship" });
+                return;
+            }
             ship.Speed = 0;
             int damage = stop == Stop.Wreck ? 3 : stop == Stop.Ship ? 1 : 0;
             ship.Hull = Math.Max(0, ship.Hull - damage);
@@ -416,23 +486,100 @@ namespace Silence.Core.Open
             if (!ship.Alive) Destroy(ship);
         }
 
-        /// <summary>Resolve a hit: shields first, then the armor of the arc it comes in on, then hull.</summary>
-        public int Hit(OpenShip from, OpenWeapon weapon, OpenShip target)
+        /// <summary>True if the ship's next step from here would run into a ship of its own side.</summary>
+        bool FriendAt(OpenShip ship, Vec at)
         {
-            var arc = OpenMath.ArcOf(target.Pos, target.Heading, from.Pos);
-            int absorbed = Math.Min(target.Shields, weapon.Damage);
+            var next = OpenMath.Step(at, ship.Heading, StepSize);
+            foreach (var o in Ships)
+                if (o != ship && o.Alive && o.Side == ship.Side && OpenMath.Dist(next, o.Pos) < ship.Radius + o.Radius + StepSize) return true;
+            return false;
+        }
+
+        /// <summary>Resolve a hit: shields first, then the armor of the arc it comes in on, then hull.</summary>
+        public int Hit(OpenShip from, OpenWeapon weapon, OpenShip target) => Hit(from.Pos, from.Id, weapon.Damage, weapon.Name, target, false);
+
+        int Hit(Vec fromPos, int fromId, int damage, string name, OpenShip target, bool missile)
+        {
+            var arc = OpenMath.ArcOf(target.Pos, target.Heading, fromPos);
+            int absorbed = Math.Min(target.Shields, damage);
             target.Shields -= absorbed;
-            int rest = weapon.Damage - absorbed;
+            int rest = damage - absorbed;
             int armored = Math.Min(rest, rest > 0 ? target.Armor[(int)arc] : 0);
             int hull = rest - armored;
             target.Hull = Math.Max(0, target.Hull - hull);
             Log.Add(new OpenEvent
             {
-                Kind = OpenEventKind.Fired, ShipId = from.Id, TargetId = target.Id, From = from.Pos, To = target.Pos,
-                Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = weapon.Name,
+                Kind = OpenEventKind.Fired, ShipId = fromId, TargetId = target.Id, From = fromPos, To = target.Pos,
+                Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile,
             });
             if (!target.Alive) Destroy(target);
             return hull;
+        }
+
+        /// <summary>Put a salvo in flight from a ship toward a target. It first moves when the launching side's turn ends.</summary>
+        public OpenMissile Launch(OpenShip from, OpenWeapon weapon, OpenShip target)
+        {
+            var m = new OpenMissile
+            {
+                Id = nextMissile++, Side = from.Side, SourceId = from.Id, TargetId = target.Id, Pos = from.Pos,
+                Damage = weapon.Damage, Speed = weapon.Speed, Name = weapon.Name,
+            };
+            Missiles.Add(m);
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Launched, ShipId = from.Id, TargetId = target.Id, Amount = m.Id, From = from.Pos, To = target.Pos, Text = weapon.Name });
+            return m;
+        }
+
+        /// <summary>Turns a salvo still needs to arrive, counting the flight at the end of this side's turn as one.</summary>
+        public int TurnsToImpact(OpenMissile m)
+        {
+            var t = Get(m.TargetId);
+            if (t == null || !t.Alive) return 0;
+            int gap = Math.Max(0, OpenMath.Dist(m.Pos, t.Pos) - t.Radius);
+            return Math.Max(1, (gap + m.Speed - 1) / m.Speed);
+        }
+
+        /// <summary>
+        /// Every salvo of one side flies its speed toward its target. One that reaches it hits (from the direction it
+        /// came in); one whose path crosses a wreck or rock is lost on it; one whose target is gone is lost.
+        /// </summary>
+        void FlyMissiles(OpenSide side)
+        {
+            foreach (var m in Missiles)
+            {
+                if (!m.Alive || m.Side != side) continue;
+                var t = Get(m.TargetId);
+                if (t == null || !t.Alive)
+                {
+                    m.Alive = false;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = m.Pos, To = m.Pos, Text = "target gone" });
+                    continue;
+                }
+                int dist = OpenMath.Dist(m.Pos, t.Pos);
+                bool arrives = dist - t.Radius <= m.Speed;
+                var end = arrives || dist == 0 ? t.Pos
+                    : new Vec(m.Pos.X + (int)((long)(t.Pos.X - m.Pos.X) * m.Speed / dist), m.Pos.Y + (int)((long)(t.Pos.Y - m.Pos.Y) * m.Speed / dist));
+                var rock = Sight(m.Pos, end);
+                if (rock != null)
+                {
+                    // lost on the near face of whatever was in the way
+                    int along = Math.Max(0, OpenMath.Dist(m.Pos, rock.Pos) - rock.Radius);
+                    int full = Math.Max(1, OpenMath.Dist(m.Pos, end));
+                    var stopAt = new Vec(m.Pos.X + (int)((long)(end.X - m.Pos.X) * along / full), m.Pos.Y + (int)((long)(end.Y - m.Pos.Y) * along / full));
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.MissileMoved, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = m.Pos, To = stopAt });
+                    m.Pos = stopAt;
+                    m.Alive = false;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = stopAt, To = stopAt, Text = rock.Name.ToLowerInvariant() });
+                    continue;
+                }
+                var from = m.Pos;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.MissileMoved, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = from, To = end });
+                m.Pos = end;
+                if (!arrives) continue;
+                m.Alive = false;
+                Hit(from, m.SourceId, m.Damage, m.Name, t, true);
+                if (Outcome == OpenOutcome.Ongoing && CheckOver()) break;
+            }
+            Missiles.RemoveAll(x => !x.Alive);
         }
 
         void Destroy(OpenShip ship)

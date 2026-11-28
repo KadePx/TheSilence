@@ -960,3 +960,25 @@ floating above their markers on beams of light; fire lines run between the float
 246 EditMode tests pass; checked in Play Mode by script (screenshot `ArtSource/Screenshots/iso_prototype_holo_table.png`),
 not yet played by hand. Still to do from the mock-up: dragged order paths, larger fleets, the minimap, and brighter
 hologram terrain.
+
+### Fleets, orders, missiles and speed (2026-11-28)
+
+Kade asked for the mock-up's dragged orders and bigger fleets, long-range missiles, and faster movement.
+
+- **Orders by dragging.** Drag one of your ships, or the end of its dashed course, to where it should be when the turn
+  ends; it takes the heading and speed (within the helm's limits) whose course ends nearest, avoiding wrecks if it can.
+  The fan, keys and panel buttons still work.
+- **Arcs.** A ship that turns sweeps round as it moves (15 degree pieces), so courses are curves, and the whole fleet
+  moves at once in the playback. Friendly ships keep station: one stops short of another without harm.
+- **Speed.** Speeds roughly doubled (escorts 6-8, line ships 5-6, cruisers 4, the battleship 3), the helm changes speed
+  by up to two a turn, Burn moves 2 spans, and the turn's playback is quicker.
+- **Fleets.** Long Promise, two frigates and three outriders against the Ninth Sentence (battleship, new 8-facing art),
+  two cruisers and three escorts, on a 48x28 field. Seven command and a hand of eight.
+- **Missiles.** Missile Salvo (Long Promise and the frigates): any arc, range 30, flies 10 spans each time your turn ends
+  and homes on its target; a wreck or rock in its path stops it. Enemy cruisers and the battleship launch on a reload.
+  Salvos show on the table with their target line and IMPACT IN / INCOMING IN marks.
+- Debris also keeps clear of every ship's opening course.
+- 250 EditMode tests pass (new: arcs, two-step helm, missiles in flight, missiles stopped by wrecks, enemy reload,
+  no opening course into debris). Bot over 40 seeds: 19 wins, 21 losses, about 20 turns.
+- Checked in Play Mode by script: the fleets, a drag preview, a missile launch and flight, a lost salvo, and a bot
+  fight at speed with no errors. Not yet played by hand; the minimap from the mock-up is still to do.
