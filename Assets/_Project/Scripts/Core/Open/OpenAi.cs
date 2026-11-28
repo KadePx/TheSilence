@@ -156,9 +156,10 @@ namespace Silence.Core.Open
                 for (int off = -limit; off <= limit; off += OpenMath.HeadingStep)
                 {
                     int h = OpenMath.Norm(s.StartHeading + off);
-                    int guns = Guns(b, s, h);
-                    long score = guns * 1000L;
                     var end = b.Trace(s, s.StartHeading, h, speed * OpenMath.Span, out var stop);
+                    // the course sets up next turn's shots (and Guard's): guns that will bear from where it ends up
+                    int guns = Guns(b, s, end, h);
+                    long score = guns * 1000L;
                     if (stop != Stop.None) score -= 20000; // never trade a crash for a shot
                     else if (speed > 0)
                     {
@@ -250,7 +251,7 @@ namespace Silence.Core.Open
         static bool CanHit(OpenBattle b, OpenShip s, OpenShip t)
         {
             foreach (var a in s.Abilities)
-                if (a.Kind == OpenKind.Fire && !a.Weapon.Missile && b.Check(s, a.Weapon, t) == Shot.Clear) return true;
+                if (a.Kind == OpenKind.Fire && !a.Weapon.Missile && a.Wait == 0 && b.CheckNow(s, a.Weapon, t) == Shot.Clear) return true;
             return false;
         }
 
@@ -266,7 +267,7 @@ namespace Silence.Core.Open
                 if (a.Kind != OpenKind.Fire || b.WhyNot(s, a) != null) continue;
                 foreach (var t in b.Ships)
                 {
-                    if (!t.Alive || t.Side == s.Side || b.Check(s, a.Weapon, t) != Shot.Clear) continue;
+                    if (!t.Alive || t.Side == s.Side || b.CheckNow(s, a.Weapon, t) != Shot.Clear) continue;
                     if (a.Weapon.Missile && b.Sight(s.Pos, t.Pos) != null) continue; // a salvo only along a clear line
                     int dmg = a.Weapon.Damage * (a.Weapon.Missile ? 1 : 2) + (t.Hull <= a.Weapon.Damage ? 20 : 0);
                     if (dmg <= bestDmg) continue;
@@ -303,14 +304,14 @@ namespace Silence.Core.Open
             return false;
         }
 
-        static int Guns(OpenBattle b, OpenShip src, int heading)
+        static int Guns(OpenBattle b, OpenShip src, Vec at, int heading)
         {
             int n = 0;
             foreach (var c in src.Abilities)
             {
-                if (c.Kind != OpenKind.Fire || c.Weapon.Missile || c.Wait > 0) continue; // missiles fly from any heading
+                if (c.Kind != OpenKind.Fire || c.Weapon.Missile) continue; // missiles fly from any heading
                 foreach (var t in b.Ships)
-                    if (t.Alive && t.Side != src.Side && b.Check(src.Pos, heading, c.Weapon, t) == Shot.Clear) { n++; break; }
+                    if (t.Alive && t.Side != src.Side && b.Check(at, heading, c.Weapon, t) == Shot.Clear) { n++; break; }
             }
             return n;
         }

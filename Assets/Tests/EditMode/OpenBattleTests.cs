@@ -495,5 +495,32 @@ namespace Silence.Tests
             Assert.AreEqual(2, flag.BraceArmor);
             Assert.AreEqual(-1, b.MarkedId, "the mark lasted one round");
         }
+
+        [Test]
+        public void SteeringDoesNotChangeWhatAShipCanHitThisTurn()
+        {
+            var b = Duel(out var flag, out var target, 0, 4000); // on the starboard beam
+            var guns = Give(b, OpenContent.DeckGuns(), flag);
+            var driver = Give(b, OpenContent.MassDriver(), flag);
+            b.Start();
+            Assert.IsNull(b.Helm(flag.Id, 90, 1)); // the bow now points at the target...
+            Assert.AreEqual(Shot.OutOfArc, b.CheckNow(flag, driver.Weapon, target), "...but it fires from the heading it began the turn on");
+            Assert.AreEqual(Shot.Clear, b.CheckNow(flag, guns.Weapon, target));
+            Assert.AreEqual("Not in arc.", b.Use(flag.Id, driver, OpenChoice.At(target.Id)));
+            Assert.IsNull(b.Use(flag.Id, guns, OpenChoice.At(target.Id)));
+        }
+
+        [Test]
+        public void TheEnemyFleetMovesTogetherAfterChoosingItsCourses()
+        {
+            var b = OpenContent.BreakersYard(4);
+            b.Start();
+            int n = b.Log.Count;
+            b.EndTurn();
+            var enemy = b.Log.Skip(n).Where(e => e.ShipId >= 0 && e.ShipId < b.Ships.Count && b.Ships[e.ShipId].Side == OpenSide.Enemy).ToList();
+            int lastTurn = enemy.FindLastIndex(e => e.Kind == OpenEventKind.Turned || e.Kind == OpenEventKind.Speed);
+            int firstMove = enemy.FindIndex(e => e.Kind == OpenEventKind.Moved);
+            Assert.Greater(firstMove, lastTurn, "every course is set before any enemy moves");
+        }
 }
 }

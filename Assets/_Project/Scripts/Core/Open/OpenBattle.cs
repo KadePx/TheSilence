@@ -232,6 +232,13 @@ namespace Silence.Core.Open
         /// <summary>Can this ship hit that one with this gun, and if not, why not.</summary>
         public Shot Check(OpenShip from, OpenWeapon weapon, OpenShip target) => Check(from.Pos, from.Heading, weapon, target);
 
+        /// <summary>
+        /// Can this ship hit that one now, in its own turn? A ship of yours fires from where it is, facing the way it
+        /// began the turn: the course you set takes effect as it moves, so steering never changes what it can hit this turn.
+        /// </summary>
+        public Shot CheckNow(OpenShip from, OpenWeapon weapon, OpenShip target)
+            => Check(from.Pos, from.Side == OpenSide.Player ? from.StartHeading : from.Heading, weapon, target);
+
         public Shot Check(Vec pos, int heading, OpenWeapon weapon, OpenShip target)
         {
             if (weapon.Missile) return OpenMath.Dist(pos, target.Pos) - target.Radius > weapon.Range ? Shot.OutOfRange : Shot.Clear;
@@ -413,7 +420,7 @@ namespace Silence.Core.Open
                     if (target == null || !target.Alive || target.Side != OpenSide.Enemy) return "Pick an enemy ship.";
                     if (c.Kind == OpenKind.Fire)
                     {
-                        var shot = Check(src, c.Weapon, target);
+                        var shot = CheckNow(src, c.Weapon, target);
                         if (shot == Shot.OutOfArc) return "Not in arc.";
                         if (shot == Shot.OutOfRange) return "Out of range.";
                         if (shot == Shot.Blocked) return "No line of sight.";
@@ -543,14 +550,19 @@ namespace Silence.Core.Open
                 OpenAi.Fire(this, s);
                 if (CheckOver()) return;
             }
+            // every enemy picks its course, then the whole enemy fleet moves together, then your guards fire
             foreach (var s in Ships)
             {
                 if (!s.Alive || s.Side != OpenSide.Enemy) continue;
                 s.StartHeading = s.Heading;
                 s.StartSpeed = s.Speed;
                 OpenAi.Manoeuvre(this, s);
-                Move(s, s.Speed * OpenMath.Span, s.StartHeading);
-                CheckGuards(s);
+            }
+            foreach (var s in Ships)
+                if (s.Alive && s.Side == OpenSide.Enemy) Move(s, s.Speed * OpenMath.Span, s.StartHeading);
+            foreach (var s in Ships)
+            {
+                if (s.Alive && s.Side == OpenSide.Enemy) CheckGuards(s);
                 if (CheckOver()) return;
             }
             FlyMissiles(OpenSide.Enemy);

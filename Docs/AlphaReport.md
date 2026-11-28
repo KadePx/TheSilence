@@ -1015,3 +1015,31 @@ hand of fleet orders.
 - 254 EditMode tests pass (new: actions and rest, Guard against a mover, Guard against a salvo, the orders).
 - Checked in Play Mode by script: the command bar, Guard, and a bot fight at speed. Not played by hand. Still to do
   from the note: Council Vote, ranks, perks and module rewards in the run.
+
+### Turn flow and movement feel (2026-11-28)
+
+Kade: hard to tell what is left to do and what is available; moving felt janky. An independent review of the screen
+code (a subagent) found the same and more. What changed:
+
+- **What a ship can hit is fixed for the turn.** A ship fires from where it is, facing the way it began the turn; the
+  course you drag takes effect as it moves. The sprite keeps its starting heading while you plan, and a translucent
+  ghost shows where the course ends and which way it will face. (Before, steering changed the arcs mid-turn, so what
+  was available depended on the order you did things.) Guard previews its arcs from the end of the course, where it
+  actually fires.
+- **Readiness.** A ship needs you only when a weapon has a target in reach or its course runs into something; panels say
+  TARGETS IN REACH, COURSE BLOCKED, ON GUARD or READY with a coloured edge and AP pips; the table tags waiting ships with
+  their AP. End Turn says how many ships can still act, glows when the fleet is ready, and asks once if you end with
+  ships waiting. Done (F) finishes a ship; Tab and auto-advance visit only waiting ships. Weapon slots show "2 IN ARC" or
+  NO TARGET; Guard shows ALL AP.
+- **Fewer ways to do one thing.** The fan no longer steers on click (drag or A/D/W/S do), the panel's steer buttons
+  are gone, and E no longer ends the turn (Enter does).
+- **Fleet orders** are compact slots with the command pips beside them instead of clipped cards.
+- **Movement.** Ships turn along their arc as they move instead of pivoting first; wakes trail behind; enemies all choose
+  their courses, then the whole enemy fleet moves together, then guards fire; collisions no longer split a fleet's move;
+  motion is steady rather than easing to a halt; dragging shows every reachable course end as a dot and the pick is a
+  little sticky so it does not flicker.
+- 256 EditMode tests pass (new: steering does not change this turn's shots; the enemy fleet moves together). Bot: 23 of
+  40, about 15 turns. Checked in Play Mode by script; not yet played by hand.
+- From the review, not done yet: pooling the per-frame labels, rounding each ship's anchor to whole pixels, a camera that
+  follows moving ships at 2x, and the diagonal facings (PixelLab draws them at 45 degrees on screen, isometric diagonals
+  sit near 27).
