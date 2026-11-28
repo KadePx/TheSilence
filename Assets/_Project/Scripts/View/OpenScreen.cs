@@ -685,31 +685,72 @@ namespace Silence.View
             return (words.Length > 1 ? $"{words[0][0]}{words[1][0]}" : s.Name.Substring(0, Mathf.Min(2, s.Name.Length))).ToUpperInvariant();
         }
 
+        /// <summary>
+        /// The hand, grouped by ship: each ship's cards sit together on a dark tray under a ribbon with its call sign,
+        /// name and hull. Clicking a ribbon selects that ship; hovering a ribbon or a card lights the ship on the table.
+        /// </summary>
         void RebuildHand()
         {
             Ui.Clear(handRoot);
             handViews.Clear();
             handOrder.Clear();
-            // grouped by ship, in fleet order, with a gap between ships
             handOrder.AddRange(battle.Hand.OrderBy(c => c.SourceId).ThenBy(c => battle.Hand.IndexOf(c)));
             int n = handOrder.Count;
+            if (n == 0) return;
             int groups = handOrder.Select(c => c.SourceId).Distinct().Count();
-            float slots = (n - 1) + (groups - 1) * 0.6f;
+            const float Gap = 0.75f; // extra space between ships, in card steps
+            float slots = (n - 1) + (groups - 1) * Gap;
             float step = Mathf.Min(230f, 1080f / Mathf.Max(1f, slots));
             float x = 985f - slots * step / 2f;
+            var xs = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (i > 0 && handOrder[i].SourceId != handOrder[i - 1].SourceId) x += step * Gap;
+                xs[i] = Mathf.Round(x);
+                x += step;
+            }
+
+            // trays and ribbons first, so the cards sit on them
+            const float Half = CardView.W / 2f;
+            for (int i = 0; i < n;)
+            {
+                int j = i;
+                while (j + 1 < n && handOrder[j + 1].SourceId == handOrder[i].SourceId) j++;
+                var src = battle.Get(handOrder[i].SourceId);
+                int ship = src.Id;
+                float left = xs[i] - Half - 4f;
+                float right = j + 1 < n ? xs[j + 1] - Half - 6f : xs[j] + Half + 4f;
+                float w = Mathf.Round(right - left);
+                var tray = Ui.Well(handRoot, "Tray " + src.Name, Mathf.Round(left), 794, w, 286);
+                tray.color = new Color(0.55f, 0.6f, 0.7f, 0.9f);
+                bool selectedShip = ship == helm;
+                var ribbon = Ui.Img(handRoot, "Ribbon " + src.Name, Skin.Pixel, Mathf.Round(left), 772, w, 20, new Color(0.03f, 0.04f, 0.06f, 0.95f));
+                ribbon.raycastTarget = true;
+                Ui.Img(ribbon.transform, "Edge", Skin.Frame, -1, -1, w + 2, 22, selectedShip ? PlayerCol : new Color(CallSignCol.r, CallSignCol.g, CallSignCol.b, 0.7f), true);
+                var name = Ui.Label(ribbon.transform, $"<color=#e8c870>{CallSign(src)}</color>  {src.Name.ToUpperInvariant()}", Skin.Stencil, 12, Skin.Text, 8, 4, w - 16, 14);
+                name.textWrappingMode = TextWrappingModes.NoWrap;
+                name.overflowMode = TextOverflowModes.Truncate;
+                float hull = Mathf.Clamp01(src.Hull / (float)src.MaxHull);
+                Ui.Fill(ribbon.transform, "Hull", 2, 17, Mathf.Round((w - 4) * hull), 2, Skin.Good);
+                var relay = ribbon.gameObject.AddComponent<PointerRelay>();
+                relay.Click = _ => { if (mode == Mode.Idle && shown[ship].Alive) { helm = ship; Refresh(); } };
+                relay.Enter = () => { cardShip = ship; Redraw(); hint.text = $"<color=#e8c870>{CallSign(src)}</color>  {src.Name}: {j - i + 1} card{(j > i ? "s" : "")} in hand. Click to steer it."; };
+                relay.Exit = () => { if (cardShip == ship) { cardShip = -1; Redraw(); ShowHint(); } };
+                i = j + 1;
+            }
+
             for (int i = 0; i < n; i++)
             {
                 var c = handOrder[i];
-                if (i > 0 && c.SourceId != handOrder[i - 1].SourceId) x += step * 0.6f;
                 var src = battle.Get(c.SourceId);
                 var def = new CardDef { Id = c.Art, Name = c.Name, Cost = c.Cost, Type = c.Type, Text = c.Text };
                 var view = CardView.Create(handRoot, def, src.Name, $"iso_{src.Art}_east", c.Cost, c.Text, false);
-                view.Rect.anchoredPosition = new Vector2(Mathf.Round(x), -(c == selected ? 1060f : 1076f));
-                x += step;
+                // a little lower than before, to make room for the ribbons; the footer that repeated the ship's name runs off the edge
+                view.Rect.anchoredPosition = new Vector2(xs[i], -(c == selected ? 1074f : 1090f));
                 view.SetPlayable(mode != Mode.Busy && mode != Mode.Over && battle.WhyNot(c) == null, c.Cost);
                 view.SetSelected(c == selected);
-                // the ship's call sign on the card, over the top-left of its picture
-                var badge = Ui.Fill(view.Rect, "CallSign", 22, 64, 46, 22, new Color(0.03f, 0.04f, 0.06f, 0.92f)); // left edge: it stays in view when cards overlap
+                // the ship's call sign on the card too, top left so it stays in view when cards overlap
+                var badge = Ui.Fill(view.Rect, "CallSign", 22, 64, 46, 22, new Color(0.03f, 0.04f, 0.06f, 0.92f));
                 Ui.Img(badge.transform, "Edge", Skin.Frame, -1, -1, 48, 24, CallSignCol, true);
                 Ui.Label(badge.transform, CallSign(src), Skin.Heading, 16, CallSignCol, 0, 3, 46, 18, TextAlignmentOptions.Center);
                 var card = c;

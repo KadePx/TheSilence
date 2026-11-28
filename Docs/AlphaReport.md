@@ -988,4 +988,7 @@ Kade asked for the mock-up's dragged orders and bigger fleets, long-range missil
 Kade found it hard to tell which ship each card came from. Each ship now has a two-letter call sign (LP, CC, MO, OU, QL,
 OH) shown on its cards (top left, so it stays visible when cards overlap), on its panel and under it on the table. The
 hand is grouped by ship with a gap between groups (number keys follow the shown order), and hovering a card lights its
-ship on the table with gold rings and a beam and names it in the hint line. Checked in Play Mode by script.
+ship on the table with gold rings and a beam and names it in the hint line. Checked in Play Mode by script. Then, at Kade's suggestion, the grouping moved into the hand itself:
+each ship's cards sit together on a tray under a ribbon with its call sign, name and hull (edged green for the ship
+being steered); clicking a ribbon selects that ship, hovering it lights the ship on the table. Separate per-ship trays
+with side tabs would not fit six ships in the hand's width, so the ribbons span each group's cards instead.
