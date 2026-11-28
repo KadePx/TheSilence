@@ -122,8 +122,9 @@ namespace Silence.Core.Open
     }
 
     /// <summary>
-    /// A plain player for tests and the F9 key. It sets each ship's helm to bring the most guns in hand to bear
-    /// (and to end the drift at a fighting range, clear of rocks), then fires what it can and ends the turn.
+    /// A plain player for tests and the F9 key. It sets each ship's helm to bring the most of its guns to bear
+    /// (and to end the drift at a fighting range, clear of rocks), plays fleet orders, uses each ship's abilities,
+    /// puts what is left on Guard and ends the turn.
     /// </summary>
     public static class OpenBot
     {
@@ -131,9 +132,12 @@ namespace Silence.Core.Open
         {
             foreach (var s in b.Ships)
                 if (s.Alive && s.Side == OpenSide.Player && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
-            for (int guard = 0; guard < 40 && b.Outcome == OpenOutcome.Ongoing; guard++)
-                if (!PlayOne(b)) break;
-            // Cards (a Burn) may have moved ships: set the helm again from where they are now.
+            for (int guard = 0; guard < 10 && b.Outcome == OpenOutcome.Ongoing; guard++)
+                if (!PlayOrder(b)) break;
+            foreach (var s in b.Ships)
+                for (int guard = 0; guard < 10 && s.Alive && s.Side == OpenSide.Player && b.Outcome == OpenOutcome.Ongoing; guard++)
+                    if (!UseOne(b, s)) break;
+            // Abilities (a Burn) may have moved ships: set the helm again from where they are now.
             foreach (var s in b.Ships)
                 if (s.Alive && s.Side == OpenSide.Player && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
             b.EndTurn();
@@ -181,46 +185,130 @@ namespace Silence.Core.Open
             b.Helm(s.Id, bestHeading, bestSpeed);
         }
 
-        static bool PlayOne(OpenBattle b)
+        /// <summary>One fleet order worth playing now, if any.</summary>
+        static bool PlayOrder(OpenBattle b)
         {
             foreach (var c in b.Hand)
             {
-                if (c.Kind != OpenKind.Fire || b.WhyNot(c) != null) continue;
-                var src = b.Get(c.SourceId);
-                foreach (var t in b.Ships)
-                    if (t.Alive && t.Side != src.Side && b.Check(src, c.Weapon, t) == Shot.Clear
-                        && (!c.Weapon.Missile || b.Sight(src.Pos, t.Pos) == null)) // a salvo only along a clear line
-                        return b.Play(c.Id, OpenChoice.At(t.Id)) == null;
-            }
-            foreach (var c in b.Hand)
-            {
                 if (b.WhyNot(c) != null) continue;
-                var src = b.Get(c.SourceId);
-                var near = OpenAi.Nearest(b, src);
-                if (near == null) return false;
-                int dist = OpenMath.Dist(src.Pos, near.Pos);
                 switch (c.Kind)
                 {
+                    case OpenKind.Mark:
+                    {
+                        // the enemy most of the fleet can hit this turn
+                        OpenShip pick = null;
+                        int most = 1;
+                        foreach (var t in b.Ships)
+                        {
+                            if (!t.Alive || t.Side != OpenSide.Enemy) continue;
+                            int n = 0;
+                            foreach (var s in b.Ships)
+                                if (s.Alive && s.Side == OpenSide.Player && CanHit(b, s, t)) n++;
+                            if (n <= most) continue;
+                            most = n;
+                            pick = t;
+                        }
+                        if (pick != null) return b.Play(c.Id, OpenChoice.At(pick.Id)) == null;
+                        break;
+                    }
+                    case OpenKind.HoldLine:
+                    {
+                        int close = 0;
+                        foreach (var s in b.Ships)
+                        {
+                            if (!s.Alive || s.Side != OpenSide.Player) continue;
+                            var near = OpenAi.Nearest(b, s);
+                            if (near != null && OpenMath.Dist(s.Pos, near.Pos) < 9000) close++;
+                        }
+                        if (close >= 3) return b.Play(c.Id, OpenChoice.None) == null;
+                        break;
+                    }
+                    case OpenKind.Rally:
+                    case OpenKind.Overcharge:
+                        foreach (var s in b.Ships)
+                        {
+                            if (!s.Alive || s.Side != OpenSide.Player) continue;
+                            foreach (var t in b.Ships)
+                                if (t.Alive && t.Side == OpenSide.Enemy && CanHit(b, s, t))
+                                    return b.Play(c.Id, OpenChoice.At(s.Id)) == null;
+                        }
+                        break;
                     case OpenKind.Burn:
-                        if (dist < 6000 && b.Sight(src.Pos, near.Pos) == null) continue;
-                        return b.Play(c.Id, OpenChoice.None) == null;
-                    case OpenKind.Vent:
-                        if (src.Heat < 2) continue;
-                        return b.Play(c.Id, OpenChoice.None) == null;
-                    case OpenKind.Shields:
-                        if (dist > 8000) continue;
-                        return b.Play(c.Id, OpenChoice.None) == null;
+                        foreach (var s in b.Ships)
+                        {
+                            if (!s.Alive || s.Side != OpenSide.Player || s.Flagship) continue;
+                            var near = OpenAi.Nearest(b, s);
+                            if (near != null && OpenMath.Dist(s.Pos, near.Pos) > 14000 && !s.NoRoomAhead(b))
+                                return b.Play(c.Id, OpenChoice.At(s.Id)) == null;
+                        }
+                        break;
                 }
             }
+            return false;
+        }
+
+        static bool CanHit(OpenBattle b, OpenShip s, OpenShip t)
+        {
+            foreach (var a in s.Abilities)
+                if (a.Kind == OpenKind.Fire && !a.Weapon.Missile && b.Check(s, a.Weapon, t) == Shot.Clear) return true;
+            return false;
+        }
+
+        /// <summary>One ability worth using now: the hardest gun shot, a salvo along a clear line, shields or repairs when
+        /// it matters, venting when hot, a burn when far off; whatever actions are left go on Guard.</summary>
+        static bool UseOne(OpenBattle b, OpenShip s)
+        {
+            OpenCard bestA = null;
+            OpenShip bestT = null;
+            int bestDmg = 0;
+            foreach (var a in s.Abilities)
+            {
+                if (a.Kind != OpenKind.Fire || b.WhyNot(s, a) != null) continue;
+                foreach (var t in b.Ships)
+                {
+                    if (!t.Alive || t.Side == s.Side || b.Check(s, a.Weapon, t) != Shot.Clear) continue;
+                    if (a.Weapon.Missile && b.Sight(s.Pos, t.Pos) != null) continue; // a salvo only along a clear line
+                    int dmg = a.Weapon.Damage * (a.Weapon.Missile ? 1 : 2) + (t.Hull <= a.Weapon.Damage ? 20 : 0);
+                    if (dmg <= bestDmg) continue;
+                    bestDmg = dmg;
+                    bestA = a;
+                    bestT = t;
+                }
+            }
+            if (bestA != null) return b.Use(s.Id, bestA, OpenChoice.At(bestT.Id)) == null;
+
+            var near = OpenAi.Nearest(b, s);
+            int dist = near != null ? OpenMath.Dist(s.Pos, near.Pos) : int.MaxValue;
+            foreach (var a in s.Abilities)
+            {
+                if (b.WhyNot(s, a) != null) continue;
+                switch (a.Kind)
+                {
+                    case OpenKind.Vent when s.Heat >= s.HeatCap - 1:
+                    case OpenKind.Shields when dist < 9000:
+                        return b.Use(s.Id, a, OpenChoice.None) == null;
+                    case OpenKind.Repair:
+                        int hurt = 0;
+                        foreach (var o in b.Ships)
+                            if (o.Alive && o.Side == s.Side && OpenMath.Dist(o.Pos, s.Pos) <= a.Reach) hurt += o.MaxHull - o.Hull;
+                        if (hurt >= 6) return b.Use(s.Id, a, OpenChoice.None) == null;
+                        break;
+                    case OpenKind.Burn when dist > 14000:
+                        return b.Use(s.Id, a, OpenChoice.None) == null;
+                }
+            }
+            if (s.AP > 0 && dist < 12000)
+                foreach (var a in s.Abilities)
+                    if (a.Kind == OpenKind.Guard && b.WhyNot(s, a) == null) return b.Use(s.Id, a, OpenChoice.None) == null;
             return false;
         }
 
         static int Guns(OpenBattle b, OpenShip src, int heading)
         {
             int n = 0;
-            foreach (var c in b.Hand)
+            foreach (var c in src.Abilities)
             {
-                if (c.Kind != OpenKind.Fire || c.Weapon.Missile || c.SourceId != src.Id) continue; // missiles fly from any heading
+                if (c.Kind != OpenKind.Fire || c.Weapon.Missile || c.Wait > 0) continue; // missiles fly from any heading
                 foreach (var t in b.Ships)
                     if (t.Alive && t.Side != src.Side && b.Check(src.Pos, heading, c.Weapon, t) == Shot.Clear) { n++; break; }
             }

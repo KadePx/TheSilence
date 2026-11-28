@@ -21,9 +21,13 @@ namespace Silence.Tests
             return b;
         }
 
-        static OpenCard Give(OpenBattle b, OpenCard card, OpenShip source)
+        /// <summary>Give a ship an ability (it gets its actions when the battle starts).</summary>
+        static OpenCard Give(OpenBattle b, OpenCard ability, OpenShip ship) => b.Grant(ship, ability);
+
+        /// <summary>Put a fleet order straight into the hand.</summary>
+        static OpenCard Order(OpenBattle b, OpenCard card)
         {
-            b.AddCard(card, source);
+            b.AddOrder(card);
             b.DrawPile.Remove(card);
             b.Hand.Add(card);
             return card;
@@ -73,15 +77,15 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void ARefusedCardChangesNothing()
+        public void ARefusedAbilityChangesNothing()
         {
             var b = Duel(out var flag, out var target, 6500, 0);
             b.Start();
             var guns = Give(b, OpenContent.DeckGuns(), flag);
-            Assert.AreEqual("Not in arc.", b.Play(guns.Id, OpenChoice.At(target.Id)));
-            Assert.AreEqual(b.MaxCommand, b.Command);
+            Assert.AreEqual("Not in arc.", b.Use(flag.Id, guns, OpenChoice.At(target.Id)));
+            Assert.AreEqual(flag.MaxAP, flag.AP, "no actions spent");
             Assert.AreEqual(0, flag.Heat);
-            Assert.IsTrue(b.Hand.Contains(guns));
+            Assert.AreEqual(0, guns.Wait);
         }
 
         [Test]
@@ -91,7 +95,7 @@ namespace Silence.Tests
             b.Start();
             target.Shields = 2;
             var driver = Give(b, OpenContent.MassDriver(), flag);
-            Assert.IsNull(b.Play(driver.Id, OpenChoice.At(target.Id)));
+            Assert.IsNull(b.Use(flag.Id, driver, OpenChoice.At(target.Id)));
             Assert.AreEqual(17, target.Hull, "8 - 2 shields - 3 fore armor");
             var e = b.Log.Last(x => x.Kind == OpenEventKind.Fired);
             Assert.AreEqual(OpenArc.Fore, e.Arc);
@@ -100,9 +104,9 @@ namespace Silence.Tests
 
             target.Heading = 0; // now the same shot comes in from astern
             flag.Heat = 0;
-            b.Command = 4;
+            flag.AP = flag.MaxAP;
             var again = Give(b, OpenContent.MassDriver(), flag);
-            Assert.IsNull(b.Play(again.Id, OpenChoice.At(target.Id)));
+            Assert.IsNull(b.Use(flag.Id, again, OpenChoice.At(target.Id)));
             Assert.AreEqual(9, target.Hull, "no armor aft: all 8 go through");
         }
 
@@ -123,7 +127,7 @@ namespace Silence.Tests
             var b = Duel(out var flag, out _, 0, -5000);
             b.Start();
             var burn = Give(b, OpenContent.Burn(), flag);
-            Assert.IsNull(b.Play(burn.Id, OpenChoice.None));
+            Assert.IsNull(b.Use(flag.Id, burn, OpenChoice.None));
             Assert.AreEqual(1, flag.Speed);
             Assert.AreEqual(new Vec(2000, 0), flag.Pos, "Burn moves 2 spans");
             Assert.AreEqual(1, flag.Heat);
@@ -153,7 +157,7 @@ namespace Silence.Tests
             StringAssert.Contains("can turn 90", b.Helm(flag.Id, 135, 1));
             Assert.AreEqual(90, flag.Heading, "a refused helm changes nothing");
             Assert.IsNull(b.Helm(flag.Id, 270, 1), "measured from where the turn began, so turning back is free");
-            Assert.AreEqual(b.MaxCommand, b.Command, "the helm costs no command");
+            Assert.AreEqual(flag.MaxAP, flag.AP, "the helm costs no actions");
         }
 
         [Test]
@@ -186,7 +190,7 @@ namespace Silence.Tests
             Assert.IsNotNull(b.Helm(flag.Id, 90, 6), "agility 90 is 45 at top speed (6)");
             Assert.IsNull(b.Helm(flag.Id, 45, 6));
             var hard = Give(b, OpenContent.HardAbout(), flag);
-            Assert.IsNull(b.Play(hard.Id, OpenChoice.None));
+            Assert.IsNull(b.Use(flag.Id, hard, OpenChoice.None));
             Assert.IsNull(b.Helm(flag.Id, 135, 6), "Hard About adds 90 for this turn");
         }
 
@@ -208,7 +212,7 @@ namespace Silence.Tests
             b.Start();
             Assert.IsNull(b.Helm(flag.Id, 0, 1));
             var burn = Give(b, OpenContent.Burn(), flag);
-            Assert.IsNull(b.Play(burn.Id, OpenChoice.None));
+            Assert.IsNull(b.Use(flag.Id, burn, OpenChoice.None));
             Assert.AreEqual(2, flag.Speed);
             Assert.AreEqual(new Vec(2000, 0), flag.Pos, "and it moves 2 spans now");
             Assert.IsNull(b.Helm(flag.Id, 0, 3), "the band moved up with it: 1 + 2");
@@ -254,7 +258,7 @@ namespace Silence.Tests
             b.Start();
             flag.Heat = 5;
             var guns = Give(b, OpenContent.DeckGuns(), flag);
-            StringAssert.Contains("too hot", b.Play(guns.Id, OpenChoice.At(target.Id)));
+            StringAssert.Contains("too hot", b.Use(flag.Id, guns, OpenChoice.At(target.Id)));
         }
 
         [Test]
@@ -266,7 +270,7 @@ namespace Silence.Tests
             b.Start();
             flag.Shields = 0;
             b.EndTurn();
-            Assert.AreEqual(29, flag.Hull, "3 dmg - 2 fore armor");
+            Assert.AreEqual(28, flag.Hull, "4 dmg - 2 fore armor");
             var first = b.Log.First(e => e.ShipId == escort.Id && e.Kind != OpenEventKind.TurnStarted);
             Assert.AreEqual(OpenEventKind.Fired, first.Kind, "it fires before it turns, changes speed or drifts");
             Assert.AreEqual(new Vec(3500, 0), first.From, "from where it sat");
@@ -304,7 +308,7 @@ namespace Silence.Tests
             b.Start();
             var salvo = Give(b, OpenContent.MissileSalvo(), flag);
             Assert.AreEqual(Shot.Clear, b.Check(flag, salvo.Weapon, t));
-            Assert.IsNull(b.Play(salvo.Id, OpenChoice.At(t.Id)));
+            Assert.IsNull(b.Use(flag.Id, salvo, OpenChoice.At(t.Id)));
             Assert.AreEqual(1, b.Missiles.Count);
             Assert.AreEqual(20, t.Hull, "launched, not yet arrived");
             b.EndTurn();
@@ -327,7 +331,7 @@ namespace Silence.Tests
             var salvo = Give(b, OpenContent.MissileSalvo(), flag);
             Assert.AreEqual(Shot.OutOfArc, b.Check(flag, OpenContent.MassDriver().Weapon, behind), "guns cannot bear astern");
             Assert.AreEqual(Shot.Clear, b.Check(flag, salvo.Weapon, behind), "missiles can, and need no line of sight to launch");
-            Assert.IsNull(b.Play(salvo.Id, OpenChoice.At(behind.Id)));
+            Assert.IsNull(b.Use(flag.Id, salvo, OpenChoice.At(behind.Id)));
             b.EndTurn();
             Assert.AreEqual(0, b.Missiles.Count, "lost on the wreck");
             Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.MissileLost));
@@ -410,5 +414,86 @@ namespace Silence.Tests
                 Assert.AreNotEqual(OpenOutcome.Ongoing, b.Outcome, $"seed {seed} did not finish in 80 turns");
             }
         }
-    }
+    
+        [Test]
+        public void AbilitiesSpendActionsAndSomeMustRest()
+        {
+            var b = Duel(out var flag, out var target, 4000, 0);
+            var driver = Give(b, OpenContent.MassDriver(), flag);
+            var guns = Give(b, OpenContent.DeckGuns(), flag);
+            var salvo = Give(b, OpenContent.MissileSalvo(), flag);
+            b.Start();
+            Assert.AreEqual(2, flag.AP);
+            Assert.IsNull(b.Use(flag.Id, driver, OpenChoice.At(target.Id)));
+            Assert.AreEqual(0, flag.AP);
+            StringAssert.Contains("needs 1 actions, has 0", b.Use(flag.Id, guns, OpenChoice.At(target.Id)));
+            b.EndTurn();
+            Assert.AreEqual(2, flag.AP, "actions come back each turn");
+            Assert.IsNull(b.Use(flag.Id, salvo, OpenChoice.At(target.Id)));
+            b.EndTurn();
+            StringAssert.Contains("ready in 1 turn", b.Use(flag.Id, salvo, OpenChoice.At(target.Id)), "Rests a turn");
+            b.EndTurn();
+            Assert.IsNull(b.Use(flag.Id, salvo, OpenChoice.At(target.Id)));
+        }
+
+        [Test]
+        public void GuardFiresAtAnEnemyThatMovesIntoItsArc()
+        {
+            var b = new OpenBattle(1);
+            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            Give(b, OpenContent.DeckGuns(), flag);
+            var guard = Give(b, OpenContent.Guard(), flag);
+            var escort = b.Add(OpenContent.Escort("Blade escort"), 9000, 9000, 180, 0);
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, guard, OpenChoice.None));
+            Assert.AreEqual(0, flag.AP, "Guard takes the actions left");
+            b.CheckGuards(escort);
+            Assert.AreEqual(escort.MaxHull, escort.Hull, "out of reach: nothing happens and the guard holds");
+            Assert.IsTrue(flag.Guarding);
+            escort.Pos = new Vec(0, 4000); // it has moved onto the starboard beam, in range
+            b.CheckGuards(escort);
+            Assert.Less(escort.Hull, escort.MaxHull);
+            Assert.IsFalse(flag.Guarding, "a guard fires once");
+        }
+
+        [Test]
+        public void GuardShootsDownASalvoAimedAtTheShip()
+        {
+            var b = new OpenBattle(1);
+            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            var guard = Give(b, OpenContent.Guard(), flag);
+            var cruiser = b.Add(OpenContent.Cruiser(), 16000, 0, 180, 0);
+            cruiser.MaxSpeed = 0;
+            b.Start();
+            b.EndTurn(); // the cruiser launches; the salvo flies its first leg
+            Assert.AreEqual(1, b.Missiles.Count);
+            Assert.IsNull(b.Use(flag.Id, guard, OpenChoice.None));
+            b.EndTurn();
+            Assert.AreEqual(30, flag.Hull);
+            Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.MissileLost && e.Text.StartsWith("shot down")));
+        }
+
+        [Test]
+        public void FleetOrdersMarkArmorAndRally()
+        {
+            var b = Duel(out var flag, out var target, 4000, 0, theading: 180);
+            var driver = Give(b, OpenContent.MassDriver(), flag);
+            b.Start();
+            Assert.AreEqual(3, b.Command);
+            var mark = Order(b, OpenContent.ConcentrateFire());
+            Assert.IsNull(b.Play(mark.Id, OpenChoice.At(target.Id)));
+            Assert.IsNull(b.Use(flag.Id, driver, OpenChoice.At(target.Id)));
+            Assert.AreEqual(13, target.Hull, "8 + 2 marked - 3 fore armor");
+            var rally = Order(b, OpenContent.Rally());
+            Assert.IsNull(b.Play(rally.Id, OpenChoice.At(flag.Id)));
+            Assert.AreEqual(1, flag.AP, "+1 action after spending both");
+            var hold = Order(b, OpenContent.HoldTheLine());
+            Assert.AreEqual("Not enough command.", b.Play(hold.Id, OpenChoice.None), "1 left, it costs 2");
+            b.EndTurn();
+            hold = Order(b, OpenContent.HoldTheLine());
+            Assert.IsNull(b.Play(hold.Id, OpenChoice.None));
+            Assert.AreEqual(2, flag.BraceArmor);
+            Assert.AreEqual(-1, b.MarkedId, "the mark lasted one round");
+        }
+}
 }

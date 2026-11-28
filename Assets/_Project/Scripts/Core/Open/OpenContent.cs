@@ -5,7 +5,9 @@ namespace Silence.Core.Open
 {
     /// <summary>
     /// The one encounter of the gridless prototype, fleet against fleet in a breaker's yard: the Concord's Long
-    /// Promise with two frigates and three outriders, against an Ascendancy battleship, two cruisers and four escorts.
+    /// Promise with two frigates and three outriders, against an Ascendancy battleship, two cruisers and three escorts.
+    /// Each ship of yours has abilities from its modules and hull, paid with its action points; the fleet has a small
+    /// deck of orders, paid with command.
     /// Speeds are in spans a turn; the helm changes them by up to two a turn.
     /// </summary>
     public static class OpenContent
@@ -34,12 +36,12 @@ namespace Silence.Core.Open
         public static OpenShip Cruiser() => new OpenShip
         {
             Name = "Verdict cruiser", Art = "asc_cruiser", Side = OpenSide.Enemy,
-            MaxSpeed = 4, Radius = 1100, Hull = 22, MaxHull = 22, Shields = 4, MaxShields = 4,
+            MaxSpeed = 4, Radius = 1100, Hull = 30, MaxHull = 30, Shields = 4, MaxShields = 4,
             Armor = new[] { 3, 2, 0, 2 }, Agility = 90, Broadsider = true,
             Weapons =
             {
-                new OpenWeapon { Name = "Broadside", Sides = true, Range = 5000, Damage = 4 },
-                new OpenWeapon { Name = "Prow lance", Fore = true, Range = 7000, Damage = 6 },
+                new OpenWeapon { Name = "Broadside", Sides = true, Range = 5000, Damage = 6 },
+                new OpenWeapon { Name = "Prow lance", Fore = true, Range = 7000, Damage = 8 },
                 new OpenWeapon { Name = "Missile rack", Missile = true, Range = 26000, Damage = 3, Reload = 3, Speed = 10000 },
             },
         };
@@ -47,12 +49,12 @@ namespace Silence.Core.Open
         public static OpenShip Battleship() => new OpenShip
         {
             Name = "Ninth Sentence", Art = "asc_battleship", Side = OpenSide.Enemy, Flagship = true,
-            MaxSpeed = 3, Radius = 1500, Hull = 34, MaxHull = 34, Shields = 5, MaxShields = 5,
+            MaxSpeed = 3, Radius = 1500, Hull = 46, MaxHull = 46, Shields = 5, MaxShields = 5,
             Armor = new[] { 4, 3, 1, 3 }, Agility = 90, Broadsider = true,
             Weapons =
             {
-                new OpenWeapon { Name = "Broadside", Sides = true, Range = 6000, Damage = 5 },
-                new OpenWeapon { Name = "Great lance", Fore = true, Range = 9000, Damage = 7 },
+                new OpenWeapon { Name = "Broadside", Sides = true, Range = 6000, Damage = 7 },
+                new OpenWeapon { Name = "Great lance", Fore = true, Range = 9000, Damage = 10 },
                 new OpenWeapon { Name = "Missile batteries", Missile = true, Range = 30000, Damage = 4, Reload = 2, Speed = 10000 },
             },
         };
@@ -60,20 +62,22 @@ namespace Silence.Core.Open
         public static OpenShip Escort(string name) => new OpenShip
         {
             Name = name, Art = "asc_escort", Side = OpenSide.Enemy,
-            MaxSpeed = 6, Radius = 650, Hull = 9, MaxHull = 9, Shields = 2, MaxShields = 2,
+            MaxSpeed = 6, Radius = 650, Hull = 12, MaxHull = 12, Shields = 2, MaxShields = 2,
             Armor = new[] { 1, 1, 0, 1 }, Agility = 135,
-            Weapons = { new OpenWeapon { Name = "Fore guns", Fore = true, Range = 4000, Damage = 3 } },
+            Weapons = { new OpenWeapon { Name = "Fore guns", Fore = true, Range = 4000, Damage = 4 } },
         };
+
+        // ---------------------------------------------------------------- abilities (cost = action points)
 
         public static OpenCard Burn() => new OpenCard
         {
-            Art = "burn", Name = "Burn", Kind = OpenKind.Burn, Type = CardType.Maneuver, Cost = 0, Heat = 1, Amount = 2,
+            Art = "burn", Name = "Burn", Kind = OpenKind.Burn, Type = CardType.Maneuver, Cost = 1, Heat = 1, Amount = 2,
             Text = "Speed +1 past the helm's limit, and move 2 spans straight ahead now. +1 Heat.",
         };
 
         public static OpenCard Retro() => new OpenCard
         {
-            Art = "screening_maneuver", Name = "Retro Burn", Kind = OpenKind.Brake, Type = CardType.Maneuver, Cost = 0, Amount = 2,
+            Art = "screening_maneuver", Name = "Retro Burn", Kind = OpenKind.Brake, Type = CardType.Maneuver, Cost = 1, Amount = 2,
             Text = "Speed -2 past the helm's limit.",
         };
 
@@ -85,48 +89,98 @@ namespace Silence.Core.Open
 
         public static OpenCard ComeAbout() => new OpenCard
         {
-            Art = "come_about", Name = "Come About", Kind = OpenKind.Turn, Type = CardType.Maneuver, Cost = 0, Amount = 45,
+            Art = "come_about", Name = "Come About", Kind = OpenKind.Turn, Type = CardType.Maneuver, Cost = 1, Amount = 45,
             Text = "The helm can turn this ship 45 deg further this turn.",
+        };
+
+        public static OpenCard Brace() => new OpenCard
+        {
+            Art = "brace", Name = "Brace", Kind = OpenKind.Brace, Type = CardType.Defense, Cost = 1, Amount = 2,
+            Text = "+2 armor on every arc until your next turn.",
+        };
+
+        public static OpenCard Guard() => new OpenCard
+        {
+            Art = "flak_lattice", Name = "Guard", Kind = OpenKind.Guard, Type = CardType.Defense, Cost = 1,
+            Text = "Spend the actions left: fire the heaviest gun at the first enemy that moves into its arc, or shoot down a salvo aimed at this ship.",
         };
 
         public static OpenCard DeckGuns() => new OpenCard
         {
-            Art = "deck_guns", Name = "Deck Guns", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1,
+            Art = "deck_guns", Name = "Deck Guns", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Deck Guns", Sides = true, Range = 5000, Damage = 6 },
             Text = "6 dmg, port or starboard arc, range 5, +1 Heat.",
         };
 
         public static OpenCard MassDriver() => new OpenCard
         {
-            Art = "mass_driver", Name = "Mass Driver", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 2, Heat = 2,
+            Art = "mass_driver", Name = "Mass Driver", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 2, Heat = 2, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Mass Driver", Fore = true, Range = 7000, Damage = 8 },
             Text = "8 dmg, fore arc, range 7, +2 Heat.",
         };
 
         public static OpenCard OutriderGuns() => new OpenCard
         {
-            Art = "outrider_guns", Name = "Outrider Guns", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1,
+            Art = "outrider_guns", Name = "Outrider Guns", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Outrider Guns", Fore = true, Sides = true, Range = 4000, Damage = 4 },
             Text = "4 dmg, fore or side arcs, range 4, +1 Heat.",
         };
 
         public static OpenCard MissileSalvo() => new OpenCard
         {
-            Art = "ripple_salvo", Name = "Missile Salvo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1,
+            Art = "ripple_salvo", Name = "Missile Salvo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 1, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Missile Salvo", Missile = true, Range = 30000, Damage = 5, Speed = 10000 },
-            Text = "5 dmg, any arc, range 30. Flies 10 a turn; wrecks stop it. +1 Heat.",
+            Text = "5 dmg, any arc, range 30. Flies 10 a turn; wrecks stop it. +1 Heat. Rests a turn.",
         };
 
         public static OpenCard RingShield() => new OpenCard
         {
-            Art = "ring_shield", Name = "Ring Shield", Kind = OpenKind.Shields, Type = CardType.Defense, Cost = 1, Amount = 3,
-            Text = "+3 shields until your next turn.",
+            Art = "ring_shield", Name = "Ring Shield", Kind = OpenKind.Shields, Type = CardType.Defense, Cost = 1, Amount = 3, Cooldown = 1,
+            Text = "+3 shields until your next turn. Rests a turn.",
         };
 
         public static OpenCard VentPlasma() => new OpenCard
         {
-            Art = "vent_plasma", Name = "Vent Plasma", Kind = OpenKind.Vent, Type = CardType.Reactor, Cost = 0, Amount = 3,
+            Art = "vent_plasma", Name = "Vent Plasma", Kind = OpenKind.Vent, Type = CardType.Reactor, Cost = 1, Amount = 3,
             Text = "Remove 3 Heat.",
+        };
+
+        public static OpenCard PatchCrews() => new OpenCard
+        {
+            Art = "patch_crews", Name = "Patch Crews", Kind = OpenKind.Repair, Type = CardType.Defense, Cost = 2, Amount = 4, Reach = 8000, Cooldown = 2,
+            Text = "Mend 4 hull on every ship of yours within 8 spans. Rests two turns.",
+        };
+
+        // ---------------------------------------------------------------- fleet orders (cost = command)
+
+        public static OpenCard ConcentrateFire() => new OpenCard
+        {
+            Art = "spotter_data", Name = "Concentrate Fire", Kind = OpenKind.Mark, Type = CardType.Order, Cost = 1, Amount = 2, Target = OpenTarget.Enemy,
+            Text = "Mark an enemy: every hit on it this round does +2.",
+        };
+
+        public static OpenCard HoldTheLine() => new OpenCard
+        {
+            Art = "hold_the_line", Name = "Hold the Line", Kind = OpenKind.HoldLine, Type = CardType.Order, Cost = 2, Amount = 2,
+            Text = "Every ship of yours: +2 armor on every arc until your next turn.",
+        };
+
+        public static OpenCard Rally() => new OpenCard
+        {
+            Art = "council_vote", Name = "Rally", Kind = OpenKind.Rally, Type = CardType.Order, Cost = 1, Amount = 1, Target = OpenTarget.Ally,
+            Text = "One ship of yours: +1 action this turn.",
+        };
+
+        public static OpenCard Overcharge() => new OpenCard
+        {
+            Art = "overcharge_lances", Name = "Overcharge", Kind = OpenKind.Overcharge, Type = CardType.Order, Cost = 1, Amount = 3, Target = OpenTarget.Ally,
+            Text = "One ship of yours: its next weapon does +3.",
+        };
+
+        public static OpenCard EmergencyBurn() => new OpenCard
+        {
+            Art = "burn", Name = "Emergency Burn", Kind = OpenKind.Burn, Type = CardType.Order, Cost = 0, Amount = 2, Target = OpenTarget.Ally,
+            Text = "One ship of yours: Speed +1 past the helm and move 2 spans now.",
         };
 
         /// <summary>The prototype fight, not yet started. The debris is scattered from the seed.</summary>
@@ -147,14 +201,19 @@ namespace Silence.Core.Open
             b.Add(Escort("Blade escort"), 19000, 0, 180, 3);
             Scatter(b, seed, 5, 14);
 
-            foreach (var c in new[] { Burn(), HardAbout(), DeckGuns(), DeckGuns(), MassDriver(), MassDriver(), MissileSalvo(), RingShield(), VentPlasma() })
-                b.AddCard(c, flag);
+            // loadouts: what each ship's modules give it, then what every hull can do
+            flag.MaxAP = 3;
+            foreach (var a in new[] { MassDriver(), MissileSalvo(), RingShield(), PatchCrews(), HardAbout() }) b.Grant(flag, a);
             foreach (var f in new[] { f1, f2 })
-                foreach (var c in new[] { DeckGuns(), MissileSalvo(), RingShield() })
-                    b.AddCard(c, f);
+                foreach (var a in new[] { DeckGuns(), MissileSalvo(), VentPlasma() }) b.Grant(f, a);
             foreach (var o in new[] { o1, o2, o3 })
-                foreach (var c in new[] { OutriderGuns(), OutriderGuns(), ComeAbout() })
-                    b.AddCard(c, o);
+                foreach (var a in new[] { OutriderGuns(), ComeAbout() }) b.Grant(o, a);
+            foreach (var s in new[] { flag, f1, f2, o1, o2, o3 })
+                foreach (var a in new[] { Burn(), Brace(), Guard() }) b.Grant(s, a);
+
+            // the Concord's fleet orders
+            foreach (var c in new[] { ConcentrateFire(), ConcentrateFire(), HoldTheLine(), HoldTheLine(), Rally(), Rally(), Overcharge(), Overcharge(), EmergencyBurn(), EmergencyBurn() })
+                b.AddOrder(c);
             return b;
         }
 

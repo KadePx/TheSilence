@@ -11,7 +11,10 @@ namespace Silence.Core.Open
     /// <summary>Why a shot can or cannot be taken.</summary>
     public enum Shot { Clear, OutOfArc, OutOfRange, Blocked }
 
-    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent }
+    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge }
+
+    /// <summary>What an ability or order is aimed at.</summary>
+    public enum OpenTarget { None, Enemy, Ally }
 
     /// <summary>What stopped a ship that was moving.</summary>
     public enum Stop { None, Edge, Wreck, Ship }
@@ -65,6 +68,15 @@ namespace Silence.Core.Open
         public bool Broadsider;
         /// <summary>Enemy ships: turns until their missiles are ready again.</summary>
         public int Reload;
+        /// <summary>Player ships: what the ship can do (from its hull and modules), and its action points.</summary>
+        public List<OpenCard> Abilities = new List<OpenCard>();
+        public int AP, MaxAP = 2;
+        /// <summary>On Guard: fires at the first enemy that moves into its guns' arc, or shoots down a salvo aimed at it.</summary>
+        public bool Guarding;
+        /// <summary>Extra armor on every arc until its next turn (Brace, Hold the Line).</summary>
+        public int BraceArmor;
+        /// <summary>Extra damage on its next weapon (the Overcharge order).</summary>
+        public int Overcharge;
         public bool Alive => Hull > 0;
     }
 
@@ -89,17 +101,27 @@ namespace Silence.Core.Open
         public bool Alive = true;
     }
 
+    /// <summary>
+    /// A ship's ability (it lives on the ship; <see cref="Cost"/> is action points) or a fleet order (it lives in
+    /// the orders deck; <see cref="Cost"/> is command).
+    /// </summary>
     public sealed class OpenCard
     {
         public int Id;
-        /// <summary>Id of the card in the main game whose picture this borrows.</summary>
+        /// <summary>Id of the card in the main game whose picture this borrows (as the ability's icon).</summary>
         public string Art;
         public string Name, Text;
         public int Cost, Heat, Amount;
         public OpenKind Kind;
         public CardType Type;
         public OpenWeapon Weapon;
-        public int SourceId;
+        public int SourceId = -1;
+        public OpenTarget Target;
+        /// <summary>Abilities: turns it must rest after use (1 = not next turn), and turns still to wait.</summary>
+        public int Cooldown, Wait;
+        /// <summary>Repair: how far it reaches.</summary>
+        public int Reach;
+        public bool IsOrder;
     }
 
     public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over }
@@ -131,15 +153,16 @@ namespace Silence.Core.Open
     /// Prototype of battle without a grid. Ships stand on round bases anywhere on the plane, face one of 8
     /// headings and keep their speed: at the end of its side's turn every ship drifts Speed spans straight
     /// ahead. Guns need the target in arc, in range and in sight; wrecks and rocks block sight.
-    /// Round: the player sets each ship's helm (free, within its limits) and plays cards, then the player's
-    /// ships drift; each enemy fires from where it sits (the position the player saw all turn), then turns,
+    /// Round: the player sets each ship's helm (free, within its limits), spends each ship's action points on its
+    /// abilities and plays fleet orders with the fleet's command, then the player's ships drift; each enemy fires from where it sits (the position the player saw all turn), then turns,
     /// changes speed and drifts.
     /// </summary>
     public sealed class OpenBattle
     {
         /// <summary>Half the size of the field. Nothing may leave it.</summary>
         public int HalfWidth = 24000, HalfHeight = 14000;
-        public const int HandSize = 8;
+        /// <summary>Fleet orders drawn each turn.</summary>
+        public const int HandSize = 3;
         const int StepSize = 100;
 
         public readonly Pcg32 Rng;
@@ -148,7 +171,9 @@ namespace Silence.Core.Open
         public readonly List<OpenCard> DrawPile = new List<OpenCard>(), Hand = new List<OpenCard>(), Discard = new List<OpenCard>();
         public readonly List<OpenEvent> Log = new List<OpenEvent>();
         public readonly List<OpenMissile> Missiles = new List<OpenMissile>();
-        public int Turn, Command, MaxCommand = 7;
+        public int Turn, Command, MaxCommand = 3;
+        /// <summary>The enemy marked by Concentrate Fire, and how much more every hit on it does, until your next turn.</summary>
+        public int MarkedId = -1, MarkBonus;
         public OpenOutcome Outcome = OpenOutcome.Ongoing;
         int nextCard, nextMissile;
 
@@ -169,12 +194,23 @@ namespace Silence.Core.Open
             return ship;
         }
 
-        public OpenCard AddCard(OpenCard card, OpenShip source)
+        /// <summary>Add a fleet order to the orders deck.</summary>
+        public OpenCard AddOrder(OpenCard card)
         {
             card.Id = nextCard++;
-            card.SourceId = source.Id;
+            card.IsOrder = true;
+            card.SourceId = -1;
             DrawPile.Add(card);
             return card;
+        }
+
+        /// <summary>Give a ship an ability (from its hull or a module).</summary>
+        public OpenCard Grant(OpenShip ship, OpenCard ability)
+        {
+            ability.Id = nextCard++;
+            ability.SourceId = ship.Id;
+            ship.Abilities.Add(ability);
+            return ability;
         }
 
         public void Start()
@@ -305,82 +341,188 @@ namespace Silence.Core.Open
             return null;
         }
 
-        /// <summary>Null when the card can be played, otherwise the reason in plain words.</summary>
+        /// <summary>Null when a fleet order can be played (before picking a target), otherwise why not.</summary>
         public string WhyNot(OpenCard card)
         {
             if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
             if (!Hand.Contains(card)) return "Not in hand.";
             if (card.Cost > Command) return "Not enough command.";
-            var src = Get(card.SourceId);
-            if (src == null || !src.Alive) return "That ship is gone.";
-            if (card.Heat > 0 && src.Heat + card.Heat > src.HeatCap) return src.Name + " is too hot. Vent first.";
-            if (card.Kind == OpenKind.Burn && src.NoRoomAhead(this)) return "No room ahead.";
             return null;
         }
 
-        // ------------------------------------------------------------ actions
+        /// <summary>Null when a ship can use one of its abilities (before picking a target), otherwise why not.</summary>
+        public string WhyNot(OpenShip ship, OpenCard ability)
+        {
+            if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
+            if (ship == null || !ship.Alive || ship.Side != OpenSide.Player || !ship.Abilities.Contains(ability)) return "Not that ship's.";
+            if (ability.Wait > 0) return ability.Wait == 1 && ability.Cooldown == 0 ? $"{ability.Name} has fired this turn." : $"{ability.Name} is ready in {ability.Wait} turn{(ability.Wait > 1 ? "s" : "")}.";
+            if (ship.AP < Math.Max(1, ability.Cost) && ability.Kind == OpenKind.Guard) return $"{ship.Name} has no actions left.";
+            if (ship.AP < ability.Cost) return $"{ship.Name} needs {ability.Cost} actions, has {ship.AP}.";
+            if (ability.Heat > 0 && ship.Heat + ability.Heat > ship.HeatCap) return ship.Name + " is too hot. Vent first.";
+            if (ability.Kind == OpenKind.Burn && ship.NoRoomAhead(this)) return "No room ahead.";
+            if (ability.Kind == OpenKind.Guard && ship.Guarding) return "Already on guard.";
+            return null;
+        }
 
-        /// <summary>Play a card from the hand. Returns null on success, otherwise why it was refused (nothing changes).</summary>
+        /// <summary>Play a fleet order. Returns null on success, otherwise why it was refused (nothing changes).</summary>
         public string Play(int cardId, OpenChoice choice)
         {
             var card = Hand.Find(c => c.Id == cardId);
             if (card == null) return "Not in hand.";
-            string why = WhyNot(card);
+            string why = WhyNot(card) ?? Aim(card, null, choice, out _);
             if (why != null) return why;
-            var src = Get(card.SourceId);
+            Command -= card.Cost;
+            Hand.Remove(card);
+            Discard.Add(card);
+            Apply(card, card.Target == OpenTarget.Ally ? Get(choice.TargetId) : Flag(), choice);
+            CheckOver();
+            return null;
+        }
 
+        /// <summary>A ship uses one of its abilities. Returns null on success, otherwise why it was refused (nothing changes).</summary>
+        public string Use(int shipId, OpenCard ability, OpenChoice choice)
+        {
+            var ship = Get(shipId);
+            string why = WhyNot(ship, ability) ?? Aim(ability, ship, choice, out _);
+            if (why != null) return why;
+            ship.AP -= ability.Kind == OpenKind.Guard ? ship.AP : ability.Cost;
+            ship.Heat += ability.Heat;
+            if (ability.Cooldown > 0) ability.Wait = ability.Cooldown + 1;
+            else if (ability.Kind == OpenKind.Fire) ability.Wait = 1; // each weapon fires once a turn
+            Apply(ability, ship, choice);
+            CheckOver();
+            return null;
+        }
+
+        OpenShip Flag()
+        {
+            foreach (var s in Ships)
+                if (s.Alive && s.Side == OpenSide.Player && s.Flagship) return s;
+            foreach (var s in Ships)
+                if (s.Alive && s.Side == OpenSide.Player) return s;
+            return null;
+        }
+
+        /// <summary>Is the choice a fit target for this ability or order? Null if so; the target ship comes back in <paramref name="target"/>.</summary>
+        public string Aim(OpenCard c, OpenShip src, OpenChoice choice, out OpenShip target)
+        {
+            target = Get(choice.TargetId);
+            switch (c.Target)
+            {
+                case OpenTarget.Enemy:
+                    if (target == null || !target.Alive || target.Side != OpenSide.Enemy) return "Pick an enemy ship.";
+                    if (c.Kind == OpenKind.Fire)
+                    {
+                        var shot = Check(src, c.Weapon, target);
+                        if (shot == Shot.OutOfArc) return "Not in arc.";
+                        if (shot == Shot.OutOfRange) return "Out of range.";
+                        if (shot == Shot.Blocked) return "No line of sight.";
+                    }
+                    return null;
+                case OpenTarget.Ally:
+                    if (target == null || !target.Alive || target.Side != OpenSide.Player) return "Pick one of your ships.";
+                    if (c.Kind == OpenKind.Burn && target.NoRoomAhead(this)) return "No room ahead.";
+                    return null;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>What an ability or order does, once paid for. <paramref name="src"/> is the ship it acts through.</summary>
+        void Apply(OpenCard card, OpenShip src, OpenChoice choice)
+        {
+            var target = Get(choice.TargetId);
             switch (card.Kind)
             {
                 case OpenKind.Fire:
-                    var target = Get(choice.TargetId);
-                    if (target == null || !target.Alive || target.Side == src.Side) return "Pick an enemy ship.";
-                    var shot = Check(src, card.Weapon, target);
-                    if (shot == Shot.OutOfArc) return "Not in arc.";
-                    if (shot == Shot.OutOfRange) return "Out of range.";
-                    if (shot == Shot.Blocked) return "No line of sight.";
-                    Pay(card, src);
-                    if (card.Weapon.Missile) Launch(src, card.Weapon, target);
-                    else Hit(src, card.Weapon, target);
+                    int extra = src.Overcharge;
+                    src.Overcharge = 0;
+                    if (card.Weapon.Missile) Launch(src, card.Weapon, target, extra);
+                    else Hit(src.Pos, src.Id, card.Weapon.Damage + extra, card.Weapon.Name, target, false);
                     break;
                 case OpenKind.Turn:
-                    Pay(card, src);
                     src.TurnBonus += card.Amount;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = card.Amount, Text = $"+{card.Amount} DEG HELM" });
                     break;
                 case OpenKind.Burn:
                     // Past the helm's step: the band of speeds this turn moves up with it.
-                    Pay(card, src);
                     src.StartSpeed = Math.Min(src.MaxSpeed, src.StartSpeed + 1);
                     SetSpeed(src, Math.Min(src.MaxSpeed, src.Speed + 1));
                     Move(src, card.Amount * OpenMath.Span, src.Heading);
                     break;
                 case OpenKind.Brake:
-                    Pay(card, src);
                     src.StartSpeed = Math.Max(0, src.StartSpeed - card.Amount);
                     SetSpeed(src, Math.Max(0, src.Speed - card.Amount));
                     break;
                 case OpenKind.Shields:
-                    Pay(card, src);
                     src.Shields += card.Amount;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Shields, ShipId = src.Id, Amount = card.Amount });
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Shields, ShipId = src.Id, TargetId = -1, Amount = card.Amount });
                     break;
                 case OpenKind.Vent:
-                    Pay(card, src);
                     int vented = Math.Min(src.Heat, card.Amount);
                     src.Heat -= vented;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Vented, ShipId = src.Id, Amount = vented });
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Vented, ShipId = src.Id, TargetId = -1, Amount = vented });
+                    break;
+                case OpenKind.Brace:
+                    src.BraceArmor += card.Amount;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = card.Amount, Text = $"BRACED +{card.Amount} ARMOR" });
+                    break;
+                case OpenKind.Guard:
+                    src.Guarding = true;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Text = "ON GUARD" });
+                    break;
+                case OpenKind.Repair:
+                    foreach (var s in Ships)
+                    {
+                        if (!s.Alive || s.Side != src.Side || OpenMath.Dist(s.Pos, src.Pos) > card.Reach || s.Hull >= s.MaxHull) continue;
+                        int mend = Math.Min(card.Amount, s.MaxHull - s.Hull);
+                        s.Hull += mend;
+                        Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = mend, Text = $"+{mend} HULL" });
+                    }
+                    break;
+                case OpenKind.Mark:
+                    MarkedId = target.Id;
+                    MarkBonus = card.Amount;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = card.Amount, Text = $"MARKED  +{card.Amount} ON EVERY HIT" });
+                    break;
+                case OpenKind.HoldLine:
+                    foreach (var s in Ships)
+                    {
+                        if (!s.Alive || s.Side != OpenSide.Player) continue;
+                        s.BraceArmor += card.Amount;
+                        Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = card.Amount, Text = $"+{card.Amount} ARMOR" });
+                    }
+                    break;
+                case OpenKind.Rally:
+                    src.AP += card.Amount;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = card.Amount, Text = $"+{card.Amount} ACTION" });
+                    break;
+                case OpenKind.Overcharge:
+                    src.Overcharge += card.Amount;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = card.Amount, Text = $"NEXT SHOT +{card.Amount}" });
                     break;
             }
-            CheckOver();
-            return null;
         }
 
-        void Pay(OpenCard card, OpenShip src)
+        /// <summary>
+        /// Guard: a ship on guard fires its heaviest gun (no action, no heat) at an enemy that has just moved into
+        /// its arc, range and sight. Each guard fires once. Called after every enemy move.
+        /// </summary>
+        public void CheckGuards(OpenShip mover)
         {
-            Command -= card.Cost;
-            src.Heat += card.Heat;
-            Hand.Remove(card);
-            Discard.Add(card);
+            if (!mover.Alive || mover.Side != OpenSide.Enemy) return;
+            foreach (var g in Ships)
+            {
+                if (!g.Alive || !g.Guarding || g.Side == mover.Side) continue;
+                OpenWeapon best = null;
+                foreach (var a in g.Abilities)
+                    if (a.Kind == OpenKind.Fire && !a.Weapon.Missile && Check(g, a.Weapon, mover) == Shot.Clear && (best == null || a.Weapon.Damage > best.Damage))
+                        best = a.Weapon;
+                if (best == null) continue;
+                g.Guarding = false;
+                Hit(g.Pos, g.Id, best.Damage, "Guard: " + best.Name, mover, false);
+                if (!mover.Alive) return;
+            }
         }
 
         /// <summary>End the player's turn: their ships drift, the enemy fires, manoeuvres and drifts, and a new hand is drawn.</summary>
@@ -408,6 +550,8 @@ namespace Silence.Core.Open
                 s.StartSpeed = s.Speed;
                 OpenAi.Manoeuvre(this, s);
                 Move(s, s.Speed * OpenMath.Span, s.StartHeading);
+                CheckGuards(s);
+                if (CheckOver()) return;
             }
             FlyMissiles(OpenSide.Enemy);
             if (CheckOver()) return;
@@ -427,7 +571,14 @@ namespace Silence.Core.Open
                 s.StartHeading = s.Heading;
                 s.StartSpeed = s.Speed;
                 s.TurnBonus = 0;
+                s.AP = s.MaxAP;
+                s.Guarding = false;
+                s.BraceArmor = 0;
+                foreach (var a in s.Abilities)
+                    if (a.Wait > 0) a.Wait--;
             }
+            MarkedId = -1;
+            MarkBonus = 0;
             Log.Add(new OpenEvent { Kind = OpenEventKind.TurnStarted, Amount = Turn, ShipId = -1, TargetId = -1 });
             while (Hand.Count < HandSize)
             {
@@ -501,10 +652,11 @@ namespace Silence.Core.Open
         int Hit(Vec fromPos, int fromId, int damage, string name, OpenShip target, bool missile)
         {
             var arc = OpenMath.ArcOf(target.Pos, target.Heading, fromPos);
+            if (target.Id == MarkedId) damage += MarkBonus;
             int absorbed = Math.Min(target.Shields, damage);
             target.Shields -= absorbed;
             int rest = damage - absorbed;
-            int armored = Math.Min(rest, rest > 0 ? target.Armor[(int)arc] : 0);
+            int armored = Math.Min(rest, rest > 0 ? target.Armor[(int)arc] + target.BraceArmor : 0);
             int hull = rest - armored;
             target.Hull = Math.Max(0, target.Hull - hull);
             Log.Add(new OpenEvent
@@ -517,12 +669,12 @@ namespace Silence.Core.Open
         }
 
         /// <summary>Put a salvo in flight from a ship toward a target. It first moves when the launching side's turn ends.</summary>
-        public OpenMissile Launch(OpenShip from, OpenWeapon weapon, OpenShip target)
+        public OpenMissile Launch(OpenShip from, OpenWeapon weapon, OpenShip target, int extra = 0)
         {
             var m = new OpenMissile
             {
                 Id = nextMissile++, Side = from.Side, SourceId = from.Id, TargetId = target.Id, Pos = from.Pos,
-                Damage = weapon.Damage, Speed = weapon.Speed, Name = weapon.Name,
+                Damage = weapon.Damage + extra, Speed = weapon.Speed, Name = weapon.Name,
             };
             Missiles.Add(m);
             Log.Add(new OpenEvent { Kind = OpenEventKind.Launched, ShipId = from.Id, TargetId = target.Id, Amount = m.Id, From = from.Pos, To = target.Pos, Text = weapon.Name });
@@ -576,6 +728,13 @@ namespace Silence.Core.Open
                 m.Pos = end;
                 if (!arrives) continue;
                 m.Alive = false;
+                if (t.Guarding)
+                {
+                    // point defence: a ship on guard shoots down the salvo aimed at it, and that is its guard spent
+                    t.Guarding = false;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = end, To = end, Text = "shot down by " + t.Name });
+                    continue;
+                }
                 Hit(from, m.SourceId, m.Damage, m.Name, t, true);
                 if (Outcome == OpenOutcome.Ongoing && CheckOver()) break;
             }
@@ -585,10 +744,8 @@ namespace Silence.Core.Open
         void Destroy(OpenShip ship)
         {
             Log.Add(new OpenEvent { Kind = OpenEventKind.Destroyed, ShipId = ship.Id, TargetId = -1 });
-            // A ship takes its cards with it.
-            DrawPile.RemoveAll(c => c.SourceId == ship.Id);
-            Hand.RemoveAll(c => c.SourceId == ship.Id);
-            Discard.RemoveAll(c => c.SourceId == ship.Id);
+            // A ship's abilities go with it; fleet orders belong to the fleet and stay.
+            ship.Guarding = false;
         }
 
         bool CheckOver()

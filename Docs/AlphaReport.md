@@ -992,3 +992,26 @@ ship on the table with gold rings and a beam and names it in the hint line. Chec
 each ship's cards sit together on a tray under a ribbon with its call sign, name and hull (edged green for the ship
 being steered); clicking a ribbon selects that ship, hovering it lights the ship on the table. Separate per-ship trays
 with side tabs would not fit six ships in the hand's width, so the ribbons span each group's cards instead.
+
+### Squad abilities and fleet orders: option B (2026-11-28)
+
+Kade chose to prototype option B from `AbilitiesDirection.md`: ships with action points and abilities, plus a small
+hand of fleet orders.
+
+- **Actions.** Each ship has 2 actions a turn (Long Promise 3) and its own abilities: from modules (Mass Driver,
+  Missile Salvo, Ring Shield, Patch Crews, Hard About on Long Promise; Deck Guns, Missile Salvo, Vent Plasma on the
+  frigates; Outrider Guns, Come About on the outriders) and from every hull (Burn, Brace, Guard). Abilities cost
+  actions and heat; each weapon fires once a turn; some rest (Missile Salvo and Ring Shield one turn, Patch Crews two).
+- **Guard.** Actions left can go on Guard: the ship fires its heaviest gun (no action, no heat) at the first enemy that
+  moves into its arc, range and sight, or shoots down a salvo aimed at it. A guard fires once.
+- **Fleet orders.** The card hand is now three orders a turn from a ten-card Concord orders deck, paid with 3 command:
+  Concentrate Fire (mark an enemy, +2 on every hit this round), Hold the Line (+2 armor fleet-wide), Rally (+1 action),
+  Overcharge (next weapon +3), Emergency Burn.
+- **Screen.** A command bar: the steered ship's abilities as slots (icon from the card art, action pips, heat, rest or
+  FIRED), its actions and heat; the orders hand on the right. Panels show each ship's AP. Guarding ships show their
+  arcs and ON GUARD; a marked enemy shows MARKED. Keys 1-9 use the steered ship's abilities.
+- **Balance.** With every ship acting, the bot won every fight; enemies are now sturdier and hit harder (battleship
+  46 hull, cruisers 30, escorts 12; heavier guns). Bot over 40 seeds: 23 wins, 17 losses, about 15 turns.
+- 254 EditMode tests pass (new: actions and rest, Guard against a mover, Guard against a salvo, the orders).
+- Checked in Play Mode by script: the command bar, Guard, and a bot fight at speed. Not played by hand. Still to do
+  from the note: Council Vote, ranks, perks and module rewards in the run.

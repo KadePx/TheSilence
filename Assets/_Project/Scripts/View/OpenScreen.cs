@@ -171,7 +171,7 @@ namespace Silence.View
             DrawFloor();
             mode = Mode.Idle;
             PickHelm();
-            Flash("Drag a ship, or the end of its dashed course, to where it should be when the turn ends. The whole fleet moves together.", 12f);
+            Flash("Each ship: drag its course, then spend its actions on its abilities. Leftover actions can go on Guard. Fleet orders sit on the right.", 12f);
             Refresh();
         }
 
@@ -443,7 +443,7 @@ namespace Silence.View
             bool busy = mode == Mode.Busy;
 
             // What the selected card or the hovered ship can reach.
-            if (!busy && selected != null && selected.Kind == OpenKind.Fire)
+            if (!busy && selected != null && selected.Kind == OpenKind.Fire && !selected.IsOrder)
             {
                 var src = battle.Get(selected.SourceId);
                 WeaponArcs(shown[src.Id].Pos, src.Heading, src.Radius, selected.Weapon, new Color(Lit.r, Lit.g, Lit.b, 0.1f));
@@ -513,7 +513,17 @@ namespace Silence.View
                 for (int s = 0; s < sh.Shields; s++) over.Rect(b.x - bw + s * 7, b.y + 14, 5, 3, Skin.Cyan);
             }
 
-            if (!busy && selected != null && selected.Kind == OpenKind.Fire)
+            if (!busy && selected != null && selected.IsOrder && selected.Target != OpenTarget.None)
+            {
+                // an order waits for a ship: mark every ship it could go to
+                foreach (var t in battle.Live(selected.Target == OpenTarget.Enemy ? OpenSide.Enemy : OpenSide.Player))
+                {
+                    var at = Model(shown[t.Id].Pos);
+                    Ring(under, shown[t.Id].Pos, t.Radius + 300f, CallSignCol, 2f, 2);
+                    Callout(at + new Vector2(0, -t.Radius * U - 30), "CLICK: " + selected.Name.ToUpperInvariant(), CallSignCol);
+                }
+            }
+            if (!busy && selected != null && selected.Kind == OpenKind.Fire && !selected.IsOrder)
             {
                 var src = battle.Get(selected.SourceId);
                 foreach (var t in battle.Live(OpenSide.Enemy))
@@ -540,6 +550,23 @@ namespace Silence.View
                 }
             }
             DrawMissiles(busy);
+            if (!busy)
+            {
+                foreach (var g in battle.Live(OpenSide.Player))
+                {
+                    if (!g.Guarding) continue;
+                    foreach (var a in g.Abilities)
+                        if (a.Kind == OpenKind.Fire && !a.Weapon.Missile)
+                            WeaponArcs(shown[g.Id].Pos, g.Heading, g.Radius, a.Weapon, new Color(CallSignCol.r, CallSignCol.g, CallSignCol.b, 0.05f));
+                    Callout(Model(shown[g.Id].Pos) + new Vector2(0, -g.Radius * U - 30), "ON GUARD", CallSignCol);
+                }
+                if (battle.MarkedId >= 0 && shown[battle.MarkedId].Alive)
+                {
+                    var m = battle.Ships[battle.MarkedId];
+                    Ring(under, shown[m.Id].Pos, m.Radius + 450f, CallSignCol, 2f);
+                    Callout(Model(shown[m.Id].Pos) + new Vector2(0, m.Radius * U * 0.8f + 34f), $"MARKED  +{battle.MarkBonus} ON EVERY HIT", CallSignCol);
+                }
+            }
             if (!busy && mode == Mode.Idle && helm >= 0 && shown[helm].Alive) DrawHelm();
         }
 
@@ -626,7 +653,7 @@ namespace Silence.View
                 sockets[i].gameObject.SetActive(i < battle.MaxCommand);
                 pips[i].gameObject.SetActive(i < battle.Command);
             }
-            deckLabel.text = $"DECK {battle.DrawPile.Count}    DISCARD {battle.Discard.Count}";
+            deckLabel.text = $"ORDERS  DECK {battle.DrawPile.Count}  DISCARD {battle.Discard.Count}";
             endTurn.interactable = mode != Mode.Busy && mode != Mode.Over;
             RebuildPanels();
             RebuildHand();
@@ -648,7 +675,7 @@ namespace Silence.View
                 if (id == helm) Ui.Img(p, "Selected", Skin.Frame, -2, -2, 304, 108, PlayerCol, true);
                 var sh = shown[s.Id];
                 Ui.Label(p, $"<color=#e8c870>{CallSign(s)}</color>  " + (sh.Alive ? s.Name : s.Name + " - lost").ToUpperInvariant(), Skin.Stencil, 12, sh.Alive ? Skin.Text : Skin.Faint, 14, 12, 190, 14);
-                Ui.Label(p, $"SH {sh.Shields}", Skin.Stencil, 12, Skin.Cyan, 210, 12, 76, 14, TextAlignmentOptions.Right);
+                Ui.Label(p, $"<color=#7fdcf2>SH {sh.Shields}</color>  <color=#e8c870>AP {s.AP}/{s.MaxAP}</color>", Skin.Stencil, 12, Skin.Text, 170, 12, 116, 14, TextAlignmentOptions.Right);
                 Ui.Bar(p, "Hull", 12, 32, 170, 14, sh.Hull / (float)s.MaxHull, Skin.Good);
                 Ui.Label(p, $"{sh.Hull}/{s.MaxHull}", Skin.Mono, 12, Skin.Text, 186, 33, 50, 14);
                 Ui.Bar(p, "Heat", 238, 32, 50, 14, s.Heat / (float)s.HeatCap, Skin.Warn);
@@ -686,79 +713,70 @@ namespace Silence.View
         }
 
         /// <summary>
-        /// The hand, grouped by ship: each ship's cards sit together on a dark tray under a ribbon with its call sign,
-        /// name and hull. Clicking a ribbon selects that ship; hovering a ribbon or a card lights the ship on the table.
+        /// The command bar: the steered ship's abilities as a row of slots (icon, action cost, heat, rest), and the
+        /// fleet's orders hand beside it. Clicking an ability or an order uses it, or asks for a target.
         /// </summary>
         void RebuildHand()
         {
             Ui.Clear(handRoot);
             handViews.Clear();
             handOrder.Clear();
-            handOrder.AddRange(battle.Hand.OrderBy(c => c.SourceId).ThenBy(c => battle.Hand.IndexOf(c)));
-            int n = handOrder.Count;
-            if (n == 0) return;
-            int groups = handOrder.Select(c => c.SourceId).Distinct().Count();
-            const float Gap = 0.75f; // extra space between ships, in card steps
-            float slots = (n - 1) + (groups - 1) * Gap;
-            float step = Mathf.Min(230f, 1080f / Mathf.Max(1f, slots));
-            float x = 985f - slots * step / 2f;
-            var xs = new float[n];
-            for (int i = 0; i < n; i++)
+            bool live = mode != Mode.Busy && mode != Mode.Over;
+
+            // ---- the steered ship's abilities
+            var ship = helm >= 0 ? battle.Ships[helm] : null;
+            if (ship != null && ship.Alive)
             {
-                if (i > 0 && handOrder[i].SourceId != handOrder[i - 1].SourceId) x += step * Gap;
-                xs[i] = Mathf.Round(x);
-                x += step;
+                Ui.Label(handRoot, $"<color=#e8c870>{CallSign(ship)}</color>  {ship.Name.ToUpperInvariant()}   <color=#e8c870>{ship.AP} OF {ship.MaxAP} ACTIONS</color>   HEAT {ship.Heat}/{ship.HeatCap}", Skin.Stencil, 12, Skin.Text, 340, 784, 720, 14);
+                const float Size = 80f, Gap = 8f;
+                for (int i = 0; i < ship.Abilities.Count; i++)
+                {
+                    var a = ship.Abilities[i];
+                    float x = 340 + i * (Size + Gap), y = 812;
+                    string why = battle.WhyNot(ship, a);
+                    var well = Ui.Well(handRoot, a.Name, x, y, Size, Size);
+                    well.raycastTarget = true;
+                    var icon = ArtLibrary.Instance.Sprite("card_" + a.Art);
+                    if (icon != null)
+                        Ui.Img(well.transform, "Icon", icon, Mathf.Round((Size - icon.rect.width) / 2f), Mathf.Round((Size - icon.rect.height) / 2f), icon.rect.width, icon.rect.height, why == null && live ? Color.white : new Color(0.45f, 0.45f, 0.5f));
+                    if (a == selected) Ui.Img(handRoot, "Selected", Skin.Frame, x - 3, y - 3, Size + 6, Size + 6, Skin.BrassLight, true);
+                    Ui.Label(well.transform, (i + 1).ToString(), Skin.Stencil, 12, Skin.Dim, 5, 4, 14, 14);
+                    for (int k = 0; k < Mathf.Max(a.Cost, a.Kind == OpenKind.Guard ? 1 : 0); k++)
+                        Ui.Img(well.transform, "AP", Skin.Pip, Size - 16 - k * 14, 4, 12, 12, Skin.BrassLight);
+                    if (a.Wait > 0)
+                    {
+                        Ui.Fill(well.transform, "Rest", 4, 4, Size - 8, Size - 8, new Color(0f, 0f, 0f, 0.6f));
+                        bool fired = a.Cooldown == 0;
+                        Ui.Label(well.transform, fired ? "FIRED" : a.Wait.ToString(), fired ? Skin.Stencil : Skin.Heading, fired ? 12 : 32, Skin.Cyan, 0, fired ? 34 : 22, Size, 36, TextAlignmentOptions.Center);
+                    }
+                    var name = Ui.Label(handRoot, a.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Skin.Faint, x - 6, y + Size + 6, Size + 12, 14, TextAlignmentOptions.Center);
+                    name.textWrappingMode = TextWrappingModes.NoWrap;
+                    if (a.Heat > 0) Ui.Label(handRoot, $"+{a.Heat} HEAT", Skin.Stencil, 12, Skin.Warn, x, y + Size + 22, Size, 14, TextAlignmentOptions.Center);
+                    var relay = well.gameObject.AddComponent<PointerRelay>();
+                    var ability = a;
+                    relay.Click = _ => OnCard(ability);
+                    relay.Enter = () => { hint.text = $"<color=#e8c870>{ability.Name.ToUpperInvariant()}</color>  {ability.Text}  {(ability.Kind == OpenKind.Guard ? "Takes the actions left." : $"{ability.Cost} action{(ability.Cost == 1 ? "" : "s")}.")} <color=#f0a040>{why ?? ""}</color>"; };
+                    relay.Exit = ShowHint;
+                }
             }
 
-            // trays and ribbons first, so the cards sit on them
-            const float Half = CardView.W / 2f;
-            for (int i = 0; i < n;)
-            {
-                int j = i;
-                while (j + 1 < n && handOrder[j + 1].SourceId == handOrder[i].SourceId) j++;
-                var src = battle.Get(handOrder[i].SourceId);
-                int ship = src.Id;
-                float left = xs[i] - Half - 4f;
-                float right = j + 1 < n ? xs[j + 1] - Half - 6f : xs[j] + Half + 4f;
-                float w = Mathf.Round(right - left);
-                var tray = Ui.Well(handRoot, "Tray " + src.Name, Mathf.Round(left), 794, w, 286);
-                tray.color = new Color(0.55f, 0.6f, 0.7f, 0.9f);
-                bool selectedShip = ship == helm;
-                var ribbon = Ui.Img(handRoot, "Ribbon " + src.Name, Skin.Pixel, Mathf.Round(left), 772, w, 20, new Color(0.03f, 0.04f, 0.06f, 0.95f));
-                ribbon.raycastTarget = true;
-                Ui.Img(ribbon.transform, "Edge", Skin.Frame, -1, -1, w + 2, 22, selectedShip ? PlayerCol : new Color(CallSignCol.r, CallSignCol.g, CallSignCol.b, 0.7f), true);
-                var name = Ui.Label(ribbon.transform, $"<color=#e8c870>{CallSign(src)}</color>  {src.Name.ToUpperInvariant()}", Skin.Stencil, 12, Skin.Text, 8, 4, w - 16, 14);
-                name.textWrappingMode = TextWrappingModes.NoWrap;
-                name.overflowMode = TextOverflowModes.Truncate;
-                float hull = Mathf.Clamp01(src.Hull / (float)src.MaxHull);
-                Ui.Fill(ribbon.transform, "Hull", 2, 17, Mathf.Round((w - 4) * hull), 2, Skin.Good);
-                var relay = ribbon.gameObject.AddComponent<PointerRelay>();
-                relay.Click = _ => { if (mode == Mode.Idle && shown[ship].Alive) { helm = ship; Refresh(); } };
-                relay.Enter = () => { cardShip = ship; Redraw(); hint.text = $"<color=#e8c870>{CallSign(src)}</color>  {src.Name}: {j - i + 1} card{(j > i ? "s" : "")} in hand. Click to steer it."; };
-                relay.Exit = () => { if (cardShip == ship) { cardShip = -1; Redraw(); ShowHint(); } };
-                i = j + 1;
-            }
-
+            // ---- the fleet's orders
+            Ui.Label(handRoot, $"FLEET ORDERS   <color=#e8c870>COMMAND {battle.Command} OF {battle.MaxCommand}</color>", Skin.Stencil, 12, Skin.Text, 1080, 784, 560, 14);
+            int n = battle.Hand.Count;
             for (int i = 0; i < n; i++)
             {
-                var c = handOrder[i];
-                var src = battle.Get(c.SourceId);
+                var c = battle.Hand[i];
                 var def = new CardDef { Id = c.Art, Name = c.Name, Cost = c.Cost, Type = c.Type, Text = c.Text };
-                var view = CardView.Create(handRoot, def, src.Name, $"iso_{src.Art}_east", c.Cost, c.Text, false);
-                // a little lower than before, to make room for the ribbons; the footer that repeated the ship's name runs off the edge
-                view.Rect.anchoredPosition = new Vector2(xs[i], -(c == selected ? 1074f : 1090f));
-                view.SetPlayable(mode != Mode.Busy && mode != Mode.Over && battle.WhyNot(c) == null, c.Cost);
+                var view = CardView.Create(handRoot, def, "Fleet order", "iso_con_longpromise_east", c.Cost, c.Text, false);
+                view.Rect.anchoredPosition = new Vector2(1190f + i * 160f, -(c == selected ? 1074f : 1090f));
+                view.SetPlayable(live && battle.WhyNot(c) == null, c.Cost);
                 view.SetSelected(c == selected);
-                // the ship's call sign on the card too, top left so it stays in view when cards overlap
-                var badge = Ui.Fill(view.Rect, "CallSign", 22, 64, 46, 22, new Color(0.03f, 0.04f, 0.06f, 0.92f));
-                Ui.Img(badge.transform, "Edge", Skin.Frame, -1, -1, 48, 24, CallSignCol, true);
-                Ui.Label(badge.transform, CallSign(src), Skin.Heading, 16, CallSignCol, 0, 3, 46, 18, TextAlignmentOptions.Center);
                 var card = c;
-                int ship = src.Id;
                 view.Clicked = _ => OnCard(card);
-                view.Hovered = v => { v.transform.SetAsLastSibling(); cardShip = ship; Redraw(); hint.text = $"<color=#e8c870>{CallSign(src)}</color>  {card.Name} is {src.Name}'s card. {(battle.WhyNot(card) ?? "")}"; };
-                view.Unhovered = _ => { if (cardShip == ship) { cardShip = -1; Redraw(); ShowHint(); } };
+                view.Hovered = v => { v.transform.SetAsLastSibling(); hint.text = $"<color=#e8c870>FLEET ORDER</color>  {card.Name}: {card.Text} {(battle.WhyNot(card) ?? "")}"; };
+                view.Unhovered = _ => ShowHint();
                 handViews.Add(view);
+                handOrder.Add(c);
             }
         }
 
@@ -772,6 +790,7 @@ namespace Silence.View
         {
             if (hint == null) return;
             if (mode == Mode.Busy) hint.text = "";
+            else if (mode == Mode.Target && selected.IsOrder) hint.text = $"{selected.Name}: click {(selected.Target == OpenTarget.Ally ? "one of your ships" : "an enemy")}. Esc to put it back.";
             else if (mode == Mode.Target) hint.text = selected.Weapon.Missile
                 ? $"{selected.Name}: click an enemy inside the range ring. Any arc; wrecks in the salvo's path stop it. Esc to put the card back."
                 : $"{selected.Name}: click an enemy in the lit arc. Wrecks and rocks block fire. Esc to put the card back.";
@@ -781,7 +800,7 @@ namespace Silence.View
                 hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}.")) + "  It fires first, then turns and drifts.";
             }
             else if (Time.unscaledTime < flashUntil) hint.text = flash;
-            else if (helm >= 0) hint.text = $"{battle.Ships[helm].Name}: drag it (or the end of its course) to set where it goes; or the fan, A and D, W and S. Tab switches ship.";
+            else if (helm >= 0) hint.text = $"{battle.Ships[helm].Name}: drag its course on the table; its abilities below spend its actions (keys 1-9); fleet orders spend command. Tab: next ship.";
             else hint.text = "Pick a card. Ships drift along their heading when you end the turn.";
         }
 
@@ -814,7 +833,7 @@ namespace Silence.View
                 if (kb.tabKey.wasPressedThisFrame) NextHelm();
             }
             for (int i = 0; i < 9; i++)
-                if (kb[Key.Digit1 + i].wasPressedThisFrame && i < handOrder.Count) OnCard(handOrder[i]);
+                if (kb[Key.Digit1 + i].wasPressedThisFrame && helm >= 0 && i < battle.Ships[helm].Abilities.Count) OnCard(battle.Ships[helm].Abilities[i]);
             if (flashUntil > 0 && Time.unscaledTime >= flashUntil)
             {
                 flashUntil = 0;
@@ -871,10 +890,14 @@ namespace Silence.View
                     return;
                 }
             }
-            else if (mode == Mode.Target && click && hit >= 0 && battle.Ships[hit].Side == OpenSide.Enemy)
+            else if (mode == Mode.Target && click && hit >= 0)
             {
-                Act(battle.Play(selected.Id, OpenChoice.At(hit)));
-                return;
+                bool wantsAlly = selected.Target == OpenTarget.Ally;
+                if ((battle.Ships[hit].Side == OpenSide.Player) == wantsAlly)
+                {
+                    Act(selected.IsOrder ? battle.Play(selected.Id, OpenChoice.At(hit)) : battle.Use(selected.SourceId, selected, OpenChoice.At(hit)));
+                    return;
+                }
             }
             if (changed)
             {
@@ -992,14 +1015,14 @@ namespace Silence.View
                 Cancel();
                 return;
             }
-            string why = battle.WhyNot(card);
+            string why = card.IsOrder ? battle.WhyNot(card) : battle.WhyNot(battle.Get(card.SourceId), card);
             if (why != null)
             {
                 Flash($"<color=#f0a040>{why}</color>", 3f);
                 ShowHint();
                 return;
             }
-            if (card.Kind == OpenKind.Fire)
+            if (card.Target != OpenTarget.None)
             {
                 selected = card;
                 mode = Mode.Target;
@@ -1007,7 +1030,7 @@ namespace Silence.View
                 return;
             }
             selected = card;
-            Act(battle.Play(card.Id, OpenChoice.None));
+            Act(card.IsOrder ? battle.Play(card.Id, OpenChoice.None) : battle.Use(card.SourceId, card, OpenChoice.None));
         }
 
         /// <summary>After a rules call: say why it was refused, or play back what happened.</summary>
@@ -1244,7 +1267,9 @@ namespace Silence.View
             Ui.Btn(d, "Close", 810, 30, 150, 48, () => Destroy(shade.gameObject), 16);
             string text =
                 "Ships stand on round bases anywhere on the field and face one of eight headings.\n\n" +
-                "Orders. Drag a ship, or the end of its dashed course, to where it should be when the turn ends: it picks the heading and speed that get it nearest. A ship that turns sweeps round in an arc as it moves, and the whole fleet moves together. The fan, A and D, W and S, and the panel buttons do the same by hand; Tab or click a ship to switch.\n\n" +
+                "Actions. Each ship has its own abilities, from its modules and hull, and 2 actions a turn (Long Promise 3). Abilities cost actions and heat; each weapon fires once a turn and some abilities must rest. Actions left at the end can go on Guard: the ship fires at the first enemy that moves into its arc, or shoots down a salvo aimed at it.\n\n" +
+                "Fleet orders. Three a turn from the fleet's orders deck, paid with command: Concentrate Fire, Hold the Line, Rally, Overcharge, Emergency Burn.\n\n" +
+                "Courses. Drag a ship, or the end of its dashed course, to where it should be when the turn ends: it picks the heading and speed that get it nearest. A ship that turns sweeps round in an arc as it moves, and the whole fleet moves together. The fan, A and D, W and S, and the panel buttons do the same by hand; Tab or click a ship to switch.\n\n" +
                 "Momentum. Every ship keeps its Speed, and the helm changes it by up to two a turn, so brake early near wrecks. A ship turns as far as its fan shows, measured from where the turn began, so taking a turn back costs nothing; one point less at top speed. Burn pushes past the speed step; Hard About and Come About widen the turn.\n\n" +
                 "Missiles. A salvo can be launched at anything in range, whatever the arc, and flies 10 spans each time your turn ends until it hits. Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks.\n\n" +
                 "Guns need the target in arc, in range and in sight. Pick a weapon card and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it.\n\n" +
