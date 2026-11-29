@@ -1070,3 +1070,16 @@ Kade: some grey text was hard to read. Screenshot: `ArtSource/Screenshots/open_u
   says NO COMMAND.
 - Enemy rows get a hull bar, hull in red and shields in cyan, as the colour rules ask.
 - Command and the orders deck share a well beside the orders, with larger pips. 256 EditMode tests pass.
+
+### A colour code for the battle screen (2026-11-28)
+
+Kade: colour-code common attributes. Screenshot: `ArtSource/Screenshots/open_colour_code.png`. The code follows `Gloss`:
+- **Actions blue** (new, `Gloss.Actions`): action pips everywhere, "N AP" on the table, ALL AP, Guard and ON GUARD.
+  New Gloss terms: Actions and Guard.
+- **Command gold**, as in the card game: the command pips, order costs, FREE, NO COMMAND, and the Mark callout.
+- **Hull green, damage red, heat orange, shields and speed cyan, armor steel**: the hull and heat numbers on plates and
+  the ship card, an armor line on the card, enemy speed and armor, and the number before a rules word in ability text
+  ("8 dmg" all red, "+2 Heat" all orange).
+- **Effect numbers on slots**, top right in their colour: weapon damage, +3 shields, +4 hull, +2 armor, -3 heat, +1 action.
+- Call signs are white: a name, not a resource. Gold stays for the selection frame and brackets. A resting ability's
+  chip is white, since cyan means shields. 256 EditMode tests pass.

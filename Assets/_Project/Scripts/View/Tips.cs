@@ -31,7 +31,8 @@ namespace Silence.View
         public static string Rival = "rival", Crew = "Ordinals", Craft = "darts";
 
         public const string Race = "f08ab0", Hull = "8cc47a", Danger = "e0664e", Heat = "f0a040", Shield = "7fdcf2", Scrap = "c9a24a",
-            CrewColour = "9fc0ff", Relic = "ffc46a", Hazard = "b48cf0", Junk = "c9785a", Approval = "d0864a", Command = "e8c870", Plain = "eef1f6";
+            CrewColour = "9fc0ff", Relic = "ffc46a", Hazard = "b48cf0", Junk = "c9785a", Approval = "d0864a", Command = "e8c870", Plain = "eef1f6",
+            Actions = "a0b4ff";
 
         // Longer phrases first: the first alternative that matches wins.
         static readonly Term[] Terms =
@@ -78,6 +79,10 @@ namespace Silence.View
                 Text = "Soak damage on the arc that is hit, before armor and hull. Each arc has its own and they come back a little each turn." },
             new Term { Id = "armor", Colour = "a9b0c0", Title = "Armor", Pattern = @"armou?r",
                 Text = "Takes a fixed amount off every hit that gets past the shields, on the arc that is hit." },
+            new Term { Id = "actions", Colour = Actions, Title = "Actions", Pattern = @"\d actions?|actions? left|the actions|action points?|AP", CaseSensitive = true,
+                Text = "What a ship spends on its abilities in the gridless battle: 2 each turn (3 on the flagship). What is left can go on Guard." },
+            new Term { Id = "guard", Colour = Actions, Title = "Guard", Pattern = @"Guard|on guard|ON GUARD", CaseSensitive = true,
+                Text = "A ship's leftover actions held back: in the enemy's move it fires at the first enemy to enter its arcs, or shoots down a salvo aimed at it." },
             new Term { Id = "command", Colour = Command, Title = "Command", Pattern = @"\d command|more command|command next turn|command on turn", CaseSensitive = true,
                 Text = "What cards cost. You have 3 each turn and what you do not spend is lost." },
             new Term { Id = "expend", Colour = CrewColour, Title = "Expend", Pattern = @"Expend", CaseSensitive = true,
