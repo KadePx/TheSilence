@@ -66,9 +66,9 @@ namespace Silence.Tests
             var fore = OpenContent.MassDriver().Weapon;
             Assert.AreEqual(Shot.Clear, b.Check(flag, side, target));
             Assert.AreEqual(Shot.OutOfArc, b.Check(flag, fore, target));
-            target.Pos = new Vec(0, 5600);
-            Assert.AreEqual(Shot.OutOfRange, b.Check(flag, side, target), "range is measured to the edge of the base: 5600 - 500 is over 5000");
-            target.Pos = new Vec(0, 5500);
+            target.Pos = new Vec(0, 8100);
+            Assert.AreEqual(Shot.OutOfRange, b.Check(flag, side, target), "range is measured to the edge of the base: 8100 - 500 is over 7500");
+            target.Pos = new Vec(0, 8000);
             Assert.AreEqual(Shot.Clear, b.Check(flag, side, target));
             b.Rocks.Add(new OpenRock { Name = "Wreck", Pos = new Vec(300, 2500), Radius = 600 });
             Assert.AreEqual(Shot.Blocked, b.Check(flag, side, target));
@@ -190,9 +190,62 @@ namespace Silence.Tests
             b.Start();
             Assert.IsNotNull(b.Helm(flag.Id, 90, 6), "agility 90 is 45 at top speed (6)");
             Assert.IsNull(b.Helm(flag.Id, 45, 6));
-            var hard = Give(b, OpenContent.HardAbout(), flag);
-            Assert.IsNull(b.Use(flag.Id, hard, OpenChoice.None));
+            Give(b, OpenContent.HardAbout(), flag);
             Assert.IsNull(b.Helm(flag.Id, 135, 6), "Hard About adds 90 for this turn");
+        }
+
+        [Test]
+        public void HardAboutIsSpentOnlyWhileTheCourseNeedsIt()
+        {
+            var b = Duel(out var flag, out _, 0, -5000);
+            flag.Speed = 2;
+            var hard = Give(b, OpenContent.HardAbout(), flag);
+            flag.MaxAP = 3;
+            b.Start(); // agility 90, 3 actions
+            Assert.IsNotNull(b.Use(flag.Id, hard, OpenChoice.None), "it is not used outright, so it can never be wasted");
+            Assert.AreEqual(3, flag.AP);
+            Assert.IsNull(b.Helm(flag.Id, 90, 2), "within agility: free");
+            Assert.AreEqual(3, flag.AP);
+            Assert.IsNull(b.Helm(flag.Id, 180, 2), "past it: the helm draws on Hard About");
+            Assert.AreEqual(2, flag.AP);
+            Assert.AreSame(hard, flag.HelmBoost);
+            Assert.IsNull(b.Helm(flag.Id, 135, 2), "still needs it: paid once");
+            Assert.AreEqual(2, flag.AP);
+            Assert.IsNull(b.Helm(flag.Id, 45, 2), "back within agility: the action comes back");
+            Assert.AreEqual(3, flag.AP);
+            Assert.IsNull(flag.HelmBoost);
+        }
+
+        [Test]
+        public void TheHelmCannotDrawOnHardAboutWithoutAnAction()
+        {
+            var b = Duel(out var flag, out _, 0, -5000);
+            flag.Speed = 2;
+            Give(b, OpenContent.HardAbout(), flag);
+            b.Start();
+            flag.AP = 0;
+            StringAssert.Contains("can turn 90", b.Helm(flag.Id, 180, 2));
+            Assert.AreEqual(0, flag.Heading);
+            Assert.AreEqual(90, b.HelmTurn(flag, 2));
+            flag.AP = 1;
+            Assert.AreEqual(180, b.HelmReach(flag, 2), "the fan you may steer into counts what it could draw on");
+            Assert.AreEqual(90, b.HelmTurn(flag, 2), "but nothing is spent until you steer there");
+        }
+
+        [Test]
+        public void TheHelmPicksTheCheapestTurnThatIsEnough()
+        {
+            var b = Duel(out var flag, out _, 0, -5000);
+            flag.Speed = 2;
+            var hard = Give(b, OpenContent.HardAbout(), flag);
+            var come = Give(b, OpenContent.ComeAbout(), flag);
+            flag.MaxAP = 3;
+            b.Start();
+            Assert.IsNull(b.Helm(flag.Id, 135, 2));
+            Assert.AreSame(come, flag.HelmBoost, "45 more is enough: the smaller turn");
+            Assert.IsNull(b.Helm(flag.Id, 180, 2));
+            Assert.AreSame(hard, flag.HelmBoost, "for 90 more it swaps to Hard About");
+            Assert.AreEqual(2, flag.AP, "and only one action is spent");
         }
 
         [Test]

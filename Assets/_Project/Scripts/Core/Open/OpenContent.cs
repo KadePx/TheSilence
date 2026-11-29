@@ -40,8 +40,8 @@ namespace Silence.Core.Open
             Armor = new[] { 3, 2, 0, 2 }, Agility = 90, Broadsider = true,
             Weapons =
             {
-                new OpenWeapon { Name = "Broadside", Sides = true, Range = 5000, Damage = 6 },
-                new OpenWeapon { Name = "Prow lance", Fore = true, Range = 7000, Damage = 8 },
+                new OpenWeapon { Name = "Broadside", Sides = true, Range = 7500, Damage = 6 },
+                new OpenWeapon { Name = "Prow lance", Fore = true, Range = 10500, Damage = 8 },
                 new OpenWeapon { Name = "Missile rack", Missile = true, Range = 26000, Damage = 3, Reload = 3, Speed = 10000 },
             },
         };
@@ -53,8 +53,8 @@ namespace Silence.Core.Open
             Armor = new[] { 4, 3, 1, 3 }, Agility = 90, Broadsider = true,
             Weapons =
             {
-                new OpenWeapon { Name = "Broadside", Sides = true, Range = 6000, Damage = 7 },
-                new OpenWeapon { Name = "Great lance", Fore = true, Range = 9000, Damage = 10 },
+                new OpenWeapon { Name = "Broadside", Sides = true, Range = 9000, Damage = 7 },
+                new OpenWeapon { Name = "Great lance", Fore = true, Range = 13500, Damage = 10 },
                 new OpenWeapon { Name = "Missile batteries", Missile = true, Range = 30000, Damage = 4, Reload = 2, Speed = 10000 },
             },
         };
@@ -64,7 +64,7 @@ namespace Silence.Core.Open
             Name = name, Art = "asc_escort", Side = OpenSide.Enemy,
             MaxSpeed = 6, Radius = 650, Hull = 12, MaxHull = 12, Shields = 2, MaxShields = 2,
             Armor = new[] { 1, 1, 0, 1 }, Agility = 135,
-            Weapons = { new OpenWeapon { Name = "Fore guns", Fore = true, Range = 4000, Damage = 4 } },
+            Weapons = { new OpenWeapon { Name = "Fore guns", Fore = true, Range = 6000, Damage = 4 } },
         };
 
         // ---------------------------------------------------------------- abilities (cost = action points)
@@ -84,13 +84,13 @@ namespace Silence.Core.Open
         public static OpenCard HardAbout() => new OpenCard
         {
             Art = "hard_about", Name = "Hard About", Kind = OpenKind.Turn, Type = CardType.Maneuver, Cost = 1, Amount = 90,
-            Text = "The helm can turn this ship 90 deg further this turn.",
+            Text = "Steer up to 90 deg past the fan's edge this turn. Spent only if the course needs it; steer back and the action returns.",
         };
 
         public static OpenCard ComeAbout() => new OpenCard
         {
             Art = "come_about", Name = "Come About", Kind = OpenKind.Turn, Type = CardType.Maneuver, Cost = 1, Amount = 45,
-            Text = "The helm can turn this ship 45 deg further this turn.",
+            Text = "Steer up to 45 deg past the fan's edge this turn. Spent only if the course needs it; steer back and the action returns.",
         };
 
         public static OpenCard Brace() => new OpenCard
@@ -108,22 +108,22 @@ namespace Silence.Core.Open
         public static OpenCard DeckGuns() => new OpenCard
         {
             Art = "deck_guns", Name = "Deck Guns", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
-            Weapon = new OpenWeapon { Name = "Deck Guns", Sides = true, Range = 5000, Damage = 6 },
-            Text = "6 dmg, port or starboard arc, range 5, +1 Heat.",
+            Weapon = new OpenWeapon { Name = "Deck Guns", Sides = true, Range = 7500, Damage = 6 },
+            Text = "6 dmg, port or starboard arc, range 7.5, +1 Heat.",
         };
 
         public static OpenCard MassDriver() => new OpenCard
         {
             Art = "mass_driver", Name = "Mass Driver", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 2, Heat = 2, Target = OpenTarget.Enemy,
-            Weapon = new OpenWeapon { Name = "Mass Driver", Fore = true, Range = 7000, Damage = 8, Source = "lance" },
-            Text = "8 dmg, fore arc, range 7, +2 Heat.",
+            Weapon = new OpenWeapon { Name = "Mass Driver", Fore = true, Range = 10500, Damage = 8, Source = "lance" },
+            Text = "8 dmg, fore arc, range 10.5, +2 Heat.",
         };
 
         public static OpenCard OutriderGuns() => new OpenCard
         {
             Art = "outrider_guns", Name = "Outrider Guns", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
-            Weapon = new OpenWeapon { Name = "Outrider Guns", Fore = true, Sides = true, Range = 4000, Damage = 4 },
-            Text = "4 dmg, fore or side arcs, range 4, +1 Heat.",
+            Weapon = new OpenWeapon { Name = "Outrider Guns", Fore = true, Sides = true, Range = 6000, Damage = 4 },
+            Text = "4 dmg, fore or side arcs, range 6, +1 Heat.",
         };
 
         public static OpenCard MissileSalvo() => new OpenCard
@@ -190,16 +190,16 @@ namespace Silence.Core.Open
         public static OpenBattle BreakersYard(ulong seed)
         {
             var b = new OpenBattle(seed);
-            var flag = b.Add(Flagship(), -15000, 0, 0, 2);                       // the line: heavy gun and shields
-            var gunboat = b.Add(Frigate("Common Cause"), -16500, -6500, 0, 2);   // long reach: missiles
-            var mender = b.Add(Frigate("Mender's Oath"), -16500, 6500, 0, 2);    // support: repairs and venting
-            var outrider = b.Add(Outrider("Open Hand"), -12500, -11000, 0, 3);   // the flank: fast guns
-            b.Add(Battleship(), 15000, -500, 180, 2);
-            b.Add(Cruiser(), 16500, 6000, 180, 2);
-            b.Add(Escort("Blade escort"), 12500, -9500, 180, 3);
-            b.Add(Escort("Blade escort"), 13000, 10500, 180, 3);
-            b.Add(Escort("Blade escort"), 19000, -6000, 180, 3);
-            Scatter(b, seed, 5, 14);
+            var flag = b.Add(Flagship(), -18000, 0, 0, 2);                       // the line: heavy gun and shields
+            var gunboat = b.Add(Frigate("Common Cause"), -19500, -9000, 0, 2);   // long reach: missiles
+            var mender = b.Add(Frigate("Mender's Oath"), -19500, 9000, 0, 2);    // support: repairs and venting
+            var outrider = b.Add(Outrider("Open Hand"), -15000, -15500, 0, 3);   // the flank: fast guns
+            b.Add(Battleship(), 18000, -500, 180, 2);
+            b.Add(Cruiser(), 19500, 8500, 180, 2);
+            b.Add(Escort("Blade escort"), 15000, -13500, 180, 3);
+            b.Add(Escort("Blade escort"), 15500, 15000, 180, 3);
+            b.Add(Escort("Blade escort"), 23000, -8500, 180, 3);
+            Scatter(b, seed, 6, 20);
 
             // loadouts: what each ship's modules give it, then what every hull can do
             flag.MaxAP = 3;

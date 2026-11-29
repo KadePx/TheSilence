@@ -124,7 +124,11 @@ namespace Silence.Core.Open
         {
             var target = Nearest(b, ship);
             if (target == null) return;
-            int ideal = ship.Broadsider ? 4000 : 3000;
+            // stand off at well inside its guns' reach, not alongside
+            int reach = 0;
+            foreach (var w in ship.Weapons)
+                if (!w.Missile) reach = Math.Max(reach, w.Range);
+            int ideal = Math.Max(ship.Broadsider ? 4000 : 3000, reach * 6 / 10);
             int bestHeading = ship.Heading, bestSpeed = 0, bestScore = int.MinValue;
             for (int speed = Math.Max(0, ship.Speed - OpenBattle.SpeedStep); speed <= Math.Min(ship.MaxSpeed, ship.Speed + OpenBattle.SpeedStep); speed++)
             {
@@ -188,6 +192,10 @@ namespace Silence.Core.Open
             if (near == null) return;
             int bestHeading = s.Heading, bestSpeed = s.Speed;
             long best = long.MinValue;
+            int reach = 0;
+            foreach (var a in s.Abilities)
+                if (a.Kind == OpenKind.Fire && !a.Weapon.Missile) reach = Math.Max(reach, a.Weapon.Range);
+            int ideal = Math.Max(3500, reach * 6 / 10);
             for (int speed = b.HelmMin(s); speed <= b.HelmMax(s); speed++)
             {
                 int limit = b.HelmTurn(s, speed);
@@ -205,7 +213,7 @@ namespace Silence.Core.Open
                         b.TraceFrom(s, end, h, h, Math.Max(0, speed - OpenBattle.SpeedStep) * OpenMath.Span, out var next);
                         if (next == Stop.Wreck || next == Stop.Edge) score -= 6000;
                     }
-                    score -= Math.Abs(OpenMath.Dist(end, near.Pos) - 3500) / 10;
+                    score -= Math.Abs(OpenMath.Dist(end, near.Pos) - ideal) / 10;
                     if (b.Sight(end, near.Pos) == null) score += 150;
                     else if (guns == 0)
                     {

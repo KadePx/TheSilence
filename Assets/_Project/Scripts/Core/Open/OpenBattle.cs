@@ -73,8 +73,11 @@ namespace Silence.Core.Open
         public int Agility;
         /// <summary>Player ships: heading and speed when the turn began. The helm is measured from these, so turning back is free.</summary>
         public int StartHeading, StartSpeed;
-        /// <summary>Extra turn this turn, from Hard About or Come About.</summary>
-        public int TurnBonus;
+        /// <summary>
+        /// The turn ability the helm has drawn on this turn, because the course you set turns further than the ship
+        /// could without it (null: none). Paid for while the course needs it, given back as soon as it does not.
+        /// </summary>
+        public OpenCard HelmBoost;
         /// <summary>Enemy ships only: what they shoot with, and whether they want the target on their beam.</summary>
         public List<OpenWeapon> Weapons = new List<OpenWeapon>();
         public bool Broadsider;
@@ -210,7 +213,7 @@ namespace Silence.Core.Open
     public sealed class OpenBattle
     {
         /// <summary>Half the size of the field. Nothing may leave it.</summary>
-        public int HalfWidth = 24000, HalfHeight = 14000;
+        public int HalfWidth = 36000, HalfHeight = 22000;
         /// <summary>Fleet orders drawn each turn.</summary>
         public const int HandSize = 3;
         const int StepSize = 100;
@@ -410,9 +413,38 @@ namespace Silence.Core.Open
         /// How far from its starting heading the helm may turn a ship at a given speed: one point less at top
         /// speed. A ship that began the turn stopped (and stays stopped) pivots in place to any heading.
         /// </summary>
-        public int HelmTurn(OpenShip ship, int speed)
+        public int HelmTurn(OpenShip ship, int speed) => HelmTurn(ship, speed, ship.HelmBoost);
+
+        /// <summary>As <see cref="HelmTurn(OpenShip, int)"/>, with a given turn ability drawn on (null: none).</summary>
+        public int HelmTurn(OpenShip ship, int speed, OpenCard boost)
             => ship.StartSpeed == 0 && speed == 0 ? 180
-            : Math.Max(0, ship.Agility - (speed >= ship.MaxSpeed ? OpenMath.HeadingStep : 0)) + ship.TurnBonus;
+            : Math.Min(180, Math.Max(0, ship.Agility - (speed >= ship.MaxSpeed ? OpenMath.HeadingStep : 0)) + (boost?.Amount ?? 0));
+
+        /// <summary>
+        /// The furthest the helm can turn the ship at a speed, counting the turn abilities (Hard About, Come About) it
+        /// could still draw on: the whole fan you may steer into. Past <see cref="HelmTurn(OpenShip, int, OpenCard)"/> with no boost costs an action.
+        /// </summary>
+        public int HelmReach(OpenShip ship, int speed) => HelmTurn(ship, speed, BestBoost(ship, 180, speed));
+
+        /// <summary>
+        /// The cheapest turn ability that lets the ship turn <paramref name="turn"/> degrees at a speed (the one already
+        /// drawn on counts as free), or failing that the one that turns furthest; null when it has none it can pay for.
+        /// </summary>
+        public OpenCard BestBoost(OpenShip ship, int turn, int speed)
+        {
+            OpenCard best = null;
+            foreach (var a in ship.Abilities)
+            {
+                if (a.Kind != OpenKind.Turn) continue;
+                if (a != ship.HelmBoost && (a.Wait > 0 || ship.AP < a.Cost)) continue;
+                if (best == null) { best = a; continue; }
+                bool fits = HelmTurn(ship, speed, a) >= turn, bestFits = HelmTurn(ship, speed, best) >= turn;
+                int cost = a == ship.HelmBoost ? 0 : a.Cost, bestCost = best == ship.HelmBoost ? 0 : best.Cost;
+                if (fits && !bestFits || fits == bestFits && (fits ? cost < bestCost || cost == bestCost && a.Amount < best.Amount : a.Amount > best.Amount))
+                    best = a;
+            }
+            return best;
+        }
 
         /// <summary>How far the helm may change speed in one turn, either way.</summary>
         public const int SpeedStep = 2;
@@ -423,7 +455,9 @@ namespace Silence.Core.Open
 
         /// <summary>
         /// Set a player ship's heading and speed for this turn. Free, any number of times before the turn ends,
-        /// within <see cref="HelmTurn"/> of the heading it began the turn on and one speed step of its starting speed.
+        /// within <see cref="HelmTurn(OpenShip, int)"/> of the heading it began the turn on and one speed step of its starting speed.
+        /// A course that turns further than that draws on a turn ability (Hard About, Come About) the ship can pay
+        /// for, and pays its action; a later course that no longer needs it gives the action back.
         /// Returns null on success, otherwise why not (nothing changes).
         /// </summary>
         public string Helm(int shipId, int heading, int speed)
@@ -435,9 +469,29 @@ namespace Silence.Core.Open
             if (heading % OpenMath.HeadingStep != 0) return "Ships face one of eight headings.";
             if (speed < HelmMin(ship) || speed > HelmMax(ship))
                 return $"{ship.Name} can only go from Speed {HelmMin(ship)} to {HelmMax(ship)} this turn.";
-            int limit = HelmTurn(ship, speed);
-            if (Math.Abs(OpenMath.Diff(ship.StartHeading, heading)) > limit)
-                return limit == 0 ? $"{ship.Name} cannot turn at top speed." : $"{ship.Name} can turn {limit} deg this turn.";
+            int turn = Math.Abs(OpenMath.Diff(ship.StartHeading, heading));
+            OpenCard boost = null;
+            if (turn > HelmTurn(ship, speed, null))
+            {
+                boost = BestBoost(ship, turn, speed);
+                int limit = HelmTurn(ship, speed, boost);
+                if (turn > limit)
+                    return limit == 0 ? $"{ship.Name} cannot turn at top speed." : $"{ship.Name} can turn {limit} deg this turn.";
+            }
+            if (boost != ship.HelmBoost)
+            {
+                if (ship.HelmBoost != null)
+                {
+                    ship.AP += ship.HelmBoost.Cost;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = ship.Id, TargetId = -1, Text = $"{ship.HelmBoost.Name.ToUpperInvariant()} STOOD DOWN" });
+                }
+                ship.HelmBoost = boost;
+                if (boost != null)
+                {
+                    ship.AP -= boost.Cost;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = ship.Id, TargetId = -1, Amount = boost.Amount, Text = boost.Name.ToUpperInvariant() });
+                }
+            }
             SetHeading(ship, heading);
             SetSpeed(ship, speed);
             return null;
@@ -457,6 +511,8 @@ namespace Silence.Core.Open
         {
             if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
             if (ship == null || !ship.Alive || ship.Side != OpenSide.Player || !ship.Abilities.Contains(ability)) return "Not that ship's.";
+            if (ability.Kind == OpenKind.Turn)
+                return ability == ship.HelmBoost ? $"The helm is using {ability.Name} this turn." : $"Steer past the edge of the fan: the helm uses {ability.Name} only when the course needs it.";
             if (ability.Wait > 0) return ability.Wait == 1 && ability.Cooldown == 0 ? $"{ability.Name} has fired this turn." : $"{ability.Name} is ready in {ability.Wait} turn{(ability.Wait > 1 ? "s" : "")}.";
             if (ship.AP < Math.Max(1, ability.Cost) && ability.Kind == OpenKind.Guard) return $"{ship.Name} has no actions left.";
             if (ship.AP < ability.Cost) return $"{ship.Name} needs {ability.Cost} actions, has {ship.AP}.";
@@ -555,10 +611,6 @@ namespace Silence.Core.Open
                     src.Overcharge = 0;
                     if (card.Weapon.Missile) Launch(src, card.Weapon, target, extra);
                     else Hit(src.Pos, src.Id, card.Weapon.Damage + extra, card.Weapon.Name, target, false, card.Weapon.Source, choice.Expend && card.ExpendIgnoresShields);
-                    break;
-                case OpenKind.Turn:
-                    src.TurnBonus += card.Amount;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = card.Amount, Text = $"+{card.Amount} DEG HELM" });
                     break;
                 case OpenKind.Burn:
                     // Past the helm's step: the band of speeds this turn moves up with it.
@@ -717,7 +769,7 @@ namespace Silence.Core.Open
                 s.Heat = Math.Max(0, s.Heat - s.Vent);
                 s.StartHeading = s.Heading;
                 s.StartSpeed = s.Speed;
-                s.TurnBonus = 0;
+                s.HelmBoost = null;
                 s.AP = s.MaxAP;
                 s.Guarding = false;
                 s.BraceArmor = 0;

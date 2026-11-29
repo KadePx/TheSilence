@@ -18,6 +18,8 @@ namespace Silence.Core.Run
     {
         /// <summary>One hex is about this many plane units on the field.</summary>
         public const int HexSpan = 1500;
+        /// <summary>A hex of gun range on the field: half again a hex of movement, so fleets fight at a distance.</summary>
+        public const int RangeSpan = 2250;
 
         /// <summary>The pending battle on the field, not yet started. Nothing in the run changes.</summary>
         public static OpenBattle Build(RunState r, RunContent c)
@@ -70,8 +72,8 @@ namespace Silence.Core.Run
                     s.Shields = s.MaxShields;
                 }
                 int k = mine.Count;
-                int y = k == 0 ? 0 : (k % 2 == 1 ? -1 : 1) * ((k + 1) / 2) * 5000;
-                mine.Add(b.Add(s, k == 0 ? -15000 : -16500, y, 0, 2));
+                int y = k == 0 ? 0 : (k % 2 == 1 ? -1 : 1) * ((k + 1) / 2) * 7500;
+                mine.Add(b.Add(s, k == 0 ? -18000 : -19500, y, 0, 2));
             }
 
             // ---- the enemy, on the right, coming the other way
@@ -107,14 +109,14 @@ namespace Silence.Core.Run
                     if (nem.Adaptation == "guns") { s.Armor[(int)OpenArc.Port] += 2; s.Armor[(int)OpenArc.Starboard] += 2; }
                 }
                 else if (nemesisFight && r.PendingHail == "board") s.StunnedThroughTurn = cfg.HailBoardTurns;
-                var at = Place(b, s, 12000 + (u.Col - 5) * HexSpan, (u.Row - 3) * 3500);
+                var at = Place(b, s, 15000 + (u.Col - 5) * HexSpan, (u.Row - 3) * 5000);
                 b.Add(s, at.X, at.Y, 180, Math.Max(1, Math.Min(s.MaxSpeed, u.Speed * 2)));
             }
 
             // ---- the field: the encounter's rock and debris, scattered clear of every start
             int rocks = enc.Terrain.Count(t => t.asteroid) + enc.ScatterAsteroids + (hazard == "asteroid_field" ? 4 : 0);
             int wrecks = enc.Terrain.Count(t => !t.asteroid) + enc.ScatterDebris + (hazard == "asteroid_field" ? 2 : 0);
-            OpenContent.Scatter(b, seed, Math.Min(6, wrecks), Math.Min(14, rocks + 4));
+            OpenContent.Scatter(b, seed, Math.Min(8, wrecks + 1), Math.Min(20, rocks + 8));
             if (hazard == "nebula") Clouds(b, seed);
 
             // ---- what each ship can do: its cards become abilities, and every hull can burn, brace and guard
@@ -230,7 +232,7 @@ namespace Silence.Core.Run
         {
             if (spec.Kind != UnitKind.Capital)
             {
-                yield return new OpenWeapon { Name = spec.Name + " guns", Fore = true, Sides = true, Range = 3000, Damage = Math.Max(1, spec.AttackDamage) };
+                yield return new OpenWeapon { Name = spec.Name + " guns", Fore = true, Sides = true, Range = 4500, Damage = Math.Max(1, spec.AttackDamage) };
                 yield break;
             }
             int len = Math.Max(1, spec.Cycle.Length);
@@ -242,7 +244,7 @@ namespace Silence.Core.Run
                 yield return new OpenWeapon
                 {
                     Name = step.Label, Fore = (step.Arcs & Arc.Fore) != 0, Sides = (step.Arcs & (Arc.Port | Arc.Starboard)) != 0,
-                    Aft = (step.Arcs & Arc.Aft) != 0, Range = Math.Max(2, step.Range) * HexSpan,
+                    Aft = (step.Arcs & Arc.Aft) != 0, Range = Math.Max(2, step.Range) * RangeSpan,
                     Damage = Math.Max(2, (g.Sum(x => x.Amount) + len - 1) / len),
                 };
             }
@@ -254,7 +256,7 @@ namespace Silence.Core.Run
                 any = true;
                 yield return new OpenWeapon { Name = "Torpedoes", Missile = true, Range = 26000, Speed = 8000, Damage = 5, Reload = len, Source = "other" };
             }
-            if (!any) yield return new OpenWeapon { Name = "Point guns", Fore = true, Sides = true, Range = 3000, Damage = 3 };
+            if (!any) yield return new OpenWeapon { Name = "Point guns", Fore = true, Sides = true, Range = 4500, Damage = 3 };
         }
 
         /// <summary>The field model for a unit: its own iso set where one exists, else the nearest by faction and size.</summary>
@@ -277,7 +279,7 @@ namespace Silence.Core.Run
             var rng = new Silence.Core.Random.Pcg32(seed, 83);
             int n = 3 + rng.NextInt(2);
             for (int i = 0; i < n; i++)
-                b.Clouds.Add(new OpenCloud { Pos = new Vec(rng.Range(-9000, 9001), rng.Range(-b.HalfHeight + 4000, b.HalfHeight - 3999)), Radius = rng.Range(3500, 5501) });
+                b.Clouds.Add(new OpenCloud { Pos = new Vec(rng.Range(-12000, 12001), rng.Range(-b.HalfHeight + 4000, b.HalfHeight - 3999)), Radius = rng.Range(3500, 5501) });
         }
 
         /// <summary>Nudge a start point back until it clears every ship already placed.</summary>
@@ -289,7 +291,7 @@ namespace Silence.Core.Run
                 var p = new Vec(Math.Min(b.HalfWidth - s.Radius - 1500, x), y);
                 if (b.Ships.All(o => OpenMath.Dist(o.Pos, p) >= o.Radius + s.Radius + 1500)) return p;
                 x += 2500;
-                if (x > b.HalfWidth - s.Radius - 1500) { x = 12000; y += y >= 0 ? -3000 : 3000; }
+                if (x > b.HalfWidth - s.Radius - 1500) { x = 15000; y += y >= 0 ? -3000 : 3000; }
             }
             return new Vec(x, y);
         }
@@ -376,17 +378,20 @@ namespace Silence.Core.Run
             var w = new OpenWeapon
             {
                 Name = d.Name, Missile = missile, Fore = (arcs & Arc.Fore) != 0, Sides = (arcs & (Arc.Port | Arc.Starboard)) != 0,
-                Aft = (arcs & Arc.Aft) != 0, Damage = damage, Range = missile ? 26000 : Math.Max(2, range) * HexSpan, Speed = 10000, Source = missile ? "other" : "guns",
+                Aft = (arcs & Arc.Aft) != 0, Damage = damage, Range = missile ? 26000 : Math.Max(2, range) * RangeSpan, Speed = 10000, Source = missile ? "other" : "guns",
             };
             string text = missile
                 ? $"{damage} dmg, any arc, range {w.Range / 1000}. Flies {w.Speed / 1000} a turn; wrecks stop it. +{heat} Heat. Rests a turn."
-                : $"{damage} dmg, {w.ArcText}, range {w.Range / 1000}, +{heat} Heat.";
+                : $"{damage} dmg, {w.ArcText}, range {Spans(w.Range)}, +{heat} Heat.";
             return new OpenCard
             {
                 Art = d.Id, Name = d.Name, Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = Math.Max(1, Math.Min(2, d.Cost)), Heat = heat,
                 Target = OpenTarget.Enemy, Weapon = w, Cooldown = missile ? 1 : 0, Text = text,
             };
         }
+
+        /// <summary>A distance in spans, with a half where there is one ("7.5").</summary>
+        static string Spans(int d) => d % 1000 == 0 ? (d / 1000).ToString() : $"{d / 1000}.{d % 1000 / 100}";
 
         static OpenCard Simple(CardDef d, OpenKind kind, int amount, string text, int cooldown, int reach = 0) => new OpenCard
         {

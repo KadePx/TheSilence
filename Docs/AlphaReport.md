@@ -1191,3 +1191,26 @@ deck with the bridge console's enemy strip.
   ability raises a glass tooltip above its slot; with nothing hovered, the one hint line says what the steered ship can
   do right now. End and Help dialogs are glass too.
 - Screenshots: `ArtSource/Screenshots/holo_ui_1.png`, `holo_ui_2.png` (a tooltip up, an enemy hovered).
+
+### Range, room and the helm (2026-11-29)
+
+Kade, after playing the holo deck: fights still end up too close and ships get stuck; movement is unintuitive and
+it is unclear how to stop; the ship buttons are small and leftover actions are easy to miss; the selected ship should
+stand out on the left; Hard About often seems to do nothing and wastes an action.
+- **Bigger field, longer guns.** The field is 72 x 44 spans (was 48 x 28), with more room between rocks (the demo has
+  20 rocks and 6 wrecks over 2.4 times the area). Direct-fire ranges are half again as long (Mass Driver 10.5, Deck
+  Guns 7.5, the battleship's lance 13.5; a hex of range on a field run is now 2.25 spans, `FieldBattle.RangeSpan`).
+  Fleets start 36 spans apart, and both AIs stand off at about 60% of their longest gun instead of closing to 3-4 spans.
+- **Hard About can no longer be wasted.** It is not played outright. The helm's fan shows its extra reach as a darker
+  blue edge, labelled with its cost; steer into it and the helm pays the action, steer back and the action returns
+  (`OpenShip.HelmBoost`, `OpenBattle.HelmReach`, `BestBoost`; the cheapest turn that is enough, Come About before Hard
+  About). The slot reads "ON THE FAN" or "ON THE HELM".
+- **Stopping.** A speed gauge in the ship card: a box for every speed, the ones the helm can set this turn lit and
+  clickable, with "CAN STOP THIS TURN" or "FULL STOP IN N TURNS" under it. Dragging a course says "ALL STOP" at Speed 0
+  and the hint says to drag onto the ship itself to slow down.
+- **Ship buttons.** Next Ship is a big button above End Turn; Done is a big button in the ship card. Leaving a ship with
+  actions unspent (Next or Done) puts an orange banner mid-screen ("LONG PROMISE - 2 ACTIONS LEFT UNUSED"), and every
+  fleet tag says how many actions its ship has left.
+- **The selected tag** is wider and taller, with the ship's model in it.
+- Bot field runs still win within the tested band (290 tests pass). Screenshots: `holo_ui_3_speed_gauge.png`,
+  `holo_ui_4_hard_about_notice.png`. Not yet played by hand.
