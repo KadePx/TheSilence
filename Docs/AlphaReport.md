@@ -1043,3 +1043,19 @@ code (a subagent) found the same and more. What changed:
 - From the review, not done yet: pooling the per-frame labels, rounding each ship's anchor to whole pixels, a camera that
   follows moving ships at 2x, and the diagonal facings (PixelLab draws them at 45 degrees on screen, isometric diagonals
   sit near 27).
+
+### The selected ship and the explanation panel (2026-11-28)
+
+Kade: switching ships was not obvious, since many share abilities, and the slots felt small with space left over.
+Screenshots: `ArtSource/Screenshots/open_selected_ship_card.png`, `open_explain_panel.png`.
+- **The selected ship stands out in three places.** In the fleet list its plate grows (big call sign, bars and action
+  pips) and gets a brass frame; the others stay compact. A ship card at the bottom left shows its model, role, speed
+  range, hull, heat, shields, actions left, where it stands, and Done / Next ship. On the table, brass corner brackets
+  frame its model.
+- **Bigger slots.** Abilities and fleet orders are 92 px (from 76), with the heat cost in the corner and the target
+  count on the weapon slots.
+- **An explanation panel always on screen** under the slots. Hovering an ability or order shows its name, costs (actions
+  or command, heat, rest), what it does, how it plays out, and what it can do now: the enemies it can hit by name, or
+  why it cannot be used. With nothing hovered it says what the selected ship still has to do.
+- Command pips and the orders deck count moved beside the orders. 256 EditMode tests pass; checked in Play Mode by
+  script, not yet played by hand.
