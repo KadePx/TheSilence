@@ -1100,3 +1100,18 @@ Kade: start the port. Screenshot: `ArtSource/Screenshots/field_run_first_battle.
   script: the first battle opened, the bot won it in 6 turns, and the map showed the reward with the hull carried over.
 - **Headless:** `RunBot.Play(seed, c, 500, true)` plays whole field runs; 12 of 12 won across both factions, so the
   enemy is far too weak for now. 263 EditMode tests pass (7 new in `FieldRunTests`).
+
+### Field enemies toughened (2026-11-28)
+
+Kade: toughen the enemy before step 2. New run tuning, per faction: `fieldEnemyDamagePercent` and
+`fieldEnemyHullPercent` scale every enemy's guns and hull on the field (Ascendancy 135 and 110, Concord 150 and 120),
+and the sector's extra enemy damage now applies on the field too. Bot runs, 40 seeds per faction (`Tools/sim/field_sim.cs`):
+
+| | Hex | Field before | Field now |
+| --- | --- | --- | --- |
+| Ascendancy | 11 won (28%) | 83% | 12 won (30%) |
+| Concord | 16 won (40%) | 100% | 19 won (48%) |
+
+Where runs are lost differs: hex runs mostly at the gate (outpaced), field runs in ordinary fights such as Intercept at
+the Ring and The Hand of the Prime; field battles are a little shorter (9 to 10 turns against 11 to 13). A new test keeps
+field bot runs between 10% and 75% wins. 266 EditMode tests pass. Not checked by hand.

@@ -63,7 +63,7 @@ namespace Silence.Data
             public int withdrawalDelay, longBattleTurns, longBattleDelay, shipyardDelayPerPurchase;
             public int flagshipRebuildOrdinals, flagshipRebuildMaxHullLoss;
             public int jumpLanes, jumpHullCost, mineLead, mineDamage, nemesisSlow, nemesisDodgeDelay, nemesisFleePercent, nemesisRankHull;
-            public int hailEdictDamage, hailEdictScrapPercent, hailBoardTurns, sabotageCost, sabotageAmount, healOfficerCost, hazardChance, hazardScrapPercent, eventsPerSector, edictPenaltyOrdinals, sectors, sectorHullPercent, sectorDamage, sectorRepairPercent;
+            public int hailEdictDamage, hailEdictScrapPercent, hailBoardTurns, sabotageCost, sabotageAmount, healOfficerCost, hazardChance, hazardScrapPercent, eventsPerSector, edictPenaltyOrdinals, sectors, sectorHullPercent, sectorDamage, sectorRepairPercent, fieldEnemyDamagePercent, fieldEnemyHullPercent;
             public string[] slots;
             public string[] starterModules;
             public CardDto[] starterCards;
@@ -167,6 +167,8 @@ namespace Silence.Data
                 SabotageCost = c.sabotageCost, SabotageAmount = c.sabotageAmount, HealOfficerCost = c.healOfficerCost > 0 ? c.healOfficerCost : 15,
                 HazardChance = c.hazardChance, HazardScrapPercent = c.hazardScrapPercent > 0 ? c.hazardScrapPercent : 130, EventsPerSector = c.eventsPerSector, EdictPenaltyOrdinals = c.edictPenaltyOrdinals > 0 ? c.edictPenaltyOrdinals : 4,
                 Sectors = Math.Max(1, c.sectors), SectorHullPercent = c.sectorHullPercent, SectorDamage = c.sectorDamage,
+                FieldEnemyDamagePercent = c.fieldEnemyDamagePercent > 0 ? c.fieldEnemyDamagePercent : 100,
+                FieldEnemyHullPercent = c.fieldEnemyHullPercent > 0 ? c.fieldEnemyHullPercent : 100,
                 SectorRepairPercent = c.sectorRepairPercent > 0 ? c.sectorRepairPercent : 60,
                 Slots = new List<string>(c.slots), StarterModules = new List<string>(c.starterModules),
             };

@@ -110,6 +110,35 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void FieldRunsAreNeitherHopelessNorFree([Values("ascendancy", "concord")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            int wins = 0;
+            const int runs = 20;
+            for (long seed = 1; seed <= runs; seed++)
+                if (RunBot.Play(seed, c, 500, true).Result == RunResult.Victory) wins++;
+            TestContext.WriteLine($"{faction} field bot runs: {wins} won of {runs}");
+            Assert.That(wins, Is.InRange(runs * 10 / 100, runs * 75 / 100), "the stand-in bot should win some field runs, not most");
+        }
+
+        [Test]
+        public void TheRunsTuningScalesTheEnemyOnTheField()
+        {
+            var c = ContentLoader.Load();
+            var plain = FieldBattle.Build(AtFirstBattle(c), c).Ships.Where(s => s.Side == OpenSide.Enemy).ToList();
+            c.Config.FieldEnemyDamagePercent *= 2;
+            c.Config.FieldEnemyHullPercent *= 2;
+            var tough = FieldBattle.Build(AtFirstBattle(c), c).Ships.Where(s => s.Side == OpenSide.Enemy).ToList();
+            c.Config.FieldEnemyDamagePercent /= 2;
+            c.Config.FieldEnemyHullPercent /= 2;
+            for (int i = 0; i < plain.Count; i++)
+            {
+                Assert.Greater(tough[i].MaxHull, plain[i].MaxHull);
+                Assert.Greater(tough[i].Weapons[0].Damage, plain[i].Weapons[0].Damage);
+            }
+        }
+
+        [Test]
         public void WholeRunsOnTheFieldEndAndRepeatFromTheSeed([Values("ascendancy", "concord")] string faction)
         {
             var c = ContentLoader.Load(faction);

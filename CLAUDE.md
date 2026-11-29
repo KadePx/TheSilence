@@ -59,6 +59,8 @@ the sprint plan.
 - Race and nemesis numbers: `Tools/sim/race_nemesis_sim.cs` the same way (200 bot runs; nemesis fights by commander,
   jump lanes taken, mined lanes, where runs are lost). Writes `Temp/m3sim.txt`. Put `concord` in
   `Temp/sim-faction.txt` first to run it for the Concord.
+- Field runs against hex runs (the gridless pivot): `Tools/sim/field_sim.cs` the same way (40 bot runs per faction each;
+  the field's enemy tuning is `fieldEnemyDamagePercent` and `fieldEnemyHullPercent` in each run file). Writes `Temp/fieldsim-out.txt`.
 
 ## Art
 

@@ -229,8 +229,10 @@ the field; the port lives on `iso-prototype` (or a branch cut from it).
 Status (2026-11-28): **playing.** `Core/Run/FieldBattle` builds the field battle from the run and reads it back as a
 `BattleResult`, which `RunRules.FinishBattle` now reads for both kinds of battle. A run started from the menu's "Run on
 the field" (`RunState.Field`) fights every battle on the field and returns to the map. `RunBot.Play(seed, c, 500, true)`
-plays whole field runs headless: 12 of 12 bot runs won across both factions, so the enemy is far too weak (each hex
-intent became a gun that fires every turn, at its share of the cycle). Not yet carried over: Ordinals and Expend, craft
+plays whole field runs headless. The field enemy is tuned per faction (`fieldEnemyDamagePercent` 135 / 150 and
+`fieldEnemyHullPercent` 110 / 120 for Ascendancy / Concord) so bot runs win about as often as on the hex board (40 seeds:
+Ascendancy 30% field, 28% hex; Concord 48% field, 40% hex). Runs are lost in different places: hex runs mostly at the
+gate, field runs in ordinary fights. Not yet carried over: Ordinals and Expend, craft
 and darts, junk drawn in battle, crits and officers wounded, hazards, enemy damage bonuses, nemesis break-off and
 adaptation. Those are steps 2 to 4.
 

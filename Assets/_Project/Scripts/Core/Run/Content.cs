@@ -222,6 +222,9 @@ namespace Silence.Core.Run
         /// <summary>How many sectors a run crosses. Past the first, enemy capital ships have SectorHullPercent more hull
         /// per sector and every enemy attack outside a gate fight deals SectorDamage more.</summary>
         public int Sectors = 1, SectorHullPercent = 25, SectorDamage = 1;
+        /// <summary>Runs on the open field (<see cref="FieldBattle"/>): enemy gun damage and hull, in percent of what the
+        /// hex unit converts to.</summary>
+        public int FieldEnemyDamagePercent = 100, FieldEnemyHullPercent = 100;
         /// <summary>Percent of missing hull every ship gets back in the gate yards between sectors.</summary>
         public int SectorRepairPercent = 60;
         /// <summary>Failing an Edict: Ordinals taken for the audit, and an Inquisitor comes aboard (a junk card).</summary>

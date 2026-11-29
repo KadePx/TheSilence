@@ -77,6 +77,10 @@ namespace Silence.Core.Run
                 if (commander) spec.Hull += (nem.Rank - 1) * cfg.NemesisRankHull;
                 var s = Ship(spec, OpenSide.Enemy);
                 s.IsCommander = commander;
+                // the run's tuning for the field, and the sector's harder hits outside gate fights
+                s.MaxHull = s.Hull = Math.Max(1, s.Hull * cfg.FieldEnemyHullPercent / 100);
+                int bonus = enc.Tier != 3 ? deeper * cfg.SectorDamage : 0;
+                foreach (var w in s.Weapons) w.Damage = Math.Max(1, w.Damage * cfg.FieldEnemyDamagePercent / 100 + bonus);
                 var at = Place(b, s, 12000 + (u.Col - 5) * HexSpan, (u.Row - 3) * 3500);
                 b.Add(s, at.X, at.Y, 180, Math.Max(1, Math.Min(s.MaxSpeed, u.Speed * 2)));
             }
