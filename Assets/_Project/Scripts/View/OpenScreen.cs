@@ -99,7 +99,7 @@ namespace Silence.View
         readonly List<(Vector2 End, bool Blocked)> dragOptions = new List<(Vector2, bool)>();
         static readonly Color CallSignCol = Skin.Hex("e8c870"); // selection and command (gold)
         // The colour code, after Gloss: actions blue, command gold, hull green, damage red, heat orange,
-        // shields and speed cyan, armor steel. Call signs are white: a name, not a resource.
+        // shields and speed cyan, armor steel. Names are white: a name, not a resource.
         static readonly Color ActionCol = Skin.Hex(Gloss.Actions), CommandCol = Skin.Hex(Gloss.Command), ArmorCol = Skin.Hex("a9b0c0"), NameCol = Skin.Hex(Gloss.Plain);
         const string A = "<color=#" + Gloss.Actions + ">", Cmd = "<color=#" + Gloss.Command + ">", Hu = "<color=#" + Gloss.Hull + ">",
             Ht = "<color=#" + Gloss.Heat + ">", Sh = "<color=#" + Gloss.Shield + ">", Dm = "<color=#" + Gloss.Danger + ">", Ar = "<color=#a9b0c0>", E = "</color>";
@@ -434,6 +434,34 @@ namespace Silence.View
                 }
         }
 
+        static readonly float[] ArcFrom = { -30f, 30f, 150f, 210f }, ArcTo = { 30f, 150f, 210f, 330f };
+
+        /// <summary>A ship's shields round its base: per side (fore, starboard, aft, port) a line per point, red dashes where there are none.</summary>
+        void ShieldArcs(Vector2 c, float radius, int heading, int[] arcs, bool numbers, int lit)
+        {
+            const float First = 420f, Step = 150f;
+            for (int a = 0; a < 4; a++)
+            {
+                float a0 = heading + ArcFrom[a] + 4f, a1 = heading + ArcTo[a] - 4f;
+                int n = Mathf.Min(arcs[a], 6);
+                var col = a == lit ? Color.white : Skin.Cyan;
+                if (n == 0)
+                {
+                    for (float d = a0; d < a1; d += 10f)
+                        under.Line(Polar(c, d, radius + First), Polar(c, Mathf.Min(a1, d + 5f), radius + First), 2f, a == lit ? Color.white : WithA(Skin.Bad, 0.8f));
+                }
+                for (int k = 0; k < n; k++)
+                {
+                    float r = radius + First + k * Step;
+                    var ck = WithA(col, a == lit ? 1f : 0.95f - k * 0.1f);
+                    for (float d = a0; d < a1 - 0.01f; d += 5f)
+                        under.Line(Polar(c, d, r), Polar(c, Mathf.Min(a1, d + 5f), r), 2f, ck);
+                }
+                if (numbers)
+                    Callout(Polar(c, heading + (ArcFrom[a] + ArcTo[a]) / 2f, radius + First + Mathf.Max(1, n) * Step + 250f), arcs[a].ToString(), arcs[a] > 0 ? col : Skin.Bad);
+            }
+        }
+
         void Ring(ShapeGraphic g, Vector2 centre, float radius, Color col, float width = 2f, int dash = 0)
         {
             const int n = 72;
@@ -608,7 +636,7 @@ namespace Silence.View
                     {
                         var aim = shown[en.IntentTargetId];
                         under.Dashed(P(shown[en.Id].Pos), P(aim.Pos), en.Id == hoverShip ? 2f : 1f, new Color(EnemyCol.r, EnemyCol.g, EnemyCol.b, en.Id == hoverShip ? 0.9f : 0.45f), 10f, 8f);
-                        Callout(top, $"{en.IntentText.ToUpperInvariant()} AT {CallSign(battle.Get(en.IntentTargetId))}", EnemyCol);
+                        Callout(top, $"{en.IntentText.ToUpperInvariant()} AT {battle.Get(en.IntentTargetId).Name.ToUpperInvariant()}", EnemyCol);
                     }
                     else if (en.IntentText != "" && en.IntentText != "CLOSING") Callout(top, en.IntentText, EnemyCol);
                 }
@@ -628,10 +656,10 @@ namespace Silence.View
                 Ring(under, sh.Pos, ship.Radius, i == hoverShip ? Color.white : col, 2f);
                 if (ship.Side == OpenSide.Player && !busy)
                 {
-                    // its call sign under the base, and a bright ring and beam when one of its cards is under the pointer
+                    // its name under the base, and a bright ring and beam when one of its cards is under the pointer
                     var under0 = P(sh.Pos) + new Vector2(0f, ship.Radius * U * KY * 1.414f + 26f);
                     bool lit = i == cardShip;
-                    Callout(under0, CallSign(ship), lit ? CallSignCol : NameCol);
+                    Callout(under0, ship.Name.ToUpperInvariant(), lit ? CallSignCol : NameCol);
                     if (Waiting(ship) && mode != Mode.Target)
                         Callout(Model(sh.Pos) + new Vector2(0f, -ship.Radius * U * 0.9f - 26f), $"{ship.AP} AP", ActionCol);
                     if (lit)
@@ -677,7 +705,14 @@ namespace Silence.View
                 float bw = Mathf.Round(ship.Radius * U * 0.8f);
                 over.Rect(b.x - bw - 1, b.y + 7, bw * 2 + 2, 6, Skin.Ink);
                 over.Rect(b.x - bw, b.y + 8, Mathf.Round(bw * 2 * Mathf.Clamp01(sh.Hull / (float)ship.MaxHull)), 4, col);
-                for (int s = 0; s < sh.Shields; s++) over.Rect(b.x - bw + s * 7, b.y + 14, 5, 3, Skin.Cyan);
+
+                // Shields by side: arcs round the base, one line per point; a side with none is a red dash.
+                // The selected ship, the hovered one and every enemy while you aim show their numbers; the side a shot
+                // would land on is lit white.
+                int facing = -1;
+                bool aimingAt = mode == Mode.Target && selected != null && selected.Kind == OpenKind.Fire && !selected.IsOrder && ship.Side == OpenSide.Enemy;
+                if (aimingAt) facing = (int)OpenMath.ArcOf(ship.Pos, ship.Heading, battle.Get(selected.SourceId).Pos);
+                if (!busy) ShieldArcs(sh.Pos, ship.Radius, heading, sh.Arcs, i == helm || i == hoverShip || aimingAt, facing);
             }
 
             if (!busy && selected != null && selected.IsOrder && selected.Target != OpenTarget.None)
@@ -951,8 +986,8 @@ namespace Silence.View
                     x0 = 104f;
                 }
                 float tw = w - x0 - 12f, row = sel && sh.Alive ? 40f : 0f;
-                Ui.Label(p, CallSign(s), Skin.Heading, 16, sh.Alive ? NameCol : Muted, x0, 8, 40, 18);
-                Ui.Label(p, (sh.Alive ? s.Name : s.Name + " - lost").ToUpperInvariant(), sel ? Skin.Heading : Skin.Stencil, sel ? 16 : 12, sel ? Skin.Text : Muted, x0 + 40, sel ? 8 : 11, tw - 40, sel ? 18 : 14);
+                var name = Ui.Label(p, (sh.Alive ? s.Name : s.Name + " - lost").ToUpperInvariant(), Skin.Heading, 16, !sh.Alive ? Muted : sel ? Skin.Text : NameCol, x0, 8, tw - s.MaxAP * 18 - 4, 18);
+                name.textWrappingMode = TextWrappingModes.NoWrap;
                 if (!sh.Alive) { y += h + 8; continue; }
                 if (sel)
                 {
@@ -973,7 +1008,9 @@ namespace Silence.View
             // The enemy: a strip of portraits along the top right, each with its hull and the ship it aims at.
             // Its plate (shields, armor, guns) is on hover, which also lights its arcs on the table.
             var enemies = battle.Ships.Where(x => x.Side == OpenSide.Enemy && !x.IsCraft).ToList();
-            const float EW = 92f, EH = 92f, Gap = 8f;
+            // as wide as a name needs, narrower when the enemy is many
+            const float EH = 104f, Gap = 8f;
+            float EW = Mathf.Floor(Mathf.Clamp((980f + Gap) / Mathf.Max(1, enemies.Count) - Gap, 100f, 148f));
             float ex = Ui.RefW - 20f - enemies.Count * (EW + Gap) + Gap;
             var aims = new Dictionary<int, int>();
             foreach (var s in enemies)
@@ -992,15 +1029,18 @@ namespace Silence.View
                 if (sh.Alive)
                 {
                     ThinBar(b, 8, 64, EW - 16, 5, sh.Hull / (float)s.MaxHull, EnemyCol);
-                    // its call sign (portraits crop the big hulls), and the ship of yours it aims at
-                    string line = $"<color=#{Gloss.Plain}>{CallSign(s)}</color>";
+                    // its name (portraits crop the big hulls), and the ship of yours it aims at
+                    var nm = Ui.Label(b, s.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Hex(Gloss.Plain), 4, 73, EW - 8, 14, TextAlignmentOptions.Center);
+                    nm.textWrappingMode = TextWrappingModes.NoWrap;
+                    nm.overflowMode = TextOverflowModes.Ellipsis;
                     if (aiming)
                     {
                         var target = battle.Get(s.IntentTargetId);
-                        line += "  AT " + CallSign(target);
+                        var at = Ui.Label(b, "AT " + target.Name.ToUpperInvariant(), Skin.Stencil, 12, EnemyCol, 4, 88, EW - 8, 14, TextAlignmentOptions.Center);
+                        at.textWrappingMode = TextWrappingModes.NoWrap;
+                        at.overflowMode = TextOverflowModes.Ellipsis;
                         aims[target.Id] = aims.TryGetValue(target.Id, out var n) ? n + 1 : 1;
                     }
-                    Ui.Label(b, line, Skin.Stencil, 12, EnemyCol, 0, 73, EW, 14, TextAlignmentOptions.Center);
                 }
                 else Ui.Label(b, "LOST", Skin.Stencil, 12, Muted, 0, 70, EW, 14, TextAlignmentOptions.Center);
                 int id = s.Id;
@@ -1014,8 +1054,8 @@ namespace Silence.View
             int alive = enemies.Count(s => shown[s.Id].Alive);
             string threat = $"{alive} ENEM{(alive == 1 ? "Y" : "IES")}";
             if (aims.Count > 0)
-                threat += "  -  " + string.Join(", ", aims.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value} AIM{(kv.Value == 1 ? "S" : "")} AT {CallSign(battle.Get(kv.Key))}"));
-            Ui.Label(panelRoot, threat, Skin.Stencil, 12, EnemyCol, Ui.RefW - 620, 54 + EH + 8, 600, 14, TextAlignmentOptions.Right);
+                threat += "  -  " + string.Join(", ", aims.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value} AIM{(kv.Value == 1 ? "S" : "")} AT {battle.Get(kv.Key).Name.ToUpperInvariant()}"));
+            Ui.Label(panelRoot, threat, Skin.Stencil, 12, EnemyCol, Ui.RefW - 1000, 54 + EH + 8, 980, 14, TextAlignmentOptions.Right);
         }
 
         /// <summary>An enemy's plate, on hover over its portrait: hull, shields and armor by arc, speed and guns.</summary>
@@ -1038,13 +1078,6 @@ namespace Silence.View
             if (s.Guarding) return A + "ON GUARD" + E;
             if (s.AP > 0 && !doneShips.Contains(s.Id)) return A + $"{s.AP} ACTION{(s.AP == 1 ? "" : "S")} LEFT" + E;
             return "<color=#8cc47a>READY</color>";
-        }
-
-        /// <summary>A ship's call sign: the first letters of its name's words, or its first two letters ("LP", "OU").</summary>
-        static string CallSign(OpenShip s)
-        {
-            var words = s.Name.Replace("'", "").Split(' ');
-            return (words.Length > 1 ? $"{words[0][0]}{words[1][0]}" : s.Name.Substring(0, Mathf.Min(2, s.Name.Length))).ToUpperInvariant();
         }
 
         static string Role(OpenShip s) => s.Flagship ? "FLAGSHIP" : s.Art.EndsWith("frigate") ? "FRIGATE" : s.Art.EndsWith("skiff") ? "OUTRIDER" : s.Radius <= 1000 ? "ESCORT" : "CRUISER";
@@ -1214,21 +1247,20 @@ namespace Silence.View
             var model = ArtLibrary.Instance.Sprite($"iso_{s.Art}_{Facing(s.StartHeading)}");
             if (model != null)
                 Ui.Img(card, "Model", model, Mathf.Round(76 - model.rect.width / 2f), Mathf.Round(66 - model.rect.height / 2f), model.rect.width, model.rect.height);
-            Ui.Label(card, $"{CallSign(s)}  {s.Name.ToUpperInvariant()}", Skin.Heading, 16, NameCol, 150, 8, 240, 18);
+            Ui.Label(card, s.Name.ToUpperInvariant(), Skin.Heading, 16, NameCol, 150, 8, 240, 18);
             Ui.Label(card, Role(s), Skin.Stencil, 12, Muted, 150, 28, 240, 14);
-            Ui.Label(card, "HULL", Skin.Stencil, 12, Skin.Good, 150, 46, 44, 14);
-            ThinBar(card, 196, 49, 130, 8, sh.Hull / (float)s.MaxHull, Skin.Good);
-            Ui.Label(card, $"{sh.Hull}/{s.MaxHull}", Skin.Mono, 12, Skin.Good, 330, 46, 56, 14, TextAlignmentOptions.Right);
-            Ui.Label(card, "HEAT", Skin.Stencil, 12, Skin.Warn, 150, 62, 44, 14);
-            ThinBar(card, 196, 66, 130, 6, s.Heat / (float)s.HeatCap, Skin.Warn);
-            Ui.Label(card, $"{s.Heat}/{s.HeatCap}", Skin.Mono, 12, Skin.Warn, 330, 62, 56, 14, TextAlignmentOptions.Right);
-            Ui.Label(card, $"SHIELDS F{sh.Arcs[0]} S{sh.Arcs[1]} A{sh.Arcs[2]} P{sh.Arcs[3]}", Skin.Stencil, 12, Skin.Cyan, 150, 80, 240, 14);
-            Ui.Label(card, $"ARMOR F{s.Armor[0]} S{s.Armor[1]} A{s.Armor[2]} P{s.Armor[3]}" + (s.BraceArmor > 0 ? $" +{s.BraceArmor}" : ""), Skin.Stencil, 12, ArmorCol, 150, 94, 240, 14);
-            SpeedRow(card, s, live, 150, 112);
-            Ui.Label(card, "ACTIONS", Skin.Stencil, 12, ActionCol, 150, 154, 70, 14);
+            Ui.Label(card, "HULL", Skin.Stencil, 12, Skin.Good, 150, 44, 44, 14);
+            ThinBar(card, 196, 47, 130, 8, sh.Hull / (float)s.MaxHull, Skin.Good);
+            Ui.Label(card, $"{sh.Hull}/{s.MaxHull}", Skin.Mono, 12, Skin.Good, 330, 44, 56, 14, TextAlignmentOptions.Right);
+            Ui.Label(card, "HEAT", Skin.Stencil, 12, Skin.Warn, 150, 58, 44, 14);
+            ThinBar(card, 196, 62, 130, 6, s.Heat / (float)s.HeatCap, Skin.Warn);
+            Ui.Label(card, $"{s.Heat}/{s.HeatCap}", Skin.Mono, 12, Skin.Warn, 330, 58, 56, 14, TextAlignmentOptions.Right);
+            DefenceTable(card, s, sh.Arcs, 150, 74);
+            SpeedRow(card, s, live, 150, 118);
+            Ui.Label(card, "ACTIONS", Skin.Stencil, 12, ActionCol, 150, 160, 70, 14);
             for (int k = 0; k < s.MaxAP; k++)
-                Ui.Img(card, "AP", Skin.Pip, 222 + k * 20, 152, 16, 16, k < s.AP ? ActionCol : PipOff);
-            Ui.Label(card, $"{s.AP} OF {s.MaxAP} LEFT", Skin.Stencil, 12, ActionCol, 230 + s.MaxAP * 20, 154, 110, 14);
+                Ui.Img(card, "AP", Skin.Pip, 222 + k * 20, 158, 16, 16, k < s.AP ? ActionCol : PipOff);
+            Ui.Label(card, $"{s.AP} OF {s.MaxAP} LEFT", Skin.Stencil, 12, ActionCol, 230 + s.MaxAP * 20, 160, 110, 14);
             if (live)
             {
                 var done = HoloBtn(card, "Done  -  F", 12, 134, 128, 36, DoneWithShip, 16);
@@ -1266,6 +1298,28 @@ namespace Silence.View
                 : lo == 0 ? "CAN STOP THIS TURN  -  CLICK 0 OR KEY S"
                 : $"FULL STOP IN {turns} TURNS  -  {OpenBattle.SpeedStep} A TURN";
             Ui.Label(card, note, Skin.Stencil, 12, Muted, x, y + 22, 250, 14);
+        }
+
+        /// <summary>
+        /// Shields and armor by side, as a small table: a column for each of fore, starboard, aft and port. A side with
+        /// no shields left shows 0 in red: shots from that side go straight to the armor.
+        /// </summary>
+        void DefenceTable(Transform card, OpenShip s, int[] arcs, float x, float y)
+        {
+            string[] heads = { "FORE", "STBD", "AFT", "PORT" };
+            const float Col = 44f, X0 = 74f;
+            for (int a = 0; a < 4; a++)
+                Ui.Label(card, heads[a], Skin.Stencil, 12, Muted, x + X0 + a * Col, y, Col, 14, TextAlignmentOptions.Center);
+            var sLabel = Ui.Label(card, "SHIELDS", Skin.Stencil, 12, Skin.Cyan, x, y + 14, 72, 14);
+            var aLabel = Ui.Label(card, "ARMOR", Skin.Stencil, 12, ArmorCol, x, y + 28, 72, 14);
+            for (int a = 0; a < 4; a++)
+            {
+                Ui.Label(card, arcs[a].ToString(), Skin.Mono, 12, arcs[a] > 0 ? Skin.Cyan : Skin.Bad, x + X0 + a * Col, y + 14, Col, 14, TextAlignmentOptions.Center);
+                Ui.Label(card, (s.Armor[a] + s.BraceArmor).ToString(), Skin.Mono, 12, s.BraceArmor > 0 ? Skin.Good : ArmorCol, x + X0 + a * Col, y + 28, Col, 14, TextAlignmentOptions.Center);
+            }
+            sLabel.raycastTarget = aLabel.raycastTarget = true;
+            Tip.On(sLabel, "Shields", "Each side of the ship has its own shields. A hit takes them off the side that faces the shooter, and each side gets 1 back a turn. On the table they are the cyan arcs round the base: one line per point.");
+            Tip.On(aLabel, "Armor", "After shields, the armor of the side that is hit takes that much off the damage, every hit. Brace and Hold the Line add to every side until your next turn.");
         }
 
         static readonly System.Text.RegularExpressions.Regex Amounts = new System.Text.RegularExpressions.Regex(@"(?<![\w>])([+-]?\d+)(?= (dmg|damage|Heat|heat|shields?|hull|armor|actions?)(?!\w))");
@@ -1339,7 +1393,7 @@ namespace Silence.View
             if (c.Heat > 0) costs.Add(Ht + $"+{c.Heat} HEAT" + E);
             if (c.Kind == OpenKind.Fire) costs.Add(c.Cooldown > 0 ? $"RESTS {c.Cooldown} TURN{(c.Cooldown == 1 ? "" : "S")} AFTER" : "ONCE A TURN");
             else if (c.Cooldown > 0) costs.Add($"RESTS {c.Cooldown} TURN{(c.Cooldown == 1 ? "" : "S")} AFTER");
-            Ui.Label(well, (order ? "FLEET ORDER  -  " : (ship != null ? CallSign(ship) + " ABILITY  -  " : "")) + string.Join("   ", costs), Skin.Stencil, 12, Muted, 200, 12, W - 186, 14, TextAlignmentOptions.Right);
+            Ui.Label(well, (order ? "FLEET ORDER  -  " : (ship != null ? ship.Name.ToUpperInvariant() + "  -  " : "")) + string.Join("   ", costs), Skin.Stencil, 12, Muted, 200, 12, W - 186, 14, TextAlignmentOptions.Right);
             Ui.Body(well, Tint(c.Text), 16, 14, 34, W, 38);
             Ui.Body(well, HowItWorks(c), 16, 14, 74, W, 38, TextAlignmentOptions.TopLeft, Muted);
             if (!order && c.ExpendCost > 0 && c == selected && ship != null && battle.Ordinals >= 0 && mode == Mode.Target)
@@ -2104,7 +2158,7 @@ namespace Silence.View
                 "Momentum. Every ship keeps its Speed, and the helm changes it by up to two a turn, so brake early near wrecks. A ship turns as far as its fan shows, measured from where the turn began, so taking a turn back costs nothing; one point less at top speed. To stop, click 0 on the speed gauge under the ship or press S; it slows two a turn, and a stopped ship can turn any way. Burn pushes past the speed step. Hard About and Come About add a darker blue edge to the fan: steer into it and the action is paid, steer back and it returns.\n\n" +
                 "Missiles. A salvo can be launched at anything in range, whatever the arc, and flies 10 spans each time your turn ends until it hits. Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks.\n\n" +
                 "Guns need the target in arc, in range and in sight. Pick a weapon card and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it.\n\n" +
-                "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft.\n\n" +
+                "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none.\n\n" +
                 "The enemy. After your drift each enemy fires once from where it sits, then turns, changes speed and drifts. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
                 "Running into a wreck costs 3 hull and stops the ship.";
             Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 500);

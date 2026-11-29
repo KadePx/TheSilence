@@ -149,6 +149,21 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void ShipsOfOneNameAreNumbered()
+        {
+            var b = new OpenBattle(1);
+            var first = b.Add(OpenContent.Escort("Blade escort"), 0, 0, 0, 0);
+            Assert.AreEqual("Blade escort", first.Name, "alone, a ship keeps its name");
+            var second = b.Add(OpenContent.Escort("Blade escort"), 3000, 0, 0, 0);
+            var third = b.Add(OpenContent.Escort("Blade escort"), 6000, 0, 0, 0);
+            var other = b.Add(OpenContent.Cruiser(), 9000, 0, 0, 0);
+            Assert.AreEqual("Blade escort 1", first.Name);
+            Assert.AreEqual("Blade escort 2", second.Name);
+            Assert.AreEqual("Blade escort 3", third.Name);
+            Assert.AreEqual("Verdict cruiser", other.Name);
+        }
+
+        [Test]
         public void TheHelmTurnsWithinAgilityAndTurningBackIsFree()
         {
             var b = Duel(out var flag, out _, 0, -5000);

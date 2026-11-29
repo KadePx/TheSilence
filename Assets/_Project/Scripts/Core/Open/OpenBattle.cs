@@ -271,11 +271,30 @@ namespace Silence.Core.Open
         public OpenShip Add(OpenShip ship, int x, int y, int heading, int speed)
         {
             ship.Id = Ships.Count;
+            Number(ship);
             ship.Pos = new Vec(x, y);
             ship.Heading = OpenMath.Norm(heading);
             ship.Speed = speed;
             Ships.Add(ship);
             return ship;
+        }
+
+        /// <summary>
+        /// Every ship goes by its name on screen, so two of one name are told apart by a number: the first of a name
+        /// keeps it until a second comes, then they are "Blade escort 1" and "Blade escort 2".
+        /// </summary>
+        void Number(OpenShip ship)
+        {
+            int count = 0;
+            OpenShip plain = null;
+            foreach (var o in Ships)
+            {
+                if (o.Name == ship.Name) { plain = o; count++; }
+                else if (o.Name.StartsWith(ship.Name + " ") && int.TryParse(o.Name.Substring(ship.Name.Length + 1), out _)) count++;
+            }
+            if (count == 0) return;
+            if (plain != null) plain.Name += " 1";
+            ship.Name += " " + (count + 1);
         }
 
         /// <summary>Add a fleet order to the orders deck.</summary>

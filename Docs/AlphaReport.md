@@ -1214,3 +1214,16 @@ stand out on the left; Hard About often seems to do nothing and wastes an action
 - **The selected tag** is wider and taller, with the ship's model in it.
 - Bot field runs still win within the tested band (290 tests pass). Screenshots: `holo_ui_3_speed_gauge.png`,
   `holo_ui_4_hard_about_notice.png`. Not yet played by hand.
+
+### Names and shields (2026-11-29)
+
+Kade: the shield display is "very unobvious", and they really don't like the two-letter call signs.
+- **Names, not call signs.** Every ship shows its name: fleet tags, the label under its base, the enemy strip (two lines:
+  name, then "AT LONG PROMISE"), aim callouts and the threat line. Two ships of one name are numbered when added
+  (`OpenBattle.Number`: "Blade escort 1", "2", "3"). The enemy strip's boxes are as wide as a name needs, narrower
+  when the enemy is many.
+- **Shields on the table**: cyan arcs round every base, one per side (fore, starboard, aft, port), one line per point;
+  a side with none is a red dash. The selected and hovered ship, and every enemy while you aim, show the number on
+  each side, and the side your shot would land on is lit white. The old row of pips under the hull bar is gone.
+- **Shields in the ship card**: a small table of shields and armor by side (FORE STBD AFT PORT), 0 shields in red,
+  braced armor in green, with tips. Screenshot: `holo_ui_5_names_shields.png`.
