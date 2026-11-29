@@ -1,9 +1,11 @@
 # The Silence: Gridless Pivot Plan
 
 Battles move off the hex grid onto an open field seen at a tilt, with ships on round bases, momentum, arcs and
-debris that blocks fire. Everything outside the battle (run map, events, shipyard, deck, heat, Ordinals, edicts,
-council, nemeses) stays as it is. This plan covers the rules, the code, the art, the order of work, and the
-decisions still open.
+debris that blocks fire. Since 2026-11-28 the pivot also replaces the card deck: each ship has action points and
+abilities from its modules, and the fleet keeps a small hand of fleet orders (option B in `AbilitiesDirection.md`).
+The run map, events, the race, heat, Ordinals, edicts, the council and nemeses stay, reshaped where they used cards.
+This plan covers the rules, the code, the art, the order of work, and the decisions still open; "Moving the whole
+game over" below is the step-by-step port.
 
 Status: a playable one-fight prototype is on branch `iso-prototype` (menu, "Gridless battle"; rules in `Core/Open`).
 The notes below build on what playing it showed.
@@ -23,7 +25,10 @@ The notes below build on what playing it showed.
 | Shields and armor | Per arc | Unchanged (the prototype simplified to one pool; the real port keeps four arcs) |
 | Hazards | Ion storm, dense field, nebula | Ion storm unchanged; dense field = more debris; nebula becomes cloud zones that cut range inside them |
 | Craft | Darts and gunships on hexes | Small bases, no facing, move freely up to their reach, swarm a target |
-| Everything else | | Unchanged: deck, heat, crits and junk, Ordinals, edicts, council, run loop, rewards |
+| Cards | A deck of cards drawn from modules | Abilities on each ship (action points, heat, rest), plus a fleet orders hand paid in command |
+| Run rewards | Cards, removals, upgrades | Modules, upgrades, ranks and perks, ships, the odd order |
+| Junk | Junk cards in the deck | Scars on a ship until repaired |
+| Everything else | | Unchanged: run map, race, heat, Ordinals, edicts, council, nemeses |
 
 ### The helm (Kade's call, 2026-11-28)
 
@@ -193,14 +198,93 @@ The account has about 2,600 generations left this cycle (4,800 a cycle; resets 2
 this cycle. Every generation still goes in `ArtSource/pixellab-log.csv`. Ascendancy art follows the Ordinal brief and
 the "nothing reads as Star Wars" check.
 
+## Moving the whole game over
+
+Written 2026-11-28, after the abilities prototype. The hex game stays playable on `main` until a whole run plays on
+the field; the port lives on `iso-prototype` (or a branch cut from it).
+
+### Where things stand
+
+| Part | Today (hex, on `main`) | Prototype (`Core/Open`, `View/OpenScreen`) |
+| --- | --- | --- |
+| Battle rules | `Core/Battle`: hex board, per-arc shields and armor, crits and junk, heat cap and Reactor Strain, craft, hazards, intents, nemesis break-off | Open field, helm and drift, arcs, line of sight, missiles, Guard, abilities with action points and rest, fleet orders; one shield pool per ship |
+| Fleet | Flagship and one escort, plus darts or gunships; modules only on the flagship | Six ships, each with its own abilities |
+| Content | 48 cards in code (32 Ascendancy, 16 Concord); 11 and 9 modules in JSON, each listing `cards` | Abilities and five orders in `OpenContent`, one fixed fight |
+| Run | Deck, card rewards and removals, shipyard sells cards | None |
+| Bots | `SimpleBot`, `RunBot`, two sim scripts | `OpenBot` for one fight (about 23 wins in 40) |
+
+### Step 0. Decisions to settle first
+
+1. **Squad size.** Today a run has two ships; the prototype six. Recommendation: start a run with **three** (flagship
+   and two escorts) and grow to five or six through rewards and the shipyard, so a ship is an event worth caring about.
+2. **Action points.** Recommendation: **2 per ship, 3 on the flagship**, as in the prototype.
+3. **Dice.** Recommendation: **no to-hit rolls**, as decided for the prototype; crits stay seeded.
+4. **Shields.** Recommendation: **keep four arcs**, as the hex game has; flanking matters more on an open field.
+5. **Where the card systems go.** Junk becomes scars on a ship; Expend (Ordinals) becomes an optional extra cost on
+   abilities; edicts stay as sector rules; the Council's motions and Concord officers become fleet orders and crew
+   perks; craft stay small units under your command.
+
+### Step 1. A whole run on the field, roughly (the milestone)
+
+An adapter in Core turns today's run into an `OpenBattle`: modules give abilities, hulls give ships, each encounter
+gives a field layout. `RunRules` hands battles to it and takes the result back. Balance can be crude. When a seed plays
+from the first node to the gate, headless and on screen, the rest is filling in.
+
+### Step 2. The battle rules, up to the game's
+
+Port into `Core/Open`, each with tests ported from the hex suite: four-arc shields and armor; crits that leave scars;
+the heat cap and Reactor Strain; craft as small units; hazards as zones (ion storm, nebula clouds, dense fields); enemy
+intents shown on the field; nemesis break-off and ranks; Expend; the factions' orders.
+
+### Step 3. Content
+
+- The 48 cards become module abilities (`PaperCards`, `ConcordCards`); each module JSON lists `abilities` instead of
+  `cards`, plus ability upgrades by tier.
+- Unit templates become ships: base size, agility, AI, loadout.
+- Each faction gets an orders deck of 10 to 15.
+- Encounters describe the field (enemy groups, debris, hazards) instead of hex positions.
+- The reward pool offers modules, upgrades, perks, ships and the odd order; events that give or take cards are
+  rewritten.
+
+### Step 4. The run
+
+- `RunState`: the deck becomes per-ship loadouts (modules in slots), ranks and perks, scars, and an orders deck. Bump
+  the save version; old saves are not migrated.
+- `RunRules`: rewards, the shipyard (fit, swap, upgrade, repair scars, buy hulls), field repairs, events, edicts and
+  council motions, wherever they touch cards.
+
+### Step 5. Screens
+
+- `OpenScreen` becomes the battle screen, launched by `BattleLauncher` for every fight; the review backlog goes in here
+  (whole-pixel anchors, pooled labels, a camera that follows moving ships at 2x, the diagonal facings).
+- The deck screens become a fleet and loadout screen; new reward picker and shipyard fitting.
+- The tutorial is rewritten for the helm, abilities and orders.
+
+### Step 6. Bots and balance
+
+`RunBot` plays battles with `OpenBot`; `balance_sim.cs` and `race_nemesis_sim.cs` are rewritten for abilities and
+orders, then tuned until win rates and battle length look sane.
+
+### Step 7. Art
+
+Steps B and C of the art plan above (about 735 generations): every unit in eight facings, and the field. Ability icons
+reuse the card pictures; modules get icons for the loadout screen. Can start any time.
+
+### Step 8. Retire the hex game
+
+Delete `Core/Battle`, the hex board and the hex tests; update CLAUDE.md (hex conventions, the "do not mix" rule for
+`Core/Open`) and rewrite `GameSpecification.md`.
+
+### Step 9. Merge
+
+Merge to `main` when a whole run plays on the field for both factions and the sims look sane.
+
 ## Order of work
 
-1. **Prototype step 1** (helm, bigger field, pan and zoom). Play it; confirm decisions 1–5.
-2. **Art pilot** (Step A) in parallel, since it does not touch code.
-3. **Port** (code steps 2–6) on a long-lived branch; the hex game stays playable on `main` until the port plays a
-   whole run.
-4. **Art Step B and C** as each unit and the field come over.
-5. **Tutorial, bots, balance, docs** (code steps 7–9); merge when a whole run plays and the sims look sane.
+1. **Done:** the prototype (helm, field, holo table, abilities and orders) and the art pilot (Step A).
+2. **Step 0**, then **Step 1** (a whole run on the field).
+3. **Steps 2 to 5** side by side; **Step 7** (art) whenever, since it does not touch code.
+4. **Step 6**, then **Steps 8 and 9**.
 
 ## Risks
 
