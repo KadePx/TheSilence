@@ -213,13 +213,13 @@ the field; the port lives on `iso-prototype` (or a branch cut from it).
 | Run | Deck, card rewards and removals, shipyard sells cards | None |
 | Bots | `SimpleBot`, `RunBot`, two sim scripts | `OpenBot` for one fight (about 23 wins in 40) |
 
-### Step 0. Decisions to settle first
+### Step 0. Decisions (settled by Kade, 2026-11-28: all as recommended)
 
-1. **Squad size.** Today a run has two ships; the prototype six. Recommendation: start a run with **three** (flagship
+1. **Squad size.** Today a run has two ships; the prototype six. Decided: start a run with **three** (flagship
    and two escorts) and grow to five or six through rewards and the shipyard, so a ship is an event worth caring about.
-2. **Action points.** Recommendation: **2 per ship, 3 on the flagship**, as in the prototype.
-3. **Dice.** Recommendation: **no to-hit rolls**, as decided for the prototype; crits stay seeded.
-4. **Shields.** Recommendation: **keep four arcs**, as the hex game has; flanking matters more on an open field.
+2. **Action points.** Decided: **2 per ship, 3 on the flagship**, as in the prototype.
+3. **Dice.** Decided: **no to-hit rolls**, as decided for the prototype; crits stay seeded.
+4. **Shields.** Decided: **keep four arcs**, as the hex game has; flanking matters more on an open field.
 5. **Where the card systems go.** Junk becomes scars on a ship; Expend (Ordinals) becomes an optional extra cost on
    abilities; edicts stay as sector rules; the Council's motions and Concord officers become fleet orders and crew
    perks; craft stay small units under your command.
