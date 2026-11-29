@@ -215,8 +215,9 @@ the field; the port lives on `iso-prototype` (or a branch cut from it).
 
 ### Step 0. Decisions (settled by Kade, 2026-11-28: all as recommended)
 
-1. **Squad size.** Today a run has two ships; the prototype six. Decided: start a run with **three** (flagship
-   and two escorts) and grow to five or six through rewards and the shipyard, so a ship is an event worth caring about.
+1. **Squad size.** Changed by Kade after playing (2026-11-28): **three to four specialised ships**, not five or six.
+   Six crowded the table and ran into each other. A run starts with three (flagship and two escorts) and grows to four
+   at most; each ship has one job (the line, long reach, support, the flank). The prototype fight now has four.
 2. **Action points.** Decided: **2 per ship, 3 on the flagship**, as in the prototype.
 3. **Dice.** Decided: **no to-hit rolls**, as decided for the prototype; crits stay seeded.
 4. **Shields.** Decided: **keep four arcs**, as the hex game has; flanking matters more on an open field.

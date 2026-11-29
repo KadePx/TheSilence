@@ -230,6 +230,7 @@ namespace Silence.Tests
             for (ulong seed = 1; seed <= 20; seed++)
             {
                 var b = OpenContent.BreakersYard(seed);
+                int lane = OpenContent.LaneFor(b);
                 Assert.GreaterOrEqual(b.Rocks.Count, 6, $"seed {seed}: too open, nothing to hide behind");
                 b.Start();
                 foreach (var s in b.Ships)
@@ -241,13 +242,13 @@ namespace Silence.Tests
                 {
                     Assert.LessOrEqual(System.Math.Abs(r.Pos.X) + r.Radius, b.HalfWidth);
                     Assert.LessOrEqual(System.Math.Abs(r.Pos.Y) + r.Radius, b.HalfHeight);
-                    Assert.GreaterOrEqual(b.HalfWidth - System.Math.Abs(r.Pos.X) - r.Radius, OpenContent.Lane, $"seed {seed}: no lane at the side edge");
-                    Assert.GreaterOrEqual(b.HalfHeight - System.Math.Abs(r.Pos.Y) - r.Radius, OpenContent.Lane, $"seed {seed}: no lane at the top or bottom");
+                    Assert.GreaterOrEqual(b.HalfWidth - System.Math.Abs(r.Pos.X) - r.Radius, lane, $"seed {seed}: no lane at the side edge");
+                    Assert.GreaterOrEqual(b.HalfHeight - System.Math.Abs(r.Pos.Y) - r.Radius, lane, $"seed {seed}: no lane at the top or bottom");
                     foreach (var s in b.Ships)
                         Assert.GreaterOrEqual(OpenMath.Dist(r.Pos, s.Pos), r.Radius + s.Radius + OpenContent.StartClearance, $"seed {seed}: rock on a start");
                     foreach (var o in b.Rocks)
-                        if (o != r) Assert.GreaterOrEqual(OpenMath.Dist(r.Pos, o.Pos), r.Radius + o.Radius + OpenContent.Lane, $"seed {seed}: no lane");
-                    Assert.Greater(OpenContent.Lane, 2 * b.Ships.Max(x => x.Radius), "a lane is wider than the biggest ship");
+                        if (o != r) Assert.GreaterOrEqual(OpenMath.Dist(r.Pos, o.Pos), r.Radius + o.Radius + lane, $"seed {seed}: no lane");
+                    Assert.GreaterOrEqual(lane, 2 * b.Ships.Max(x => x.Radius) + 2 * OpenMath.Span, "a lane fits the biggest ship with two spans to turn in");
                 }
             }
         }
@@ -373,7 +374,7 @@ namespace Silence.Tests
         {
             var b = OpenContent.BreakersYard(3);
             b.Start();
-            var outrider = b.Ships.First(s => s.Name == "Outrider");
+            var outrider = b.Ships.First(s => s.Name == "Open Hand");
             var cruiser = b.Ships.First(s => s.Name == "Verdict cruiser");
             outrider.Hull = 1;
             outrider.Shields = 0;

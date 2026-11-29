@@ -5,7 +5,7 @@ namespace Silence.Core.Open
 {
     /// <summary>
     /// The one encounter of the gridless prototype, fleet against fleet in a breaker's yard: the Concord's Long
-    /// Promise with two frigates and three outriders, against an Ascendancy battleship, two cruisers and three escorts.
+    /// Promise with two frigates and an outrider, against an Ascendancy battleship, a cruiser and three escorts.
     /// Each ship of yours has abilities from its modules and hull, paid with its action points; the fleet has a small
     /// deck of orders, paid with command.
     /// Speeds are in spans a turn; the helm changes them by up to two a turn.
@@ -183,32 +183,31 @@ namespace Silence.Core.Open
             Text = "One ship of yours: Speed +1 past the helm and move 2 spans now.",
         };
 
-        /// <summary>The prototype fight, not yet started. The debris is scattered from the seed.</summary>
+        /// <summary>
+        /// The prototype fight, not yet started: four ships of yours, each with one job, against a battleship, a cruiser
+        /// and three escorts. The debris is scattered from the seed.
+        /// </summary>
         public static OpenBattle BreakersYard(ulong seed)
         {
             var b = new OpenBattle(seed);
-            var flag = b.Add(Flagship(), -15000, 1000, 0, 2);
-            var f1 = b.Add(Frigate("Common Cause"), -16000, -4000, 0, 2);
-            var f2 = b.Add(Frigate("Mender's Oath"), -16500, 6000, 0, 2);
-            var o1 = b.Add(Outrider(), -12500, -8500, 0, 3);
-            var o2 = b.Add(Outrider("Quiet Ledger"), -12500, 9500, 0, 3);
-            var o3 = b.Add(Outrider("Open Hand"), -18500, -1800, 0, 3);
+            var flag = b.Add(Flagship(), -15000, 0, 0, 2);                       // the line: heavy gun and shields
+            var gunboat = b.Add(Frigate("Common Cause"), -16500, -6500, 0, 2);   // long reach: missiles
+            var mender = b.Add(Frigate("Mender's Oath"), -16500, 6500, 0, 2);    // support: repairs and venting
+            var outrider = b.Add(Outrider("Open Hand"), -12500, -11000, 0, 3);   // the flank: fast guns
             b.Add(Battleship(), 15000, -500, 180, 2);
-            b.Add(Cruiser(), 16500, -6000, 180, 2);
-            b.Add(Cruiser(), 16000, 5500, 180, 2);
-            b.Add(Escort("Blade escort"), 12500, -10500, 180, 3);
-            b.Add(Escort("Blade escort"), 12500, 10500, 180, 3);
-            b.Add(Escort("Blade escort"), 19000, 0, 180, 3);
+            b.Add(Cruiser(), 16500, 6000, 180, 2);
+            b.Add(Escort("Blade escort"), 12500, -9500, 180, 3);
+            b.Add(Escort("Blade escort"), 13000, 10500, 180, 3);
+            b.Add(Escort("Blade escort"), 19000, -6000, 180, 3);
             Scatter(b, seed, 5, 14);
 
             // loadouts: what each ship's modules give it, then what every hull can do
             flag.MaxAP = 3;
-            foreach (var a in new[] { MassDriver(), MissileSalvo(), RingShield(), PatchCrews(), HardAbout() }) b.Grant(flag, a);
-            foreach (var f in new[] { f1, f2 })
-                foreach (var a in new[] { DeckGuns(), MissileSalvo(), VentPlasma() }) b.Grant(f, a);
-            foreach (var o in new[] { o1, o2, o3 })
-                foreach (var a in new[] { OutriderGuns(), ComeAbout() }) b.Grant(o, a);
-            foreach (var s in new[] { flag, f1, f2, o1, o2, o3 })
+            foreach (var a in new[] { MassDriver(), RingShield(), HardAbout() }) b.Grant(flag, a);
+            foreach (var a in new[] { MissileSalvo(), DeckGuns() }) b.Grant(gunboat, a);
+            foreach (var a in new[] { PatchCrews(), DeckGuns(), VentPlasma() }) b.Grant(mender, a);
+            foreach (var a in new[] { OutriderGuns(), ComeAbout() }) b.Grant(outrider, a);
+            foreach (var s in new[] { flag, gunboat, mender, outrider })
                 foreach (var a in new[] { Burn(), Brace(), Guard() }) b.Grant(s, a);
 
             // the Concord's fleet orders
@@ -224,6 +223,7 @@ namespace Silence.Core.Open
         public static void Scatter(OpenBattle b, ulong seed, int wrecks = 4, int rocks = 10)
         {
             var rng = new Pcg32(seed, 77);
+            int lane = LaneFor(b);
             for (int i = 0; i < wrecks + rocks; i++)
             {
                 bool wreck = i < wrecks;
@@ -231,8 +231,8 @@ namespace Silence.Core.Open
                 int radius = wreck ? 1100 : art == "iso_rock_a" ? 800 : 850;
                 for (int attempt = 0; attempt < 200; attempt++)
                 {
-                    var p = new Vec(rng.Range(-b.HalfWidth + Lane + radius, b.HalfWidth - Lane - radius), rng.Range(-b.HalfHeight + Lane + radius, b.HalfHeight - Lane - radius));
-                    if (!Clear(b, p, radius)) continue;
+                    var p = new Vec(rng.Range(-b.HalfWidth + lane + radius, b.HalfWidth - lane - radius), rng.Range(-b.HalfHeight + lane + radius, b.HalfHeight - lane - radius));
+                    if (!Clear(b, p, radius, lane)) continue;
                     b.Rocks.Add(new OpenRock { Name = wreck ? "Wreck" : "Rocks", Art = art, Pos = p, Radius = radius });
                     break;
                 }
@@ -245,7 +245,18 @@ namespace Silence.Core.Open
         /// </summary>
         public const int StartClearance = 2500, Lane = 4200;
 
-        static bool Clear(OpenBattle b, Vec p, int radius)
+        /// <summary>
+        /// The narrowest gap this field may have: wide enough for its biggest ship to pass with two spans to spare for
+        /// turning (and never less than <see cref="Lane"/>), so a capital ship can always come round between two obstacles.
+        /// </summary>
+        public static int LaneFor(OpenBattle b)
+        {
+            int biggest = 0;
+            foreach (var s in b.Ships) biggest = System.Math.Max(biggest, s.Radius);
+            return System.Math.Max(Lane, 2 * biggest + 2 * OpenMath.Span);
+        }
+
+        static bool Clear(OpenBattle b, Vec p, int radius, int lane)
         {
             foreach (var s in b.Ships)
             {
@@ -254,7 +265,7 @@ namespace Silence.Core.Open
                 if (OpenMath.SegmentHits(s.Pos, OpenMath.Step(s.Pos, s.Heading, (s.Speed + 2) * OpenMath.Span), p, s.Radius + radius + 300)) return false;
             }
             foreach (var r in b.Rocks)
-                if (OpenMath.Dist(p, r.Pos) < r.Radius + radius + Lane) return false;
+                if (OpenMath.Dist(p, r.Pos) < r.Radius + radius + lane) return false;
             return true;
         }
     }

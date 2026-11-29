@@ -45,6 +45,29 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void EveryGapOnARunsFieldFitsItsBiggestShipWithRoomToTurn([Values("ascendancy", "concord")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            for (long seed = 1; seed <= 15; seed++)
+            {
+                var r = RunRules.NewRun(seed, c);
+                r.Field = true;
+                RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
+                if (r.Phase != RunPhase.Battle) continue;
+                var b = FieldBattle.Build(r, c);
+                int lane = OpenContent.LaneFor(b);
+                Assert.GreaterOrEqual(lane, 2 * b.Ships.Max(s => s.Radius) + 2 * OpenMath.Span);
+                foreach (var rock in b.Rocks)
+                {
+                    Assert.GreaterOrEqual(b.HalfWidth - System.Math.Abs(rock.Pos.X) - rock.Radius, lane, $"seed {seed}: no lane by the side edge");
+                    Assert.GreaterOrEqual(b.HalfHeight - System.Math.Abs(rock.Pos.Y) - rock.Radius, lane, $"seed {seed}: no lane by the top or bottom");
+                    foreach (var o in b.Rocks)
+                        if (o != rock) Assert.GreaterOrEqual(OpenMath.Dist(rock.Pos, o.Pos), rock.Radius + o.Radius + lane, $"seed {seed}: a gap too narrow to come round in");
+                }
+            }
+        }
+
+        [Test]
         public void BuildingTheSameBattleTwiceGivesTheSameField()
         {
             var c = ContentLoader.Load();

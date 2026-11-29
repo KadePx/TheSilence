@@ -1156,3 +1156,19 @@ Screenshot: `ArtSource/Screenshots/field_craft_intents.png`.
   under slots stay inside their slot; the command box shows craft in the hangar and out.
 - Bot runs over 40 seeds: Ascendancy 35%, Concord 40% (hex 28% and 40%), so no retune. 285 EditMode tests pass (7 new).
   Checked in Play Mode by script, not by hand. Left for later: commanding craft one by one, Combat Patrol, flak.
+
+### Smaller fleets and wider lanes (2026-11-28)
+
+Kade, after playing the demo: units collide too often, so go to a smaller, specialised fleet of three or four; and the
+capital ship gets stuck where it cannot manoeuvre, so every gap between main objects must fit the largest units.
+- **Lanes sized to the fight.** The narrowest gap between two obstacles, or an obstacle and the edge, is now the biggest
+  base in the fight plus two spans to turn in (`OpenContent.LaneFor`): 5 spans in the demo (was 4.2, which let a ship
+  through but not round). Run battles get the same rule; tests check every gap on the demo and on run fields.
+- **The demo fleet is four ships, one job each:** Long Promise (the line: Mass Driver, Ring Shield, Hard About; three
+  actions), Common Cause (long reach: Missile Salvo, Deck Guns), Mender's Oath (support: Patch Crews, Deck Guns, Vent
+  Plasma) and the outrider Open Hand (the flank: Outrider Guns, Come About), each with Burn, Brace and Guard. Against a
+  battleship, a cruiser and three escorts: the bot wins 25 of 40 (it won about 23 of 40 with six ships).
+- **The plan changes:** fleets of three to four ships, not five or six (Step 0 in `GridlessPivotPlan.md`).
+- Field runs still play to the end (bot: 8 of 20 wins for each faction). Tests: the suite was run from a script because
+  the editor was in Play Mode; every test passes except the five that print through the test runner, which cannot run
+  that way. Not checked on screen.
