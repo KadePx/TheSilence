@@ -55,6 +55,10 @@ namespace Silence.View
         int logCursor;
         OpenCard selected;
         OpenCard focus; // the ability or order under the pointer, explained in the panel
+        System.Func<OpenBattle> createField;
+        System.Action<OpenBattle> finishedField;
+        System.Action quitField;
+        TextMeshProUGUI titleLabel;
         int hoverShip = -1;
         /// <summary>The ship the helm steers (one of yours), and the heading under the pointer in its fan, or -1.</summary>
         int helm = -1, helmPreview = -1;
@@ -136,10 +140,14 @@ namespace Silence.View
 
             var top = Ui.Plate(root, "Top", 0, 0, Ui.RefW, 52);
             turnLabel = Ui.Heading(top.transform, "Turn 1", 16, 28, 16, 300, 20, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(top.transform, "Tactical table - Breaker's Yard", 16, 0, 16, Ui.RefW, 20, TextAlignmentOptions.Center, Skin.Dim);
+            // A run's battle comes from the launcher and goes back to the map; the prototype fight can be replayed.
+            createField = BattleLauncher.CreateField;
+            finishedField = BattleLauncher.FinishedField;
+            quitField = BattleLauncher.Quit;
+            titleLabel = Ui.Heading(top.transform, "Tactical table - Breaker's Yard", 16, 0, 16, Ui.RefW, 20, TextAlignmentOptions.Center, Skin.Dim);
             Ui.Btn(top.transform, "Help", 1500, 6, 120, 40, ShowHelp, 16);
-            Ui.Btn(top.transform, "Restart", 1630, 6, 140, 40, () => Begin(seed + 1), 16);
-            Ui.Btn(top.transform, "Quit", 1780, 6, 120, 40, () => SceneManager.LoadScene("Menu"), 16);
+            if (createField == null) Ui.Btn(top.transform, "Restart", 1630, 6, 140, 40, () => Begin(seed + 1), 16);
+            Ui.Btn(top.transform, "Quit", 1780, 6, 120, 40, () => { if (quitField != null) quitField(); else SceneManager.LoadScene("Menu"); }, 16);
 
             panelRoot = Ui.Box(root, "Panels", 0, 0, Ui.RefW, Ui.RefH);
             var hintWell = Ui.Well(root, "Hint", 400, 736, 1120, 32);
@@ -177,7 +185,8 @@ namespace Silence.View
         {
             StopAllCoroutines();
             seed = newSeed;
-            battle = OpenContent.BreakersYard(seed);
+            battle = createField != null ? createField() : OpenContent.BreakersYard(seed);
+            titleLabel.text = ("Tactical table - " + (battle.Title != "" ? battle.Title : "Breaker's Yard")).ToUpperInvariant();
             battle.Start();
             logCursor = battle.Log.Count;
             selected = null;
@@ -834,7 +843,7 @@ namespace Silence.View
             return (words.Length > 1 ? $"{words[0][0]}{words[1][0]}" : s.Name.Substring(0, Mathf.Min(2, s.Name.Length))).ToUpperInvariant();
         }
 
-        static string Role(OpenShip s) => s.Flagship ? "FLAGSHIP" : s.Art.EndsWith("frigate") ? "FRIGATE" : s.Art.EndsWith("skiff") ? "OUTRIDER" : "SHIP";
+        static string Role(OpenShip s) => s.Flagship ? "FLAGSHIP" : s.Art.EndsWith("frigate") ? "FRIGATE" : s.Art.EndsWith("skiff") ? "OUTRIDER" : s.Radius <= 1000 ? "ESCORT" : "CRUISER";
 
         // The command bar's layout: the ship card on the left, then its abilities, then the fleet orders; the
         // explanation panel runs under both rows of slots.
@@ -1678,7 +1687,15 @@ namespace Silence.View
             var shade = Ui.Fill(overlayRoot, "Shade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.6f));
             shade.raycastTarget = true;
             var d = Ui.Plate(shade.transform, "End", 660, 340, 600, 300).transform;
-            bool won = battle.Outcome == OpenOutcome.Victory;
+            bool won = battle.Outcome == OpenOutcome.Victory, standoff = battle.Outcome == OpenOutcome.Withdrawal;
+            if (finishedField != null)
+            {
+                Ui.Heading(d, won ? "Victory" : standoff ? "Both fleets disengage" : "Fleet lost", 32, 0, 40, 600, 40, TextAlignmentOptions.Center, won ? Skin.BrassLight : standoff ? Skin.Warn : Skin.Bad);
+                Ui.Body(d, won ? $"Won in {battle.Turn} turns." : standoff ? $"No side broke the other in {battle.Turn} turns. Time lost, nothing gained." : $"The fleet was destroyed on turn {battle.Turn}.", 16, 50, 110, 500, 60, TextAlignmentOptions.Top, Skin.Dim);
+                var done = battle;
+                Ui.Btn(d, "Continue", 190, 200, 220, 60, () => finishedField(done), 24);
+                return;
+            }
             Ui.Heading(d, won ? "The yard is yours" : "Fleet lost", 32, 0, 40, 600, 40, TextAlignmentOptions.Center, won ? Skin.BrassLight : Skin.Bad);
             Ui.Body(d, $"Turn {battle.Turn}. This is a prototype of battle without a grid: one fight, no rewards.", 16, 50, 110, 500, 60, TextAlignmentOptions.Top, Skin.Dim);
             Ui.Btn(d, "Again", 60, 200, 220, 60, () => Begin(seed + 1), 24);

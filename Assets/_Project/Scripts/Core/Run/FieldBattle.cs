@@ -1,0 +1,311 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Silence.Core.Battle;
+using Silence.Core.Hex;
+using Silence.Core.Open;
+
+namespace Silence.Core.Run
+{
+    /// <summary>
+    /// The run's battles on the open field (Docs/GridlessPivotPlan.md, "Moving the whole game over", step 1): builds an
+    /// <see cref="OpenBattle"/> from the run as it stands, and reads the finished fight back as a <see cref="BattleResult"/>.
+    /// A rough first pass: today's modules and cards become abilities and orders, today's hex units become ships, and an
+    /// encounter's rocks and debris become field terrain. Per-arc shields, crits, craft, hazards and nemesis break-off
+    /// come later (step 2).
+    /// </summary>
+    public static class FieldBattle
+    {
+        /// <summary>One hex is about this many plane units on the field.</summary>
+        public const int HexSpan = 1500;
+
+        /// <summary>The pending battle on the field, not yet started. Nothing in the run changes.</summary>
+        public static OpenBattle Build(RunState r, RunContent c)
+        {
+            if (r.Phase != RunPhase.Battle) throw new InvalidOperationException("no battle is pending");
+            var enc = RunRules.PendingEncounterDef(r, c);
+            var cfg = c.Config;
+            ulong seed = RunRules.BattleSeed(r);
+            var b = new OpenBattle(seed) { Title = enc.Name, TurnLimit = enc.TurnLimit > 0 ? enc.TurnLimit : 25 };
+            string hazard = enc.Tier <= 2 ? r.PendingHazard ?? "" : "";
+            if (Hazards.Name(hazard) != "") b.Title = $"{enc.Name} - {Hazards.Name(hazard)}";
+
+            // ---- your fleet, on the left, heading in
+            var mine = new List<OpenShip>();
+            for (int i = 0; i < r.Ships.Count; i++)
+            {
+                var ship = r.Ships[i];
+                if (!ship.Alive) continue;
+                var spec = UnitLibrary.Get(ship.Unit);
+                var s = Ship(spec, OpenSide.Player);
+                s.Name = ship.Name;
+                s.Slot = i;
+                s.MaxHull = ship.MaxHull;
+                s.Hull = Math.Max(1, Math.Min(ship.Hull, ship.MaxHull));
+                if (i == RunRules.FlagshipIndex)
+                {
+                    s.Flagship = true;
+                    s.MaxAP = 3;
+                    s.HeatCap = cfg.FlagshipBaseHeatCap;
+                    foreach (string id in r.Modules)
+                    {
+                        var m = c.Module(id);
+                        s.HeatCap += m.HeatCap;
+                        s.MaxSpeed += m.MaxSpeed * 2;
+                        s.MaxShields += m.Shields;
+                        s.Armor[(int)OpenArc.Fore] += m.ArmorFore;
+                    }
+                    s.MaxSpeed = Math.Max(2, s.MaxSpeed);
+                    s.Shields = s.MaxShields;
+                }
+                int k = mine.Count;
+                int y = k == 0 ? 0 : (k % 2 == 1 ? -1 : 1) * ((k + 1) / 2) * 5000;
+                mine.Add(b.Add(s, k == 0 ? -15000 : -16500, y, 0, 2));
+            }
+
+            // ---- the enemy, on the right, coming the other way
+            var units = RunRules.Roster(r, c, enc);
+            var nem = r.Nemesis;
+            bool nemesisFight = enc.Id == RunRules.NemesisEncounterId;
+            string commanderShip = nemesisFight ? c.Nemesis(nem.Id).Ship : null;
+            int deeper = Math.Max(0, r.Sector - 1);
+            foreach (var u in units)
+            {
+                var spec = UnitLibrary.Get(u.Unit);
+                bool commander = u.Unit == commanderShip;
+                if (enc.Tier != 3 && !commander && spec.Kind == UnitKind.Capital) spec.Hull += spec.Hull * deeper * cfg.SectorHullPercent / 100;
+                if (commander) spec.Hull += (nem.Rank - 1) * cfg.NemesisRankHull;
+                var s = Ship(spec, OpenSide.Enemy);
+                s.IsCommander = commander;
+                var at = Place(b, s, 12000 + (u.Col - 5) * HexSpan, (u.Row - 3) * 3500);
+                b.Add(s, at.X, at.Y, 180, Math.Max(1, Math.Min(s.MaxSpeed, u.Speed * 2)));
+            }
+
+            // ---- the field: the encounter's rock and debris, scattered clear of every start
+            int rocks = enc.Terrain.Count(t => t.asteroid) + enc.ScatterAsteroids + (hazard == "asteroid_field" ? 4 : 0);
+            int wrecks = enc.Terrain.Count(t => !t.asteroid) + enc.ScatterDebris + (hazard == "asteroid_field" ? 2 : 0);
+            OpenContent.Scatter(b, seed, Math.Min(6, wrecks), Math.Min(14, rocks + 4));
+
+            // ---- what each ship can do: its cards become abilities, and every hull can burn, brace and guard
+            var orders = new List<OpenCard>();
+            foreach (var s in mine)
+            {
+                var given = new HashSet<string>();
+                foreach (var card in r.Deck.Where(d => d.Ship == s.Slot))
+                {
+                    var def = Card(card.Card);
+                    if (def == null || def.IsJunk) continue;
+                    var order = Order(def);
+                    if (order != null) { orders.Add(order); continue; }
+                    var a = Ability(def);
+                    if (a == null || !given.Add(a.Name)) continue;
+                    b.Grant(s, a);
+                }
+                foreach (var a in new[] { OpenContent.Burn(), OpenContent.Brace(), OpenContent.Guard() })
+                    if (given.Add(a.Name)) b.Grant(s, a);
+            }
+            foreach (var o in r.Deck.Where(d => d.Ship < 0 || d.Ship >= r.Ships.Count).Select(d => Card(d.Card)).Where(d => d != null && !d.IsJunk))
+            {
+                var order = Order(o);
+                if (order != null) orders.Add(order);
+            }
+            // a standing set, so the hand is never empty
+            orders.AddRange(new[] { OpenContent.ConcentrateFire(), OpenContent.HoldTheLine(), OpenContent.Rally(), OpenContent.EmergencyBurn() });
+            foreach (var o in orders) b.AddOrder(o);
+            return b;
+        }
+
+        /// <summary>The finished field battle as the run reads it.</summary>
+        public static BattleResult Result(OpenBattle b, RunState r)
+        {
+            if (b.Outcome == OpenOutcome.Ongoing) throw new InvalidOperationException("the battle is not over");
+            var res = new BattleResult
+            {
+                Outcome = b.Outcome == OpenOutcome.Victory ? BattleOutcome.Victory : b.Outcome == OpenOutcome.Defeat ? BattleOutcome.Defeat : BattleOutcome.Withdrawal,
+                Turns = b.Turn,
+                Ordinals = r.Ordinals,
+                Hull = Enumerable.Repeat(-1, r.Ships.Count).ToArray(),
+            };
+            foreach (var s in b.Ships)
+                if (s.Side == OpenSide.Player && s.Slot >= 0 && s.Slot < res.Hull.Length) res.Hull[s.Slot] = Math.Max(0, s.Hull);
+            // junk is not drawn on the field yet: what the fleet carried, it still carries
+            res.Junk.AddRange(r.Deck.Where(d => d.Ship < 0).Select(d => d.Card));
+            var commander = b.Ships.Find(s => s.IsCommander);
+            if (commander != null)
+            {
+                res.CommanderPresent = true;
+                res.CommanderKilled = !commander.Alive;
+                res.CommanderHull = Math.Max(0, commander.Hull);
+            }
+            return res;
+        }
+
+        // ------------------------------------------------------------ ships
+
+        /// <summary>A hex unit as a ship on the field: a round base by size, speeds in spans, weapons from its intents.</summary>
+        public static OpenShip Ship(UnitSpec spec, OpenSide side)
+        {
+            bool craft = spec.Kind != UnitKind.Capital;
+            int hull = Math.Max(1, spec.Hull);
+            var s = new OpenShip
+            {
+                Name = spec.Name, Art = Art(spec), Side = side,
+                Hull = hull, MaxHull = hull, Shields = spec.Shields, MaxShields = spec.Shields,
+                HeatCap = Math.Max(3, spec.HeatCap), Vent = Math.Max(1, spec.Vent),
+                MaxSpeed = craft ? Math.Max(4, spec.Move * 2) : Math.Max(2, spec.MaxSpeed * 2),
+                Radius = craft ? 500 : hull >= 36 ? 1500 : hull >= 24 ? 1200 : hull >= 16 ? 1000 : 750,
+                Agility = craft || hull < 16 ? 135 : spec.MaxSpeed <= 1 ? 45 : 90,
+            };
+            for (int i = 0; i < 4; i++) s.Armor[i] = spec.Armor[i];
+            if (side == OpenSide.Enemy)
+            {
+                s.Weapons.AddRange(Weapons(spec));
+                s.Broadsider = s.Weapons.Any(w => w.Sides) && !s.Weapons.Any(w => w.Fore && !w.Missile);
+            }
+            return s;
+        }
+
+        /// <summary>
+        /// An enemy's guns from its intent cycle. On the hex board it does one step a turn; on the field every gun can
+        /// fire each turn, so each gun hits for its share of the cycle.
+        /// </summary>
+        static IEnumerable<OpenWeapon> Weapons(UnitSpec spec)
+        {
+            if (spec.Kind != UnitKind.Capital)
+            {
+                yield return new OpenWeapon { Name = spec.Name + " guns", Fore = true, Sides = true, Range = 3000, Damage = Math.Max(1, spec.AttackDamage) };
+                yield break;
+            }
+            int len = Math.Max(1, spec.Cycle.Length);
+            bool any = false;
+            foreach (var g in spec.Cycle.Where(x => x.Kind == IntentKind.Broadside).GroupBy(x => x.Label))
+            {
+                var step = g.First();
+                any = true;
+                yield return new OpenWeapon
+                {
+                    Name = step.Label, Fore = (step.Arcs & Arc.Fore) != 0, Sides = (step.Arcs & (Arc.Port | Arc.Starboard)) != 0,
+                    Aft = (step.Arcs & Arc.Aft) != 0, Range = Math.Max(2, step.Range) * HexSpan,
+                    Damage = Math.Max(2, (g.Sum(x => x.Amount) + len - 1) / len),
+                };
+            }
+            var launch = spec.Cycle.FirstOrDefault(x => x.Kind == IntentKind.LaunchTorpedo || x.Kind == IntentKind.LaunchCraft);
+            if (launch != null)
+            {
+                any = true;
+                yield return new OpenWeapon
+                {
+                    Name = launch.Kind == IntentKind.LaunchTorpedo ? "Torpedoes" : "Strike craft", Missile = true, Range = 26000, Speed = 8000,
+                    Damage = launch.Kind == IntentKind.LaunchTorpedo ? 5 : 3 * Math.Max(1, launch.Amount), Reload = len,
+                };
+            }
+            if (!any) yield return new OpenWeapon { Name = "Point guns", Fore = true, Sides = true, Range = 3000, Damage = 3 };
+        }
+
+        /// <summary>The field model for a unit: its own iso set where one exists, else the nearest by faction and size.</summary>
+        static string Art(UnitSpec spec)
+        {
+            string id = spec.Id ?? "";
+            switch (id)
+            {
+                case "asc_cruiser": case "asc_blade": case "con_frigate": case "con_skiff": return id;
+            }
+            bool concord = id.StartsWith("con");
+            if (spec.Kind != UnitKind.Capital) return concord ? "con_skiff" : "asc_escort";
+            if (concord) return spec.Hull >= 30 ? "con_longpromise" : spec.Hull >= 16 ? "con_frigate" : "con_skiff";
+            return spec.Hull >= 36 ? "asc_battleship" : spec.Hull >= 20 ? "asc_cruiser" : "asc_escort";
+        }
+
+        /// <summary>Nudge a start point back until it clears every ship already placed.</summary>
+        static Vec Place(OpenBattle b, OpenShip s, int x, int y)
+        {
+            y = Math.Max(-b.HalfHeight + s.Radius + 1500, Math.Min(b.HalfHeight - s.Radius - 1500, y));
+            for (int tries = 0; tries < 20; tries++)
+            {
+                var p = new Vec(Math.Min(b.HalfWidth - s.Radius - 1500, x), y);
+                if (b.Ships.All(o => OpenMath.Dist(o.Pos, p) >= o.Radius + s.Radius + 1500)) return p;
+                x += 2500;
+                if (x > b.HalfWidth - s.Radius - 1500) { x = 12000; y += y >= 0 ? -3000 : 3000; }
+            }
+            return new Vec(x, y);
+        }
+
+        // ------------------------------------------------------------ cards
+
+        static CardDef Card(string id)
+        {
+            try { return PaperCards.Get(id); }
+            catch (ArgumentException) { return null; }
+        }
+
+        /// <summary>A card that works for the whole fleet becomes a fleet order; null when it is a ship's ability.</summary>
+        public static OpenCard Order(CardDef d)
+        {
+            switch (d.Id)
+            {
+                case "overcharge_lances": return OpenContent.Overcharge();
+                case "precision_edict": case "spotter_data": return OpenContent.ConcentrateFire();
+                case "hold_the_line": return OpenContent.HoldTheLine();
+                case "council_vote": case "decimation_order": return OpenContent.Rally();
+            }
+            return null;
+        }
+
+        /// <summary>A card a ship provides, as that ship's ability; null when there is no field version of it yet.</summary>
+        public static OpenCard Ability(CardDef d)
+        {
+            switch (d.Id)
+            {
+                case "burn": return OpenContent.Burn();
+                case "hard_about": return OpenContent.HardAbout();
+                case "come_about": return OpenContent.ComeAbout();
+                case "screening_maneuver": return OpenContent.Retro();
+                case "brace": return OpenContent.Brace();
+                case "ring_shield": return OpenContent.RingShield();
+                case "patch_crews": return OpenContent.PatchCrews();
+                case "ripple_salvo": return OpenContent.MissileSalvo();
+                case "mass_driver": return OpenContent.MassDriver();
+                case "deck_guns": return OpenContent.DeckGuns();
+                case "outrider_guns": return OpenContent.OutriderGuns();
+                case "vent_plasma": return OpenContent.VentPlasma();
+            }
+            foreach (var e in d.Effects)
+            {
+                switch (e)
+                {
+                    case AttackEffect a: return Gun(d, a.Damage, a.Arcs, a.Range, a.Heat, d.Id.Contains("torpedo"));
+                    case SalvoEffect s: return Gun(d, s.Damage * Math.Max(1, s.Hits), Arc.Fore | Arc.Port | Arc.Starboard, s.Range, s.Heat, true);
+                    case BurstEffect s: return Gun(d, s.Damage, Arc.Fore | Arc.Port | Arc.Starboard, s.Range, s.Heat, false);
+                    case ShieldAllArcsEffect s: return Simple(d, OpenKind.Shields, Math.Min(4, s.Amount), $"+{Math.Min(4, s.Amount)} shields until your next turn. Rests a turn.", 1);
+                    case RemoveHeatEffect h: return Simple(d, OpenKind.Vent, h.Amount, $"Remove {h.Amount} Heat.", 0);
+                    case RepairEffect h: return Simple(d, OpenKind.Repair, h.Amount, $"Mend {h.Amount} hull on this ship and any ship of yours within 3 spans. Rests two turns.", 2, 3000);
+                    case RepairFleetEffect h: return Simple(d, OpenKind.Repair, h.Amount, $"Mend {h.Amount} hull on every ship of yours within 8 spans. Rests two turns.", 2, 8000);
+                }
+            }
+            return null;
+        }
+
+        static OpenCard Gun(CardDef d, int damage, Arc arcs, int range, int heat, bool missile)
+        {
+            var w = new OpenWeapon
+            {
+                Name = d.Name, Missile = missile, Fore = (arcs & Arc.Fore) != 0, Sides = (arcs & (Arc.Port | Arc.Starboard)) != 0,
+                Aft = (arcs & Arc.Aft) != 0, Damage = damage, Range = missile ? 26000 : Math.Max(2, range) * HexSpan, Speed = 10000,
+            };
+            string text = missile
+                ? $"{damage} dmg, any arc, range {w.Range / 1000}. Flies {w.Speed / 1000} a turn; wrecks stop it. +{heat} Heat. Rests a turn."
+                : $"{damage} dmg, {w.ArcText}, range {w.Range / 1000}, +{heat} Heat.";
+            return new OpenCard
+            {
+                Art = d.Id, Name = d.Name, Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = Math.Max(1, Math.Min(2, d.Cost)), Heat = heat,
+                Target = OpenTarget.Enemy, Weapon = w, Cooldown = missile ? 1 : 0, Text = text,
+            };
+        }
+
+        static OpenCard Simple(CardDef d, OpenKind kind, int amount, string text, int cooldown, int reach = 0) => new OpenCard
+        {
+            Art = d.Id, Name = d.Name, Kind = kind, Type = d.Type, Cost = Math.Max(1, Math.Min(2, d.Cost)), Amount = amount,
+            Cooldown = cooldown, Reach = reach, Text = text,
+        };
+    }
+}

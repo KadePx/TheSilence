@@ -226,6 +226,14 @@ the field; the port lives on `iso-prototype` (or a branch cut from it).
 
 ### Step 1. A whole run on the field, roughly (the milestone)
 
+Status (2026-11-28): **playing.** `Core/Run/FieldBattle` builds the field battle from the run and reads it back as a
+`BattleResult`, which `RunRules.FinishBattle` now reads for both kinds of battle. A run started from the menu's "Run on
+the field" (`RunState.Field`) fights every battle on the field and returns to the map. `RunBot.Play(seed, c, 500, true)`
+plays whole field runs headless: 12 of 12 bot runs won across both factions, so the enemy is far too weak (each hex
+intent became a gun that fires every turn, at its share of the cycle). Not yet carried over: Ordinals and Expend, craft
+and darts, junk drawn in battle, crits and officers wounded, hazards, enemy damage bonuses, nemesis break-off and
+adaptation. Those are steps 2 to 4.
+
 An adapter in Core turns today's run into an `OpenBattle`: modules give abilities, hulls give ships, each encounter
 gives a field layout. `RunRules` hands battles to it and takes the result back. Balance can be crude. When a seed plays
 from the first node to the gate, headless and on screen, the rest is filling in.

@@ -1083,3 +1083,20 @@ Kade: colour-code common attributes. Screenshot: `ArtSource/Screenshots/open_col
 - **Effect numbers on slots**, top right in their colour: weapon damage, +3 shields, +4 hull, +2 armor, -3 heat, +1 action.
 - Call signs are white: a name, not a resource. Gold stays for the selection frame and brackets. A resting ability's
   chip is white, since cyan means shields. 256 EditMode tests pass.
+
+### Pivot step 1: a whole run on the field (2026-11-28)
+
+Kade: start the port. Screenshot: `ArtSource/Screenshots/field_run_first_battle.png`.
+- **`BattleResult`** (Core/Run): what the run takes back from any battle (outcome, turns, hull per ship, crits on the
+  flagship, junk, Ordinals, craft, the commander's fate). `RunRules.FinishBattle` now reads only this; the hex battle
+  converts with `BattleResult.From`, so the hex game plays as before.
+- **`FieldBattle`** (Core/Run) builds an `OpenBattle` from the run: the run's ships with their hull and modules; each
+  ship's cards as abilities (named field versions where they exist, otherwise made from the card's attack, shield,
+  vent or repair effect, two copies being one ability); fleet-wide cards as orders, plus a standing set; enemies from
+  the encounter's hex units, each intent cycle turned into guns that hit for their share of the cycle, launches as
+  missiles; the encounter's rock and debris as field terrain. A turn limit ends a fight as a stand-off.
+- **Playing it:** the menu's Experiment plate has "Run on the field"; `RunState.Field` sends every battle of that run to
+  the field screen, which shows the encounter's name and returns to the map with Continue. Checked in Play Mode by
+  script: the first battle opened, the bot won it in 6 turns, and the map showed the reward with the hull carried over.
+- **Headless:** `RunBot.Play(seed, c, 500, true)` plays whole field runs; 12 of 12 won across both factions, so the
+  enemy is far too weak for now. 263 EditMode tests pass (7 new in `FieldRunTests`).

@@ -6,7 +6,7 @@ using Silence.Core.Random;
 namespace Silence.Core.Open
 {
     public enum OpenSide { Player, Enemy }
-    public enum OpenOutcome { Ongoing, Victory, Defeat }
+    public enum OpenOutcome { Ongoing, Victory, Defeat, Withdrawal }
 
     /// <summary>Why a shot can or cannot be taken.</summary>
     public enum Shot { Clear, OutOfArc, OutOfRange, Blocked }
@@ -77,6 +77,10 @@ namespace Silence.Core.Open
         public int BraceArmor;
         /// <summary>Extra damage on its next weapon (the Overcharge order).</summary>
         public int Overcharge;
+        /// <summary>Which ship of the run this is (index into <c>RunState.Ships</c>); -1 for any other.</summary>
+        public int Slot = -1;
+        /// <summary>A nemesis commander's ship.</summary>
+        public bool IsCommander;
         public bool Alive => Hull > 0;
     }
 
@@ -175,6 +179,10 @@ namespace Silence.Core.Open
         /// <summary>The enemy marked by Concentrate Fire, and how much more every hit on it does, until your next turn.</summary>
         public int MarkedId = -1, MarkBonus;
         public OpenOutcome Outcome = OpenOutcome.Ongoing;
+        /// <summary>Name shown over the table.</summary>
+        public string Title = "";
+        /// <summary>After this many turns neither side has won and both disengage (0: no limit).</summary>
+        public int TurnLimit;
         int nextCard, nextMissile;
 
         public OpenBattle(ulong seed)
@@ -572,6 +580,12 @@ namespace Silence.Core.Open
 
         void BeginPlayerTurn()
         {
+            if (TurnLimit > 0 && Turn >= TurnLimit)
+            {
+                Outcome = OpenOutcome.Withdrawal;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Over, ShipId = -1, TargetId = -1 });
+                return;
+            }
             Turn++;
             Command = MaxCommand;
             foreach (var s in Live(OpenSide.Player))

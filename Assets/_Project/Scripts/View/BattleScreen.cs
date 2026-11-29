@@ -29,11 +29,17 @@ namespace Silence.View
         public static bool Tutorial;
         /// <summary>Set by the main menu: the Battle scene shows the gridless prototype (<see cref="OpenScreen"/>) instead.</summary>
         public static bool OpenPrototype;
+        /// <summary>A run fought on the open field: builds its battle (shown by <see cref="OpenScreen"/>). Null: the prototype fight.</summary>
+        public static Func<Silence.Core.Open.OpenBattle> CreateField;
+        /// <summary>Called when the player leaves the end of a field battle.</summary>
+        public static Action<Silence.Core.Open.OpenBattle> FinishedField;
 
         public static void Clear()
         {
             Tutorial = false;
             OpenPrototype = false;
+            CreateField = null;
+            FinishedField = null;
             Create = null;
             Finished = null;
             Quit = null;

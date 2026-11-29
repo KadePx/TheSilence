@@ -17,10 +17,11 @@ namespace Silence.Core.Run
             "spotter_data", "outrider_torpedo", "patch_job", "council_vote", "ring_shield", "outrider_guns", "deck_guns", "long_scan", "combat_patrol",
         };
 
-        /// <summary>Play a new run to its end and return the final state.</summary>
-        public static RunState Play(long seed, RunContent c, int maxSteps = 500)
+        /// <summary>Play a new run to its end and return the final state. <paramref name="field"/>: fight on the open field.</summary>
+        public static RunState Play(long seed, RunContent c, int maxSteps = 500, bool field = false)
         {
             var r = RunRules.NewRun(seed, c);
+            r.Field = field;
             for (int step = 0; step < maxSteps && r.Phase != RunPhase.Over; step++) Step(r, c);
             return r;
         }
@@ -66,6 +67,14 @@ namespace Silence.Core.Run
                 }
                 case RunPhase.Battle:
                 {
+                    if (r.Field)
+                    {
+                        var f = FieldBattle.Build(r, c);
+                        f.Start();
+                        while (f.Outcome == Open.OpenOutcome.Ongoing && f.Turn <= 80) Open.OpenBot.PlayTurn(f);
+                        RunRules.FinishBattle(r, c, FieldBattle.Result(f, r));
+                        break;
+                    }
                     var b = RunRules.BuildBattle(r, c);
                     b.Start();
                     while (b.Outcome == BattleOutcome.Ongoing && b.Turn <= 80) SimpleBot.PlayTurn(b);

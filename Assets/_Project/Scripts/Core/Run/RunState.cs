@@ -154,6 +154,8 @@ namespace Silence.Core.Run
         /// <summary>Relics on offer between sectors (take one).</summary>
         public List<string> SectorRelics = new List<string>();
         public long Seed;
+        /// <summary>This run fights its battles on the open field (<see cref="FieldBattle"/>) instead of the hex board.</summary>
+        public bool Field;
         public long RngState;
         public long RngIncrement;
 

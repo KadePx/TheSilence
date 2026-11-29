@@ -41,9 +41,11 @@ namespace Silence.Meta
 
         public static long RandomSeed() => Math.Abs(DateTime.UtcNow.Ticks % 1000000);
 
-        public static void NewRun(long seed, string faction = ContentLoader.Ascendancy)
+        /// <param name="field">Fight this run's battles on the open field (the gridless pivot) instead of the hex board.</param>
+        public static void NewRun(long seed, string faction = ContentLoader.Ascendancy, bool field = false)
         {
             Run = RunRules.NewRun(seed, ContentLoader.Load(faction));
+            Run.Field = field;
             Save();
             SceneManager.LoadScene(MapScene);
         }
@@ -131,6 +133,18 @@ namespace Silence.Meta
             var run = Run;
             var content = Content;
             var enc = RunRules.PendingEncounterDef(run, content);
+            if (run.Field)
+            {
+                BattleLauncher.OpenPrototype = true;
+                BattleLauncher.CreateField = () => FieldBattle.Build(run, content);
+                BattleLauncher.FinishedField = battle =>
+                {
+                    RunRules.FinishBattle(run, content, FieldBattle.Result(battle, run));
+                    Save();
+                    BattleLauncher.Clear();
+                    SceneManager.LoadScene(MapScene);
+                };
+            }
             BattleLauncher.Create = () => RunRules.BuildBattle(run, content);
             BattleLauncher.Subtitle = enc.Tier == 3 ? "Sector boss" : enc.Tier == 5 ? "Nemesis" : enc.Tier == 2 ? "Elite" : "";
             BattleLauncher.Finished = battle =>

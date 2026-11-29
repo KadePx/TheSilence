@@ -65,10 +65,11 @@ namespace Silence.Meta
             message = Ui.Body(panel.transform, Game.HasSave ? "A run is in progress." : "", 15, 50, y, 400, 40, TextAlignmentOptions.Top, Skin.Dim);
 
             // An experiment, kept apart from the game proper: battle without a grid, seen at a tilt.
-            var lab = Ui.Plate(root, "Lab", 1250, 386, 420, 150);
-            Ui.Stamp(lab.transform, "Experiment", 12, 30, 24, 300, 14, TextAlignmentOptions.Left, Skin.BrassDark);
+            var lab = Ui.Plate(root, "Lab", 1250, 386, 420, 240);
+            Ui.Stamp(lab.transform, "Experiment", 12, 30, 24, 300, 14, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Btn(lab.transform, "Gridless battle", 30, 46, 360, 60, () => { BattleLauncher.Clear(); BattleLauncher.OpenPrototype = true; SceneManager.LoadScene(Game.BattleScene); }, 30);
-            Ui.Body(lab.transform, "One fight. No hexes.", 16, 30, 114, 360, 20, TextAlignmentOptions.TopLeft, Skin.Dim);
+            Ui.Btn(lab.transform, "Run on the field", 30, 114, 360, 60, OnFieldRun, 30);
+            Ui.Body(lab.transform, "One fight, or a whole run, with no hexes.", 16, 30, 186, 360, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
 
             Ui.Stamp(root, "Alpha build - milestone M3", 12, 20, Ui.RefH - 30, 600, 18, TextAlignmentOptions.Left, Skin.Faint);
             seed = Game.RandomSeed().ToString();
@@ -128,14 +129,27 @@ namespace Silence.Meta
             ShowFactionPicker(value);
         }
 
+        /// <summary>A whole run whose battles are fought on the open field, with abilities and fleet orders.</summary>
+        void OnFieldRun()
+        {
+            if (Game.HasSave && !confirmedOverwrite)
+            {
+                confirmedOverwrite = true;
+                message.text = "<color=#f0a040>A run is in progress. Press again to abandon it and start over.</color>";
+                return;
+            }
+            if (!long.TryParse(seed, out long value) || seed.Length == 0) value = Game.RandomSeed();
+            ShowFactionPicker(value, true);
+        }
+
         /// <summary>Which fleet to take out: one large button per playable faction, with its flagship and what sets it apart.</summary>
-        void ShowFactionPicker(long seedValue)
+        void ShowFactionPicker(long seedValue, bool field = false)
         {
             var shade = Ui.Fill(root, "PickerShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.8f));
             shade.raycastTarget = true;
             const float w = 1240, h = 800;
             var d = Ui.Plate(shade.transform, "Picker", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
-            Ui.Stamp(d, $"New run - seed {seedValue}", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Stamp(d, $"New run{(field ? " on the field" : "")} - seed {seedValue}", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Heading(d, "Choose your fleet", 32, 38, 48, 800, 36);
             Ui.Btn(d, "Back", w - 190, 30, 150, 48, () => Destroy(shade.gameObject), 16);
             float x = 40;
@@ -144,7 +158,7 @@ namespace Silence.Meta
                 var content = ContentLoader.Load(id);
                 var f = content.Faction;
                 string faction = id;
-                var b = Ui.Btn(d, "", x, 120, 570, 640, () => { Game.AbandonRun(); Game.NewRun(seedValue, faction); });
+                var b = Ui.Btn(d, "", x, 120, 570, 640, () => { Game.AbandonRun(); Game.NewRun(seedValue, faction, field); });
                 var flag = Silence.Core.Battle.UnitLibrary.Get(f.FlagshipUnit);
                 var escort = Silence.Core.Battle.UnitLibrary.Get(f.EscortUnit);
                 // The flagship at twice size, on the same kind of well the battle screen puts ships in.

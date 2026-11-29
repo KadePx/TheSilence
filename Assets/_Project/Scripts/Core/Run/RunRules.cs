@@ -831,14 +831,13 @@ namespace Silence.Core.Run
         }
 
         /// <summary>After a fight the commander was in: dead and looted, or away and changed by it.</summary>
-        static void ResolveNemesis(RunState r, RunContent c, Battle.Battle b, Pcg32 rng)
+        static void ResolveNemesis(RunState r, RunContent c, BattleResult b, Pcg32 rng)
         {
             var n = r.Nemesis;
             var def = c.Nemesis(n.Id);
-            var ship = b.Units.Find(u => u.IsCommander);
-            if (ship == null) return;
+            if (!b.CommanderPresent) return;
             n.Meetings++;
-            if (!ship.Alive && !ship.Escaped)
+            if (b.CommanderKilled)
             {
                 n.Alive = false;
                 n.Node = -1;
@@ -852,7 +851,7 @@ namespace Silence.Core.Run
                 }
                 return;
             }
-            n.LastOutcome = ship.Escaped ? NemesisOutcome.Escaped : NemesisOutcome.Standoff;
+            n.LastOutcome = b.CommanderEscaped ? NemesisOutcome.Escaped : NemesisOutcome.Standoff;
             n.Grudge = Math.Min(3, n.Grudge + 1);
             string worst = "";
             int most = 0;
@@ -865,8 +864,8 @@ namespace Silence.Core.Run
             }
             n.Rank = n.Grudge >= 3 ? 3 : Math.Min(3, n.Rank + 1);
             PlaceNemesis(r, c, rng, r.Current.Layer + 2);
-            r.Journal.Add(ship.Escaped
-                ? $"{def.Name} broke off with {ship.Hull} hull left. They will be back, refitted."
+            r.Journal.Add(b.CommanderEscaped
+                ? $"{def.Name} broke off with {b.CommanderHull} hull left. They will be back, refitted."
                 : $"{def.Name} held you to a stand-off. They will be back.");
         }
 
@@ -882,8 +881,15 @@ namespace Silence.Core.Run
             }
         }
 
-        /// <summary>Carry a finished battle back into the run: damage, losses, junk, Ordinals, darts, then the reward or the end.</summary>
+        /// <summary>Carry a finished hex battle back into the run.</summary>
         public static void FinishBattle(RunState r, RunContent c, Battle.Battle b)
+        {
+            if (b.Outcome == BattleOutcome.Ongoing) throw new InvalidOperationException("the battle is not over");
+            FinishBattle(r, c, BattleResult.From(b, r.Ships.Count));
+        }
+
+        /// <summary>Carry a finished battle back into the run: damage, losses, junk, Ordinals, darts, then the reward or the end.</summary>
+        public static void FinishBattle(RunState r, RunContent c, BattleResult b)
         {
             if (r.Phase != RunPhase.Battle) throw new InvalidOperationException("no battle is pending");
             if (b.Outcome == BattleOutcome.Ongoing) throw new InvalidOperationException("the battle is not over");
@@ -893,7 +899,7 @@ namespace Silence.Core.Run
             var rng = Rng(r);
             r.Reward = new RewardOffer();
             r.BattleNumber++;
-            r.TurnsFought += b.Turn;
+            r.TurnsFought += b.Turns;
             if (r.Edict.InForce)
             {
                 string order = c.Edict(r.Edict.Id).Kind;
@@ -901,29 +907,25 @@ namespace Silence.Core.Run
                 if (order == "expend") r.Edict.Progress += b.OrdinalsExpended;
                 if (order == "no_standoff" && b.Outcome == BattleOutcome.Withdrawal) r.Edict.Failed = true;
                 if (order == "win_elite" && b.Outcome == BattleOutcome.Victory && enc.Tier == 2) r.Edict.Progress++;
-                if (order == "keep_escort" && b.Units.Any(u => u.Side == Side.Player && u.IsCapital && !u.IsFlagship && !u.Alive)) r.Edict.Failed = true;
+                if (order == "keep_escort" && b.EscortLost) r.Edict.Failed = true;
                 // Say so at once: the player should not learn at the gate that it was lost six nodes back.
                 if (r.Edict.Failed && !wasFailed) r.Journal.Add($"The Edict cannot now be obeyed: {c.Edict(r.Edict.Id).Name}. An Inquisitor waits at the gate.");
             }
             r.Ordinals = Math.Max(0, b.Ordinals);
-            if (b.DartsInHangar >= 0) r.Darts = Math.Min(r.MaxDarts, b.DartsInHangar + b.PlayerCraftCount());
+            if (b.Darts >= 0) r.Darts = Math.Min(r.MaxDarts, b.Darts);
 
-            var players = b.Units.Where(u => u.Side == Side.Player && u.IsCapital).ToList();
             for (int i = 0; i < r.Ships.Count; i++)
             {
                 var ship = r.Ships[i];
-                if (!ship.Alive) continue;
-                var unit = players.Find(u => u.IsFlagship == (i == FlagshipIndex));
-                if (unit == null) continue;
-                ship.Hull = unit.Alive ? unit.Hull : 0;
-                if (!unit.Alive) ship.Alive = false;
+                if (!ship.Alive || !b.Fought(i)) continue;
+                ship.Hull = b.Hull[i];
+                if (b.Lost(i)) ship.Alive = false;
             }
 
             // Officers: every critical hit on the flagship puts one in the sickbay; losing the flagship puts them all there.
-            var flagUnit = players.Find(u => u.IsFlagship);
-            if (flagUnit != null && r.Officers.Count > 0)
+            if (b.Fought(FlagshipIndex) && r.Officers.Count > 0)
             {
-                int hurt = flagUnit.Alive ? b.Log.Count(e => e.Kind == EventKind.Critical && e.UnitId == flagUnit.Id) : r.Officers.Count;
+                int hurt = b.Lost(FlagshipIndex) ? r.Officers.Count : b.FlagshipCrits;
                 for (int i = 0; i < hurt; i++)
                 {
                     var well = r.Officers.Where(o => !o.Wounded).ToList();
@@ -933,15 +935,13 @@ namespace Silence.Core.Run
                     r.Journal.Add($"{c.Officer(hit.Id).Name} was wounded.");
                 }
             }
-            bool lostShip = players.Any(u => !u.Alive);
+            bool lostShip = b.AnyLost;
 
             // Junk left in the deck stays with the fleet; junk that was exhausted (a fire put out) is gone.
             r.Deck.RemoveAll(d => d.Ship < 0);
-            foreach (var pile in new[] { b.Deck.DrawPile, b.Deck.Hand, b.Deck.Discard })
-                foreach (var card in pile)
-                    if (card.Def.IsJunk) r.Deck.Add(new DeckCard(card.Def.Id, -1));
+            foreach (string junk in b.Junk) r.Deck.Add(new DeckCard(junk, -1));
 
-            if (b.Turn > cfg.LongBattleTurns)
+            if (b.Turns > cfg.LongBattleTurns)
             {
                 r.ConcordProgress += cfg.LongBattleDelay;
                 r.ChorusProgress += cfg.LongBattleDelay;
@@ -949,7 +949,7 @@ namespace Silence.Core.Run
 
             if (b.Outcome == BattleOutcome.Defeat)
             {
-                r.Journal.Add($"{enc.Name}: the fleet was destroyed on turn {b.Turn}.");
+                r.Journal.Add($"{enc.Name}: the fleet was destroyed on turn {b.Turns}.");
                 End(r, RunResult.Defeat);
                 Keep(r, rng);
                 return;
@@ -967,7 +967,7 @@ namespace Silence.Core.Run
                     r.ConcordProgress += cfg.WithdrawalDelay;
                     r.ChorusProgress += cfg.WithdrawalDelay;
                     if (c.Faction.HasCouncil) r.Approval = Math.Max(0, r.Approval - 1);
-                    r.Journal.Add($"{enc.Name}: both fleets disengaged after {b.Turn} turns. Time lost, nothing gained.");
+                    r.Journal.Add($"{enc.Name}: both fleets disengaged after {b.Turns} turns. Time lost, nothing gained.");
                     if (nemesisFight) ResolveNemesis(r, c, b, rng);
                     RecoverFlagship(r, c);
                     r.Phase = RunPhase.Map;
@@ -977,12 +977,13 @@ namespace Silence.Core.Run
             }
 
             r.BattlesWon++;
-            if (!r.Escort.Alive && r.Escort.Hull == 0 && players.Any(u => !u.IsFlagship && !u.Alive)) r.Journal.Add($"{enc.Name}: the {r.Escort.Name} was lost.");
+            for (int i = 1; i < r.Ships.Count; i++)
+                if (b.Lost(i)) r.Journal.Add($"{enc.Name}: the {r.Ships[i].Name} was lost.");
             RecoverFlagship(r, c);
 
             if (enc.Tier == 3)
             {
-                r.Journal.Add($"{enc.Name}: the gate is open after {b.Turn} turns.");
+                r.Journal.Add($"{enc.Name}: the gate is open after {b.Turns} turns.");
                 if (r.Sector < cfg.Sectors) ClearSector(r, c, rng);
                 else End(r, RunResult.Victory);
                 Keep(r, rng);
@@ -1011,8 +1012,8 @@ namespace Silence.Core.Run
             r.Reward.Ordinals = Math.Max(0, ordinals);
             r.Reward.Cards = PickCards(r, c, rng, cfg.RewardCards + (enc.Tier == 2 || killed ? 1 : 0)).Select(x => new DeckCard(x.Card, x.Ship)).ToList();
             r.Reward.Note = nemesisFight && !killed ? $"{enc.Name} got away. Their escorts did not."
-                : killed ? $"{enc.Name} is dead. {c.Nemesis(r.Nemesis.Id).Epitaph}".Trim() : $"{enc.Name} won in {b.Turn} turns. {enc.Aftermath}".Trim();
-            r.Journal.Add($"{enc.Name}: won in {b.Turn} turns.");
+                : killed ? $"{enc.Name} is dead. {c.Nemesis(r.Nemesis.Id).Epitaph}".Trim() : $"{enc.Name} won in {b.Turns} turns. {enc.Aftermath}".Trim();
+            r.Journal.Add($"{enc.Name}: won in {b.Turns} turns.");
             r.Phase = RunPhase.Reward;
             Keep(r, rng);
         }

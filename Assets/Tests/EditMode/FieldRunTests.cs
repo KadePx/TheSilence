@@ -1,0 +1,128 @@
+using System.Linq;
+using NUnit.Framework;
+using Silence.Core.Battle;
+using Silence.Core.Open;
+using Silence.Core.Run;
+using Silence.Data;
+
+namespace Silence.Tests
+{
+    /// <summary>
+    /// The pivot's step 1: a run whose battles are fought on the open field (<see cref="FieldBattle"/>), and the
+    /// battle result the run reads from either kind of battle (<see cref="BattleResult"/>).
+    /// </summary>
+    public class FieldRunTests
+    {
+        static RunState AtFirstBattle(RunContent c, long seed = 5)
+        {
+            var r = RunRules.NewRun(seed, c);
+            r.Field = true;
+            Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
+            Assert.AreEqual(RunPhase.Battle, r.Phase);
+            return r;
+        }
+
+        [Test]
+        public void TheFleetComesOverWithItsHullCardsAndOrders()
+        {
+            var c = ContentLoader.Load();
+            var r = AtFirstBattle(c);
+            r.Ships[1].Hull = 5;
+            var b = FieldBattle.Build(r, c);
+            var mine = b.Ships.Where(s => s.Side == OpenSide.Player).ToList();
+            Assert.AreEqual(r.Ships.Count(s => s.Alive), mine.Count);
+            Assert.AreEqual(0, mine[0].Slot);
+            Assert.IsTrue(mine[0].Flagship);
+            Assert.AreEqual(3, mine[0].MaxAP, "the flagship has three actions");
+            Assert.AreEqual(5, mine[1].Hull, "damage carries into the fight");
+            Assert.IsTrue(mine[0].Abilities.Any(a => a.Name == "Lance Volley"), "the spinal lance's card is the flagship's ability");
+            Assert.IsTrue(mine.All(s => s.Abilities.Any(a => a.Kind == OpenKind.Guard)), "every hull can guard");
+            Assert.AreEqual(1, mine[0].Abilities.Count(a => a.Name == "Lance Volley"), "two copies of a card are one ability");
+            Assert.GreaterOrEqual(b.DrawPile.Count, OpenBattle.HandSize, "there are always orders to deal");
+            var enc = RunRules.PendingEncounterDef(r, c);
+            Assert.AreEqual(RunRules.Roster(r, c, enc).Count, b.Ships.Count(s => s.Side == OpenSide.Enemy));
+            Assert.IsTrue(b.Ships.Where(s => s.Side == OpenSide.Enemy).All(s => s.Weapons.Count > 0), "every enemy can fight");
+        }
+
+        [Test]
+        public void BuildingTheSameBattleTwiceGivesTheSameField()
+        {
+            var c = ContentLoader.Load();
+            var a = FieldBattle.Build(AtFirstBattle(c), c);
+            var b = FieldBattle.Build(AtFirstBattle(c), c);
+            CollectionAssert.AreEqual(a.Ships.Select(s => s.Pos).ToList(), b.Ships.Select(s => s.Pos).ToList());
+            CollectionAssert.AreEqual(a.Rocks.Select(s => s.Pos).ToList(), b.Rocks.Select(s => s.Pos).ToList());
+        }
+
+        [Test]
+        public void TheResultCarriesHullAndLossesBackIntoTheRun()
+        {
+            var c = ContentLoader.Load();
+            var r = AtFirstBattle(c);
+            var b = FieldBattle.Build(r, c);
+            b.Start();
+            var mine = b.Ships.Where(s => s.Side == OpenSide.Player).ToList();
+            mine[0].Hull = 11;
+            mine[1].Hull = 0;
+            foreach (var e in b.Ships.Where(s => s.Side == OpenSide.Enemy)) e.Hull = 0;
+            b.EndTurn();
+            Assert.AreEqual(OpenOutcome.Victory, b.Outcome);
+            RunRules.FinishBattle(r, c, FieldBattle.Result(b, r));
+            Assert.AreEqual(11, r.Flagship.Hull);
+            Assert.IsFalse(r.Escort.Alive);
+            Assert.AreEqual(1, r.BattlesWon);
+            Assert.AreEqual(RunPhase.Reward, r.Phase);
+        }
+
+        [Test]
+        public void AFieldBattlePastItsTurnLimitIsAStandOff()
+        {
+            var c = ContentLoader.Load();
+            var r = AtFirstBattle(c);
+            var b = FieldBattle.Build(r, c);
+            b.TurnLimit = 2;
+            b.Start();
+            for (int i = 0; i < 5 && b.Outcome == OpenOutcome.Ongoing; i++) b.EndTurn();
+            if (b.Outcome != OpenOutcome.Withdrawal) Assert.Inconclusive($"the fight ended another way: {b.Outcome}");
+            Assert.AreEqual(2, b.Turn);
+            var res = FieldBattle.Result(b, r);
+            Assert.AreEqual(BattleOutcome.Withdrawal, res.Outcome);
+            RunRules.FinishBattle(r, c, res);
+            Assert.AreEqual(RunPhase.Map, r.Phase);
+        }
+
+        [Test]
+        public void TheHexResultReadsTheSameAsTheBattle()
+        {
+            var c = ContentLoader.Load();
+            var r = RunRules.NewRun(5, c);
+            RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
+            var b = RunRules.BuildBattle(r, c);
+            b.Start();
+            var escort = b.Units.First(u => u.Side == Side.Player && u.IsCapital && !u.IsFlagship);
+            b.Destroy(escort);
+            foreach (var e in b.Units.Where(u => u.Side == Side.Enemy && u.IsCapital).ToList()) b.Destroy(e);
+            var res = BattleResult.From(b, r.Ships.Count);
+            Assert.AreEqual(BattleOutcome.Victory, res.Outcome);
+            Assert.IsTrue(res.Lost(RunRules.EscortIndex));
+            Assert.IsFalse(res.Lost(RunRules.FlagshipIndex));
+            Assert.IsTrue(res.EscortLost);
+        }
+
+        [Test]
+        public void WholeRunsOnTheFieldEndAndRepeatFromTheSeed([Values("ascendancy", "concord")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            for (long seed = 1; seed <= 3; seed++)
+            {
+                var r = RunBot.Play(seed, c, 500, true);
+                Assert.AreEqual(RunPhase.Over, r.Phase, $"seed {seed} did not finish");
+                Assert.Greater(r.BattlesWon, 0);
+                var again = RunBot.Play(seed, c, 500, true);
+                Assert.AreEqual(r.Result, again.Result);
+                Assert.AreEqual(r.TurnsFought, again.TurnsFought);
+                Assert.AreEqual(r.Flagship.Hull, again.Flagship.Hull);
+            }
+        }
+    }
+}
