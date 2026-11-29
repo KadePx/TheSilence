@@ -11,7 +11,7 @@ namespace Silence.Core.Open
     /// <summary>Why a shot can or cannot be taken.</summary>
     public enum Shot { Clear, OutOfArc, OutOfRange, Blocked }
 
-    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge }
+    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie }
 
     /// <summary>What an ability or order is aimed at.</summary>
     public enum OpenTarget { None, Enemy, Ally }
@@ -101,6 +101,19 @@ namespace Silence.Core.Open
         public int LanceWard;
         /// <summary>Does nothing in its turns up to and including this one (its relay was boarded).</summary>
         public int StunnedThroughTurn;
+
+        /// <summary>
+        /// Small craft (darts, gunships): no facing and no helm. When its side's turn ends it flies up to <see cref="Move"/>
+        /// toward its target and attacks with its first weapon from any side. Craft never decide a battle.
+        /// </summary>
+        public bool IsCraft;
+        public int Move;
+        /// <summary>An enemy carrier: craft it launches when its launchers have reloaded (see <see cref="Reload"/>), and turns between launches.</summary>
+        public int Launches, LaunchEvery, LaunchWait;
+        /// <summary>The enemy's declared aim for its next fire: a ship of yours (-1: none), and what with.</summary>
+        public int IntentTargetId = -1;
+        public string IntentText = "";
+
         public bool Alive => Hull > 0 && !Escaped;
     }
 
@@ -159,7 +172,7 @@ namespace Silence.Core.Open
         public bool ExpendIgnoresShields;
     }
 
-    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped }
+    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped, Spawned, Intent }
 
     public struct OpenEvent
     {
@@ -235,6 +248,14 @@ namespace Silence.Core.Open
 
         /// <summary>Hull damage in one hit that is a critical, the heat over the cap that strains the reactor, and what the strain costs.</summary>
         public const int CritThreshold = 5, StrainMargin = 4, StrainDamage = 6;
+
+        /// <summary>Your craft in the hangar (-1: this fleet has none), and the templates both sides launch.</summary>
+        public int Hangar = -1;
+        public OpenShip PlayerCraft, EnemyCraft;
+        /// <summary>Craft of one side out on the field at once, and how close a craft must get to attack (edge to edge).</summary>
+        public const int MaxCraftOut = 4, CraftReach = 1500;
+        /// <summary>A sortie this turn: your craft fly half again as far and attack twice.</summary>
+        public bool Sortie;
         int nextCard, nextMissile;
 
         public OpenBattle(ulong seed)
@@ -441,6 +462,11 @@ namespace Silence.Core.Open
             if (ship.AP < ability.Cost) return $"{ship.Name} needs {ability.Cost} actions, has {ship.AP}.";
             if (ability.Kind == OpenKind.Burn && ship.NoRoomAhead(this)) return "No room ahead.";
             if (ability.Kind == OpenKind.Guard && ship.Guarding) return "Already on guard.";
+            if (ability.Kind == OpenKind.Launch)
+            {
+                if (Hangar <= 0 || PlayerCraft == null) return "The hangar is empty.";
+                if (CraftOut(OpenSide.Player) >= MaxCraftOut) return $"{MaxCraftOut} craft are already out.";
+            }
             return null;
         }
 
@@ -587,6 +613,17 @@ namespace Silence.Core.Open
                     src.AP += card.Amount;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = card.Amount, Text = $"+{card.Amount} ACTION" });
                     break;
+                case OpenKind.Launch:
+                    for (int i = 0; i < card.Amount && Hangar > 0 && CraftOut(OpenSide.Player) < MaxCraftOut; i++)
+                    {
+                        if (Spawn(src, PlayerCraft) == null) break;
+                        Hangar--;
+                    }
+                    break;
+                case OpenKind.Sortie:
+                    Sortie = true;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Text = "SORTIE" });
+                    break;
                 case OpenKind.Overcharge:
                     src.Overcharge += card.Amount;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = card.Amount, Text = $"NEXT SHOT +{card.Amount}" });
@@ -624,13 +661,17 @@ namespace Silence.Core.Open
             CheckHeat();
             if (CheckOver()) return;
             foreach (var s in Ships)
-                if (s.Alive && s.Side == OpenSide.Player) Move(s, s.Speed * OpenMath.Span, s.StartHeading);
+                if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft) Move(s, s.Speed * OpenMath.Span, s.StartHeading);
+            FlyCraft(OpenSide.Player);
+            if (CheckOver()) return;
             FlyMissiles(OpenSide.Player);
             if (CheckOver()) return;
 
-            foreach (var s in Ships)
+            // by index: a carrier's launch adds ships to the list
+            for (int i = 0, count = Ships.Count; i < count; i++)
             {
-                if (!s.Alive || s.Side != OpenSide.Enemy) continue;
+                var s = Ships[i];
+                if (!s.Alive || s.Side != OpenSide.Enemy || s.IsCraft) continue;
                 Regen(s);
                 if (s.StunnedThroughTurn >= Turn) continue;
                 OpenAi.Fire(this, s);
@@ -639,18 +680,20 @@ namespace Silence.Core.Open
             // every enemy picks its course, then the whole enemy fleet moves together, then your guards fire
             foreach (var s in Ships)
             {
-                if (!s.Alive || s.Side != OpenSide.Enemy) continue;
+                if (!s.Alive || s.Side != OpenSide.Enemy || s.IsCraft) continue;
                 s.StartHeading = s.Heading;
                 s.StartSpeed = s.Speed;
                 OpenAi.Manoeuvre(this, s);
             }
             foreach (var s in Ships)
-                if (s.Alive && s.Side == OpenSide.Enemy) Move(s, s.Speed * OpenMath.Span, s.StartHeading);
+                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) Move(s, s.Speed * OpenMath.Span, s.StartHeading);
             foreach (var s in Ships)
             {
-                if (s.Alive && s.Side == OpenSide.Enemy) CheckGuards(s);
+                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) CheckGuards(s);
                 if (CheckOver()) return;
             }
+            FlyCraft(OpenSide.Enemy);
+            if (CheckOver()) return;
             FlyMissiles(OpenSide.Enemy);
             BreakOff();
             if (CheckOver()) return;
@@ -683,7 +726,11 @@ namespace Silence.Core.Open
             }
             MarkedId = -1;
             MarkBonus = 0;
+            Sortie = false;
             Log.Add(new OpenEvent { Kind = OpenEventKind.TurnStarted, Amount = Turn, ShipId = -1, TargetId = -1 });
+            // every enemy declares what it will fire at, so you can see it coming
+            foreach (var s in Ships)
+                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) OpenAi.Plan(this, s);
             while (Hand.Count < HandSize)
             {
                 if (DrawPile.Count == 0)
@@ -696,6 +743,89 @@ namespace Silence.Core.Open
                 Hand.Add(DrawPile[DrawPile.Count - 1]);
                 DrawPile.RemoveAt(DrawPile.Count - 1);
             }
+        }
+
+        public int CraftOut(OpenSide side)
+        {
+            int n = 0;
+            foreach (var s in Ships)
+                if (s.Alive && s.IsCraft && s.Side == side) n++;
+            return n;
+        }
+
+        /// <summary>A craft from a template, beside a ship, on the first clear spot round it; null when there is none.</summary>
+        public OpenShip Spawn(OpenShip from, OpenShip template)
+        {
+            for (int k = 0; k < 8; k++)
+            {
+                var at = OpenMath.Step(from.Pos, OpenMath.Norm(from.Heading + 90 + k * 45), from.Radius + template.Radius + 400);
+                bool clear = Math.Abs(at.X) < HalfWidth - template.Radius && Math.Abs(at.Y) < HalfHeight - template.Radius;
+                foreach (var o in Ships)
+                    if (o.Alive && OpenMath.Dist(o.Pos, at) < o.Radius + template.Radius + 200) clear = false;
+                foreach (var r in Rocks)
+                    if (OpenMath.Dist(r.Pos, at) < r.Radius + template.Radius + 200) clear = false;
+                if (!clear) continue;
+                var c = new OpenShip
+                {
+                    Name = template.Name, Art = template.Art, Side = from.Side, IsCraft = true, Radius = template.Radius,
+                    Hull = template.MaxHull, MaxHull = template.MaxHull, Move = template.Move, Armor = new int[4], Heading = from.Heading,
+                };
+                foreach (var w in template.Weapons)
+                    c.Weapons.Add(new OpenWeapon { Name = w.Name, Fore = true, Sides = true, Aft = true, Range = w.Range, Damage = w.Damage, Source = "craft" });
+                c.Id = Ships.Count;
+                c.Pos = at;
+                Ships.Add(c);
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Spawned, ShipId = c.Id, TargetId = from.Id, From = from.Pos, To = at });
+                return c;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// When a side's turn ends its craft fly: each toward the marked enemy if there is one, else the nearest enemy
+        /// ship (the flagship first for the enemy's), up to its move, and attacks it from close in. A sortie doubles it.
+        /// </summary>
+        void FlyCraft(OpenSide side)
+        {
+            int count = Ships.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var c = Ships[i];
+                if (!c.Alive || !c.IsCraft || c.Side != side || c.Weapons.Count == 0) continue;
+                var target = side == OpenSide.Player && MarkedId >= 0 && Get(MarkedId).Alive ? Get(MarkedId) : CraftTarget(c);
+                if (target == null) continue;
+                bool sortie = side == OpenSide.Player && Sortie;
+                int move = sortie ? c.Move * 3 / 2 : c.Move;
+                int gap = OpenMath.Dist(c.Pos, target.Pos) - target.Radius - c.Radius - CraftReach / 2;
+                int go = Math.Max(0, Math.Min(move, gap));
+                if (go > 0)
+                {
+                    var from = c.Pos;
+                    c.Heading = OpenMath.Bearing(c.Pos, target.Pos);
+                    c.Pos = OpenMath.Toward(c.Pos, target.Pos, go);
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = c.Id, TargetId = -1, From = from, To = c.Pos, Path = new[] { from, c.Pos } });
+                }
+                if (OpenMath.Dist(c.Pos, target.Pos) - target.Radius - c.Radius > CraftReach) continue;
+                for (int a = 0; a < (sortie ? 2 : 1) && target.Alive; a++)
+                    Hit(c.Pos, c.Id, c.Weapons[0].Damage, c.Weapons[0].Name, target, false, "craft");
+                if (side == OpenSide.Enemy) CheckGuards(c);
+                if (CheckOver()) return;
+            }
+        }
+
+        OpenShip CraftTarget(OpenShip c)
+        {
+            OpenShip best = null;
+            long bestScore = long.MaxValue;
+            foreach (var t in Ships)
+            {
+                if (!t.Alive || t.Side == c.Side || t.IsCraft) continue;
+                long score = OpenMath.Dist(c.Pos, t.Pos) - (c.Side == OpenSide.Enemy && t.Flagship ? 6000 : 0);
+                if (score >= bestScore) continue;
+                bestScore = score;
+                best = t;
+            }
+            return best;
         }
 
         /// <summary>Each arc's shields come back (not in an ion storm); any extra over the most it holds goes.</summary>
@@ -934,7 +1064,7 @@ namespace Silence.Core.Open
             bool player = false, enemy = false;
             foreach (var s in Ships)
             {
-                if (!s.Alive) continue;
+                if (!s.Alive || s.IsCraft) continue;
                 if (s.Side == OpenSide.Player) player = true;
                 else enemy = true;
             }

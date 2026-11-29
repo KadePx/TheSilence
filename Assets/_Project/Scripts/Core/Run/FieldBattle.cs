@@ -31,6 +31,11 @@ namespace Silence.Core.Run
             if (Hazards.Name(hazard) != "") b.Title = $"{enc.Name} - {Hazards.Name(hazard)}";
             b.NoShieldRegen = hazard == "ion_storm";
             b.FirstTurnCommand = RunRules.RelicSum(r, c, x => x.FirstTurnCommand);
+            // craft: what is in your hangar, and what each side launches
+            b.Hangar = r.Darts;
+            b.PlayerCraft = Ship(UnitLibrary.Get(c.Faction.CraftUnit), OpenSide.Player);
+            b.EnemyCraft = Ship(UnitLibrary.Get(c.Faction.EnemyCraftUnit), OpenSide.Enemy);
+            foreach (var w in b.EnemyCraft.Weapons) w.Damage = Math.Max(1, w.Damage * cfg.FieldEnemyDamagePercent / 100);
             // officers fit for duty, as the hex battle reads them
             var fit = r.Flagship.Alive ? r.Officers.Where(o => !o.Wounded).Select(o => c.Officer(o.Id)).ToList() : new List<OfficerDef>();
 
@@ -152,6 +157,7 @@ namespace Silence.Core.Run
                 Outcome = b.Outcome == OpenOutcome.Victory ? BattleOutcome.Victory : b.Outcome == OpenOutcome.Defeat ? BattleOutcome.Defeat : BattleOutcome.Withdrawal,
                 Turns = b.Turn,
                 Ordinals = b.Ordinals >= 0 ? b.Ordinals : r.Ordinals,
+                Darts = b.Hangar >= 0 ? b.Hangar + b.CraftOut(OpenSide.Player) : -1,
                 OrdinalsExpended = b.OrdinalsExpended,
                 Hull = Enumerable.Repeat(-1, r.Ships.Count).ToArray(),
             };
@@ -191,10 +197,27 @@ namespace Silence.Core.Run
                 Agility = craft || hull < 16 ? 135 : spec.MaxSpeed <= 1 ? 45 : 90,
             };
             for (int i = 0; i < 4; i++) s.Armor[i] = spec.Armor[i];
+            if (craft)
+            {
+                // a craft: no facing, flies its move toward its target and attacks from close in
+                s.IsCraft = true;
+                s.Art = ""; // drawn as a marker until craft have field art (pivot step 7)
+                s.Move = Math.Max(2, spec.Move) * HexSpan;
+                s.Weapons.Add(new OpenWeapon { Name = spec.Name, Fore = true, Sides = true, Aft = true, Range = OpenBattle.CraftReach, Damage = Math.Max(1, spec.AttackDamage), Source = "craft" });
+                return s;
+            }
             if (side == OpenSide.Enemy)
             {
                 s.Weapons.AddRange(Weapons(spec));
                 s.Broadsider = s.Weapons.Any(w => w.Sides) && !s.Weapons.Any(w => w.Fore && !w.Missile);
+                // a carrier launches craft every turn round its cycle
+                var launch = spec.Cycle.FirstOrDefault(x => x.Kind == IntentKind.LaunchCraft);
+                if (launch != null)
+                {
+                    s.Launches = Math.Max(1, launch.Amount);
+                    s.LaunchEvery = Math.Max(1, spec.Cycle.Length - 1);
+                    s.LaunchWait = Array.IndexOf(spec.Cycle, launch);
+                }
             }
             return s;
         }
@@ -223,15 +246,13 @@ namespace Silence.Core.Run
                     Damage = Math.Max(2, (g.Sum(x => x.Amount) + len - 1) / len),
                 };
             }
-            var launch = spec.Cycle.FirstOrDefault(x => x.Kind == IntentKind.LaunchTorpedo || x.Kind == IntentKind.LaunchCraft);
+            // torpedoes fly as missiles; launched craft are craft (see Ship)
+            if (spec.Cycle.Any(x => x.Kind == IntentKind.LaunchCraft)) any = true;
+            var launch = spec.Cycle.FirstOrDefault(x => x.Kind == IntentKind.LaunchTorpedo);
             if (launch != null)
             {
                 any = true;
-                yield return new OpenWeapon
-                {
-                    Name = launch.Kind == IntentKind.LaunchTorpedo ? "Torpedoes" : "Strike craft", Missile = true, Range = 26000, Speed = 8000,
-                    Damage = launch.Kind == IntentKind.LaunchTorpedo ? 5 : 3 * Math.Max(1, launch.Amount), Reload = len,
-                };
+                yield return new OpenWeapon { Name = "Torpedoes", Missile = true, Range = 26000, Speed = 8000, Damage = 5, Reload = len, Source = "other" };
             }
             if (!any) yield return new OpenWeapon { Name = "Point guns", Fore = true, Sides = true, Range = 3000, Damage = 3 };
         }
@@ -290,6 +311,11 @@ namespace Silence.Core.Run
                 case "precision_edict": case "spotter_data": return OpenContent.ConcentrateFire();
                 case "hold_the_line": return OpenContent.HoldTheLine();
                 case "council_vote": case "decimation_order": return OpenContent.Rally();
+                case "dart_sortie": return new OpenCard
+                {
+                    Art = d.Id, Name = d.Name, Kind = OpenKind.Sortie, Type = CardType.Order, Cost = Math.Max(0, d.Cost),
+                    Text = "Your craft fly half again as far this turn and attack twice.",
+                };
             }
             return null;
         }
@@ -329,6 +355,11 @@ namespace Silence.Core.Run
                         }
                         return gun;
                     }
+                    case LaunchDartsEffect l: return new OpenCard
+                    {
+                        Art = d.Id, Name = d.Name, Kind = OpenKind.Launch, Type = d.Type, Cost = Math.Max(1, Math.Min(2, d.Cost)), Amount = l.Count,
+                        Text = $"Launch {l.Count} craft from the hangar beside this ship (at most {OpenBattle.MaxCraftOut} out). They fly at the nearest enemy, or the marked one, when the turn ends.",
+                    };
                     case SalvoEffect s: return Gun(d, s.Damage * Math.Max(1, s.Hits), Arc.Fore | Arc.Port | Arc.Starboard, s.Range, s.Heat, true);
                     case BurstEffect s: return Gun(d, s.Damage, Arc.Fore | Arc.Port | Arc.Starboard, s.Range, s.Heat, false);
                     case ShieldAllArcsEffect s: return Simple(d, OpenKind.Shields, Math.Min(4, s.Amount), $"+{Math.Min(4, s.Amount)} shields until your next turn. Rests a turn.", 1);

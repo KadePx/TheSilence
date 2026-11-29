@@ -160,7 +160,7 @@ namespace Silence.View
 
             var bottom = Ui.Plate(root, "Bottom", 0, 770, Ui.RefW, 310);
             // the fleet's command, which pays for orders, and the orders deck, in a well of their own
-            var cmd = Ui.Well(bottom.transform, "Command", 1478, 38, 150, 118).transform;
+            var cmd = Ui.Well(bottom.transform, "Command", 1478, 38, 150, 150).transform;
             Ui.Stamp(cmd, "Command", 12, 12, 12, 126, 14, TextAlignmentOptions.Left, CommandCol);
             for (int i = 0; i < 4; i++)
             {
@@ -168,7 +168,7 @@ namespace Silence.View
                 sockets.Add(Ui.Img(cmd, "Socket", Skin.PipOutline, px, py, 26, 26, Skin.BrassDark));
                 pips.Add(Ui.Img(cmd, "Pip", Skin.Pip, px + 3, py + 3, 20, 20, CommandCol));
             }
-            deckLabel = Ui.Label(cmd, "", Skin.Stencil, 12, Muted, 12, 64, 126, 50);
+            deckLabel = Ui.Label(cmd, "", Skin.Stencil, 12, Muted, 12, 64, 126, 78);
             handRoot = Ui.Box(root, "Hand", 0, 0, Ui.RefW, Ui.RefH);
             descRoot = Ui.Box(root, "Description", 0, 0, Ui.RefW, Ui.RefH);
             endGlow = Ui.Img(bottom.transform, "Ready", Skin.Frame, 1658, 110, 236, 88, Skin.Good, true);
@@ -203,11 +203,7 @@ namespace Silence.View
             // Terrain is part of the projection: one hue, see-through.
             foreach (var r in battle.Rocks)
                 rockImages.Add(Ui.Img(spriteRoot, r.Name, ArtLibrary.Instance.Sprite(r.Art), 0, 0, 10, 10, new Color(0.5f, 0.92f, 1f, 0.72f)));
-            foreach (var ship in battle.Ships)
-            {
-                var sh = new Shown { Ghost = Ui.Img(spriteRoot, ship.Name + " ghost", null, 0, 0, 10, 10, new Color(0.7f, 0.95f, 1f, 0.38f)), Img = Ui.Img(spriteRoot, ship.Name, null, 0, 0, 10, 10) };
-                shown.Add(sh);
-            }
+            EnsureShown(true);
             scale = 1;
             U = BaseU;
             camF = Vector2.zero;
@@ -219,8 +215,27 @@ namespace Silence.View
             Refresh();
         }
 
+        /// <summary>
+        /// A view entry for every ship in the battle. Craft launched during a turn are added to the battle before their
+        /// launch is played back, so their entries start hidden (<paramref name="alive"/> false) until then.
+        /// </summary>
+        void EnsureShown(bool alive)
+        {
+            while (shown.Count < battle.Ships.Count)
+            {
+                var ship = battle.Ships[shown.Count];
+                var sh = new Shown { Ghost = Ui.Img(spriteRoot, ship.Name + " ghost", null, 0, 0, 10, 10, new Color(0.7f, 0.95f, 1f, 0.38f)), Img = Ui.Img(spriteRoot, ship.Name, null, 0, 0, 10, 10) };
+                sh.Pos = new Vector2(ship.Pos.X, ship.Pos.Y);
+                sh.Heading = ship.Heading;
+                sh.Hull = ship.Hull;
+                sh.Alive = alive && ship.Alive;
+                shown.Add(sh);
+            }
+        }
+
         void SyncShown()
         {
+            EnsureShown(true);
             for (int i = 0; i < shown.Count; i++)
             {
                 var ship = battle.Ships[i];
@@ -366,6 +381,24 @@ namespace Silence.View
             for (int i = 0; i < rockImages.Count; i++) order.Add((battle.Rocks[i].Pos.X + battle.Rocks[i].Pos.Y, rockImages[i].transform));
             int index = 0;
             foreach (var o in order.OrderBy(o => o.y)) o.t.SetSiblingIndex(index++);
+        }
+
+        /// <summary>A craft: a small arrowhead floating low over the table, pointing where it flies, with its hull as pips.</summary>
+        void DrawCraft(Shown sh, OpenShip ship, Color col, bool hover)
+        {
+            var c = P(sh.Pos) - new Vector2(0f, Hover * 0.5f);
+            var tip = P(Polar(sh.Pos, sh.Heading, 700f)) - new Vector2(0f, Hover * 0.5f);
+            var dir = (tip - c).normalized;
+            var side = new Vector2(-dir.y, dir.x);
+            float s = 7f * scale;
+            var nose = c + dir * s * 1.6f;
+            var left = c - dir * s + side * s;
+            var right = c - dir * s - side * s;
+            var tail = c - dir * s * 0.4f;
+            over.Quad(nose, left, tail, right, hover ? Color.white : col);
+            under.Line(P(sh.Pos), c, 1f, new Color(Holo.r, Holo.g, Holo.b, 0.5f));
+            Ring(under, sh.Pos, ship.Radius, new Color(col.r, col.g, col.b, 0.5f), 1f, 2);
+            for (int k = 0; k < sh.Hull; k++) over.Rect(c.x - sh.Hull * 3f + k * 6f, c.y + s + 6f, 4, 3, Skin.Good);
         }
 
         /// <summary>Corner brackets round a point on screen: the steered ship's selection mark.</summary>
@@ -545,6 +578,21 @@ namespace Silence.View
                 Ring(under, c0, cl.Radius, new Color(Hazard.r, Hazard.g, Hazard.b, 0.55f), 1f, 3);
             }
 
+            // what each enemy has declared it will fire at: a faint red line to the ship it aims at
+            if (!busy && mode != Mode.Over)
+                foreach (var en in battle.Ships)
+                {
+                    if (!en.Alive || en.Side != OpenSide.Enemy || en.IsCraft || en.Id >= shown.Count || !shown[en.Id].Alive) continue;
+                    var top = Model(shown[en.Id].Pos) + new Vector2(0f, -en.Radius * U * 0.9f - 26f);
+                    if (en.IntentTargetId >= 0 && battle.Get(en.IntentTargetId).Alive)
+                    {
+                        var aim = shown[en.IntentTargetId];
+                        under.Dashed(P(shown[en.Id].Pos), P(aim.Pos), en.Id == hoverShip ? 2f : 1f, new Color(EnemyCol.r, EnemyCol.g, EnemyCol.b, en.Id == hoverShip ? 0.9f : 0.45f), 10f, 8f);
+                        Callout(top, $"{en.IntentText.ToUpperInvariant()} AT {CallSign(battle.Get(en.IntentTargetId))}", EnemyCol);
+                    }
+                    else if (en.IntentText != "" && en.IntentText != "CLOSING") Callout(top, en.IntentText, EnemyCol);
+                }
+
             for (int i = 0; i < shown.Count; i++)
             {
                 var sh = shown[i];
@@ -552,6 +600,11 @@ namespace Silence.View
                 var ship = battle.Ships[i];
                 var col = ship.Side == OpenSide.Player ? PlayerCol : EnemyCol;
                 int heading = sh.Heading;
+                if (ship.IsCraft)
+                {
+                    DrawCraft(sh, ship, col, i == hoverShip);
+                    continue;
+                }
                 Ring(under, sh.Pos, ship.Radius, i == hoverShip ? Color.white : col, 2f);
                 if (ship.Side == OpenSide.Player && !busy)
                 {
@@ -769,7 +822,8 @@ namespace Silence.View
                 pips[i].gameObject.SetActive(i < battle.Command);
             }
             deckLabel.text = $"{battle.Command} OF {battle.MaxCommand} LEFT\nDECK {battle.DrawPile.Count}  DISCARD {battle.Discard.Count}"
-                + (battle.Ordinals >= 0 ? $"\n<color=#{Gloss.CrewColour}>{battle.CrewName.ToUpperInvariant()} {battle.Ordinals}</color>" : "");
+                + (battle.Ordinals >= 0 ? $"\n<color=#{Gloss.CrewColour}>{battle.CrewName.ToUpperInvariant()} {battle.Ordinals}</color>" : "")
+                + (battle.Hangar >= 0 ? $"\nCRAFT {battle.Hangar} IN, {battle.CraftOut(OpenSide.Player)} OUT" : "");
             endTurn.interactable = mode != Mode.Busy && mode != Mode.Over;
             int waiting = Waiting();
             bool ready = waiting == 0 && mode != Mode.Busy && mode != Mode.Over;
@@ -787,7 +841,7 @@ namespace Silence.View
             Ui.Clear(panelRoot);
             float y = 64;
             // The fleet list: the steered ship's plate is bigger, framed and lit; the others stay compact.
-            foreach (var s in battle.Ships.Where(x => x.Side == OpenSide.Player))
+            foreach (var s in battle.Ships.Where(x => x.Side == OpenSide.Player && !x.IsCraft))
             {
                 bool sel = s.Id == helm;
                 float h = sel ? 124f : 78f, x = sel ? 8f : 12f, w = sel ? 316f : 300f;
@@ -829,7 +883,7 @@ namespace Silence.View
                 }
                 y += h + 6;
             }
-            var enemies = battle.Ships.Where(x => x.Side == OpenSide.Enemy).ToList();
+            var enemies = battle.Ships.Where(x => x.Side == OpenSide.Enemy && !x.IsCraft).ToList();
             var e = Ui.Plate(panelRoot, "Enemies", 1608, 64, 300, 44 + enemies.Count * 56).transform;
             Ui.Label(e, "ENEMY SHIPS", Skin.Stencil, 12, Skin.Brass, 16, 14, 200, 14);
             float ey = 36;
@@ -868,7 +922,10 @@ namespace Silence.View
 
         // The command bar's layout: the ship card on the left, then its abilities, then the fleet orders; the
         // explanation panel runs under both rows of slots.
-        const float SlotSize = 92f, SlotStep = 100f, AbilityX = 346f, OrderX = 1170f, SlotY = 808f;
+        const float AbilityX = 346f, OrderX = 1170f, SlotY = 808f;
+        // Slots are 92 px with room to spare; a ship with more than eight abilities gets smaller ones so the row ends
+        // before the fleet orders.
+        float SlotSize = 92f, SlotStep = 100f;
         const float DescX = 346f, DescY = 954f, DescW = 1116f, DescH = 114f;
 
         /// <summary>
@@ -885,6 +942,9 @@ namespace Silence.View
 
             // ---- the steered ship: its card, then its abilities
             var ship = helm >= 0 ? battle.Ships[helm] : null;
+            int slots = ship != null && ship.Alive ? ship.Abilities.Count : 0;
+            SlotStep = slots > 8 ? Mathf.Floor((OrderX - AbilityX - 16f) / slots) : 100f;
+            SlotSize = SlotStep - 8f;
             // a hovered slot that is gone (another ship steered, the order played) explains nothing any more
             if (focus != null && !battle.Hand.Contains(focus) && (ship == null || !ship.Abilities.Contains(focus))) { focus = null; MarkFocus(-1, -1); }
             if (ship != null && ship.Alive)
@@ -918,7 +978,7 @@ namespace Silence.View
                         Chip(well.transform, targets == 0 ? "NO TARGET" : $"{targets} IN {(a.Weapon.Missile ? "RANGE" : "ARC")}", targets == 0 ? Muted : Skin.Good);
                     }
                     // names wrap onto two lines so neighbours never run together
-                    Ui.Label(handRoot, a.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Muted, x - 3, y + SlotSize + 6, SlotSize + 6, 30, TextAlignmentOptions.Top);
+                    Ui.Label(handRoot, a.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Muted, x + 1, y + SlotSize + 6, SlotSize - 2, 30, TextAlignmentOptions.Top);
                 }
             }
 
@@ -927,7 +987,7 @@ namespace Silence.View
             for (int i = 0; i < battle.Hand.Count; i++)
             {
                 var c = battle.Hand[i];
-                float x = OrderX + i * SlotStep, y = SlotY;
+                float x = OrderX + i * 100f, y = SlotY; // orders keep their spacing when abilities shrink
                 string why = battle.WhyNot(c);
                 var well = Slot(c, x, y, why == null && live);
                 int cost = battle.CostOf(c);
@@ -940,7 +1000,7 @@ namespace Silence.View
                     Ui.Fill(well.transform, "Off", 4, 4, SlotSize - 8, SlotSize - 8, new Color(0f, 0f, 0f, 0.45f));
                     Chip(well.transform, "NO COMMAND", CommandCol);
                 }
-                Ui.Label(handRoot, c.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Muted, x - 3, y + SlotSize + 6, SlotSize + 6, 30, TextAlignmentOptions.Top);
+                Ui.Label(handRoot, c.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Muted, x + SlotSize / 2f - 48f, y + SlotSize + 6, 96, 30, TextAlignmentOptions.Top);
                 handOrder.Add(c);
             }
             DrawDescription();
@@ -975,6 +1035,7 @@ namespace Silence.View
                 case OpenKind.Vent: text = "-" + c.Amount; col = Skin.Warn; break;
                 case OpenKind.Mark: case OpenKind.Overcharge: text = "+" + c.Amount; col = Skin.Bad; break;
                 case OpenKind.Rally: text = "+" + c.Amount; col = ActionCol; break;
+                case OpenKind.Launch: text = "+" + c.Amount; col = PlayerCol; break;
             }
             if (text == null) return;
             Ui.Fill(well, "Effect", SlotSize - 30, 24, 26, 18, ChipBg);
@@ -997,6 +1058,7 @@ namespace Silence.View
             if (s.AP < System.Math.Max(1, a.Cost)) return "NO ACTIONS";
             if (a.Heat > 0 && s.Heat + a.Heat > s.HeatCap) return "TOO HOT";
             if (a.Kind == OpenKind.Burn) return "NO ROOM";
+            if (a.Kind == OpenKind.Launch) return battle.Hangar <= 0 ? "EMPTY" : "MAX OUT";
             return "NOT NOW";
         }
 
@@ -1061,6 +1123,10 @@ namespace Silence.View
             if (c.IsOrder) return "Fleet orders come from the fleet's deck: three are dealt each turn, paid with Command.";
             switch (c.Kind)
             {
+                case OpenKind.Launch:
+                    return "When the turn ends its craft fly at the marked enemy, or the nearest, and attack from close in.";
+                case OpenKind.Sortie:
+                    return "Mark an enemy first to send them all at it.";
                 case OpenKind.Fire when c.Weapon != null && c.Weapon.Missile:
                     return $"The salvo flies {c.Weapon.Speed / 1000} spans a turn and homes in. Wrecks in its path stop it.";
                 case OpenKind.Fire:
@@ -1248,7 +1314,7 @@ namespace Silence.View
 
             if (mode == Mode.Idle)
             {
-                if (click && hit >= 0 && battle.Ships[hit].Side == OpenSide.Player)
+                if (click && hit >= 0 && battle.Ships[hit].Side == OpenSide.Player && !battle.Ships[hit].IsCraft)
                 {
                     helm = hit;
                     helmPreview = -1;
@@ -1286,7 +1352,7 @@ namespace Silence.View
             for (int i = 0; i < shown.Count; i++)
             {
                 var s = battle.Ships[i];
-                if (!shown[i].Alive || s.Side != OpenSide.Player) continue;
+                if (!shown[i].Alive || s.Side != OpenSide.Player || s.IsCraft) continue;
                 var end = battle.DriftEnd(s, out _);
                 float d = Mathf.Min((shown[i].Pos - p).magnitude, (new Vector2(end.X, end.Y) - p).magnitude);
                 if (d > s.Radius * 1.6f + 500f || d >= best) continue;
@@ -1376,14 +1442,14 @@ namespace Silence.View
         void PickHelm()
         {
             if (helm >= 0 && helm < shown.Count && battle.Ships[helm].Alive) return;
-            var flag = battle.Ships.FirstOrDefault(x => x.Alive && x.Side == OpenSide.Player && x.Flagship) ?? battle.Ships.FirstOrDefault(x => x.Alive && x.Side == OpenSide.Player);
+            var flag = battle.Ships.FirstOrDefault(x => x.Alive && x.Side == OpenSide.Player && x.Flagship) ?? battle.Ships.FirstOrDefault(x => x.Alive && x.Side == OpenSide.Player && !x.IsCraft);
             helm = flag != null ? flag.Id : -1;
         }
 
         /// <summary>A ship still to act this turn: alive, yours, with actions left, not on guard, not marked Done, and with something it can do.</summary>
         bool Waiting(OpenShip s)
         {
-            if (!s.Alive || s.Side != OpenSide.Player || s.Guarding || doneShips.Contains(s.Id)) return false;
+            if (!s.Alive || s.Side != OpenSide.Player || s.IsCraft || s.Guarding || doneShips.Contains(s.Id)) return false;
             battle.DriftEnd(s, out var stop);
             if (stop != Stop.None) return true; // its course runs into something
             return s.AP > 0 && s.Abilities.Any(a => a.Kind == OpenKind.Fire && battle.WhyNot(s, a) == null && TargetList(s, a).Count > 0);
@@ -1398,7 +1464,7 @@ namespace Silence.View
         /// <summary>The next ship in fleet order (after the steered one) that is still to act; any ship of yours if none is.</summary>
         void NextHelm()
         {
-            var mine = battle.Ships.Where(x => x.Alive && x.Side == OpenSide.Player).ToList();
+            var mine = battle.Ships.Where(x => x.Alive && x.Side == OpenSide.Player && !x.IsCraft).ToList();
             if (mine.Count == 0) return;
             int i = Mathf.Max(0, mine.FindIndex(x => x.Id == helm));
             for (int k = 1; k <= mine.Count; k++)
@@ -1509,6 +1575,7 @@ namespace Silence.View
             while (logCursor < battle.Log.Count)
             {
                 var e = battle.Log[logCursor++];
+                EnsureShown(false);
                 var sh = e.ShipId >= 0 ? shown[e.ShipId] : null;
                 switch (e.Kind)
                 {
@@ -1616,6 +1683,14 @@ namespace Silence.View
                         Floater(P(sh.Pos) + new Vector2(0, -70), e.Amount > 0 ? $"HIT {e.Text.ToUpperInvariant()}  -{e.Amount}" : "STOPPED AT THE EDGE", Skin.Bad, 12);
                         Sfx.Play("sfx_hit");
                         yield return new WaitForSeconds(0.4f);
+                        break;
+                    case OpenEventKind.Spawned:
+                        sh.Pos = new Vector2(e.To.X, e.To.Y);
+                        sh.Hull = battle.Ships[e.ShipId].MaxHull;
+                        sh.Alive = true;
+                        Floater(P(sh.Pos) + new Vector2(0, -30), "LAUNCHED", battle.Ships[e.ShipId].Side == OpenSide.Player ? PlayerCol : Skin.Bad, 12);
+                        Redraw();
+                        yield return new WaitForSeconds(0.12f);
                         break;
                     case OpenEventKind.Critical:
                         Floater(Model(sh.Pos) + new Vector2(0, -96), "CRITICAL  " + e.Text, Skin.Bad, 12);

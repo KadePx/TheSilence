@@ -242,14 +242,19 @@ from the first node to the gate, headless and on screen, the rest is filling in.
 
 ### Step 2. The battle rules, up to the game's
 
-Status (2026-11-28): **mostly done.** On the field now: shields on each of four arcs; heat may go past the cap, and a
+Status (2026-11-28): **done.** On the field now: shields on each of four arcs; heat may go past the cap, and a
 ship still over it at the end of your turn starts a fire (a Fire on Deck card), four over is Reactor Strain (6 hull);
 5 or more hull in one hit is a critical (d6: engine hit, or a junk card on your ships), and crits on the flagship
 wound officers after the fight; a nemesis commander breaks off at its line after the enemy has acted, its damage is
 tallied by source so it adapts, and its lance ward and refits carry over; ion storms stop shield regeneration, nebulae
 put clouds on the field that cut a span off any shot from or into them; Ordinals come into the fight, Expend spends
 them (a toggle while aiming, key E), and at 0 every order costs 1 more; relics, officers and the nemesis hail apply.
-Still to do: craft (darts and gunships as small units) and enemy intents shown on the field.
+Craft are small units: launched from the hangar by an ability (at most four out a side), they fly at the marked
+enemy or the nearest when their side's turn ends and attack from close in; a sortie sends them further and twice; enemy
+carriers launch theirs every turn round their cycle; craft never decide a battle; the darts left come back to the run.
+Each enemy declares at the start of your turn what it will fire at (a red line and a label on the table), and keeps to it
+if a gun still bears when its turn comes. Left for later: commanding craft one by one, Combat Patrol, flak, and field art
+for craft (they are drawn as small arrowheads).
 
 Port into `Core/Open`, each with tests ported from the hex suite: four-arc shields and armor; crits that leave scars;
 the heat cap and Reactor Strain; craft as small units; hazards as zones (ion storm, nebula clouds, dense fields); enemy

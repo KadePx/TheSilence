@@ -1139,3 +1139,20 @@ Screenshot: `ArtSource/Screenshots/field_rules_expend.png`. On the field now, as
   hull 120 / 135 percent: Ascendancy 30%, Concord 43% over 40 seeds (hex 28% and 40%).
 - 278 EditMode tests pass (12 new in `OpenRulesTests`, two prototype tests updated for the new rules). Still to do in
   step 2: craft as small units, and enemy intents on the field. Checked in Play Mode by script, not by hand.
+
+### Pivot step 2 finished: craft and enemy intents (2026-11-28)
+
+Screenshot: `ArtSource/Screenshots/field_craft_intents.png`.
+- **Craft are small units.** Launch Darts and Launch Wing are abilities that put craft beside the ship from the hangar
+  (at most four out a side). When their side's turn ends, craft fly up to their move at the marked enemy, or the nearest,
+  and attack from close in from any side; Dart Sortie is a fleet order that sends them half again as far and attacks
+  twice. Enemy carriers launch gunships or darts every turn round their old intent cycle (no longer missiles). Craft
+  never decide a battle (a side with only craft left has lost), and the darts in the hangar plus those still out go back
+  to the run. On the table they are small arrowheads in the side's colour with hull pips, until they have art.
+- **Enemies declare their aim.** At the start of your turn each enemy picks the best shot it has from where it is; a
+  faint red line and a label ("FORE GUNS 7 AT OU") show it. When its turn comes it fires at that ship if any gun still
+  bears, else at the best target it has. Without a shot it says so if it is about to launch or fire missiles.
+- **Screen:** a ship with more than eight abilities gets narrower slots so the row ends before the fleet orders; names
+  under slots stay inside their slot; the command box shows craft in the hangar and out.
+- Bot runs over 40 seeds: Ascendancy 35%, Concord 40% (hex 28% and 40%), so no retune. 285 EditMode tests pass (7 new).
+  Checked in Play Mode by script, not by hand. Left for later: commanding craft one by one, Combat Patrol, flak.

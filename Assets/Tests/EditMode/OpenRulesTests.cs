@@ -182,6 +182,131 @@ namespace Silence.Tests
             Assert.AreEqual(b.MaxCommand, b.Command);
         }
 
+        static OpenShip Dart() => new OpenShip
+        {
+            Name = "Dart", Art = "craft", Side = OpenSide.Player, IsCraft = true, Radius = 300, Hull = 2, MaxHull = 2, Move = 6000,
+            Weapons = { new OpenWeapon { Name = "Dart", Fore = true, Sides = true, Aft = true, Range = OpenBattle.CraftReach, Damage = 2, Source = "craft" } },
+        };
+
+        static OpenCard LaunchDarts() => new OpenCard { Name = "Launch Darts", Kind = OpenKind.Launch, Cost = 1, Amount = 2 };
+
+        [Test]
+        public void LaunchingPutsCraftBesideTheShipFromTheHangar()
+        {
+            var b = Duel(out var flag, out var target);
+            target.Pos = new Vec(15000, 0);
+            b.Hangar = 5;
+            b.PlayerCraft = Dart();
+            b.Start();
+            var launch = b.Grant(flag, LaunchDarts());
+            Assert.IsNull(b.Use(flag.Id, launch, OpenChoice.None));
+            Assert.AreEqual(3, b.Hangar);
+            Assert.AreEqual(2, b.CraftOut(OpenSide.Player));
+            var craft = b.Ships.Where(s => s.IsCraft).ToList();
+            Assert.IsTrue(craft.All(c => c.Side == OpenSide.Player && OpenMath.Dist(c.Pos, flag.Pos) < 3000), "beside the ship");
+            flag.AP = 3;
+            launch.Wait = 0;
+            Assert.IsNull(b.Use(flag.Id, launch, OpenChoice.None));
+            Assert.AreEqual(OpenBattle.MaxCraftOut, b.CraftOut(OpenSide.Player));
+            flag.AP = 3;
+            StringAssert.Contains("already out", b.WhyNot(flag, launch));
+        }
+
+        [Test]
+        public void CraftFlyAtTheNearestEnemyAndAttackFromCloseIn()
+        {
+            var b = Duel(out var flag, out var target);
+            target.Pos = new Vec(7000, 0);
+            target.MaxSpeed = 0;
+            b.Hangar = 2;
+            b.PlayerCraft = Dart();
+            b.Start();
+            var dart = b.Spawn(flag, b.PlayerCraft);
+            b.EndTurn();
+            Assert.LessOrEqual(OpenMath.Dist(dart.Pos, target.Pos) - target.Radius - dart.Radius, OpenBattle.CraftReach, "it closed in");
+            Assert.AreEqual(28, target.Hull, "and hit for 2");
+            Assert.IsTrue(b.CommanderDamage.Count == 0);
+        }
+
+        [Test]
+        public void ASortieSendsCraftFurtherAndHitsTwice()
+        {
+            var b = Duel(out var flag, out var target);
+            target.Pos = new Vec(9000, 0);
+            target.MaxSpeed = 0;
+            b.PlayerCraft = Dart();
+            b.Start();
+            b.Spawn(flag, b.PlayerCraft);
+            var sortie = b.AddOrder(new OpenCard { Name = "Dart Sortie", Kind = OpenKind.Sortie, Cost = 1 });
+            b.Hand.Add(sortie);
+            b.DrawPile.Remove(sortie);
+            Assert.IsNull(b.Play(sortie.Id, OpenChoice.None));
+            b.EndTurn();
+            Assert.AreEqual(26, target.Hull, "two hits of 2");
+        }
+
+        [Test]
+        public void CraftAloneDoNotKeepASideInTheFight()
+        {
+            var b = Duel(out var flag, out var target);
+            b.PlayerCraft = Dart();
+            b.Start();
+            b.Spawn(flag, b.PlayerCraft);
+            flag.Hull = 0;
+            b.EndTurn();
+            Assert.AreEqual(OpenOutcome.Defeat, b.Outcome);
+        }
+
+        [Test]
+        public void ACarrierLaunchesCraftWhenItsDecksAreReady()
+        {
+            var b = new OpenBattle(1);
+            var flag = b.Add(OpenContent.Flagship(), -15000, 0, 0, 0);
+            var carrier = b.Add(Sitter(), 15000, 0, 180, 0);
+            carrier.Launches = 2;
+            carrier.LaunchEvery = 2;
+            b.EnemyCraft = Dart();
+            b.EnemyCraft.Side = OpenSide.Enemy;
+            b.Start();
+            b.EndTurn();
+            Assert.AreEqual(2, b.CraftOut(OpenSide.Enemy));
+            Assert.IsTrue(b.Ships.Where(s => s.IsCraft).All(s => s.Side == OpenSide.Enemy));
+            Assert.AreEqual(2, carrier.LaunchWait, "then it waits");
+        }
+
+        [Test]
+        public void EnemiesDeclareTheirAimAndKeepToIt()
+        {
+            var b = new OpenBattle(1);
+            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            var frigate = b.Add(OpenContent.Frigate("Near"), 2000, 4000, 0, 0);
+            var cruiser = b.Add(OpenContent.Cruiser(), 4500, 0, 90, 0); // broadside toward the flagship
+            b.Start();
+            Assert.GreaterOrEqual(cruiser.IntentTargetId, 0, "it says what it will shoot");
+            StringAssert.Contains(" ", cruiser.IntentText);
+            int aim = cruiser.IntentTargetId;
+            b.EndTurn();
+            Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.Fired && e.ShipId == cruiser.Id && e.TargetId == aim), "and shoots it");
+        }
+
+        [Test]
+        public void TheRunsDartsComeBackFromTheField()
+        {
+            var c = ContentLoader.Load();
+            var r = RunRules.NewRun(5, c);
+            r.Field = true;
+            RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
+            var b = FieldBattle.Build(r, c);
+            Assert.AreEqual(r.Darts, b.Hangar);
+            Assert.IsTrue(b.Ships[0].Abilities.Any(a => a.Kind == OpenKind.Launch), "the dart hangar's card is a launch ability");
+            b.Start();
+            b.Spawn(b.Ships[0], b.PlayerCraft);
+            b.Hangar -= 1;
+            foreach (var e in b.Ships.Where(s => s.Side == OpenSide.Enemy)) e.Hull = 0;
+            b.EndTurn();
+            Assert.AreEqual(r.Darts, FieldBattle.Result(b, r).Darts, "the hangar plus what is still out");
+        }
+
         [Test]
         public void TheRunGetsTheFieldsJunkCritsCrewAndCommander()
         {

@@ -87,6 +87,14 @@ namespace Silence.Core.Open
         public static Vec Step(Vec from, int heading, int distance)
             => new Vec(from.X + Cos(heading) * distance / 1000, from.Y + Sin(heading) * distance / 1000);
 
+        /// <summary>A point a distance along the straight line from one point to another (no further than the other).</summary>
+        public static Vec Toward(Vec from, Vec to, int distance)
+        {
+            int full = Dist(from, to);
+            if (full <= distance || full == 0) return to;
+            return new Vec(from.X + (int)((long)(to.X - from.X) * distance / full), from.Y + (int)((long)(to.Y - from.Y) * distance / full));
+        }
+
         /// <summary>The heading (one of 8) that points most nearly from one point at another.</summary>
         public static int Bearing(Vec from, Vec to)
         {

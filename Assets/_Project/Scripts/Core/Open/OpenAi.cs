@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Silence.Core.Open
 {
@@ -16,6 +17,15 @@ namespace Silence.Core.Open
         public static bool Fire(OpenBattle b, OpenShip ship)
         {
             bool fired = FireGuns(b, ship);
+            // a carrier launches its craft when its decks are ready
+            if (ship.LaunchWait > 0) ship.LaunchWait--;
+            else if (ship.Launches > 0 && b.EnemyCraft != null && b.CraftOut(ship.Side) < OpenBattle.MaxCraftOut)
+            {
+                for (int i = 0; i < ship.Launches && b.CraftOut(ship.Side) < OpenBattle.MaxCraftOut; i++)
+                    if (b.Spawn(ship, b.EnemyCraft) == null) break;
+                ship.LaunchWait = ship.LaunchEvery;
+                fired = true;
+            }
             if (ship.Reload > 0) ship.Reload--;
             if (ship.Reload > 0) return fired;
             foreach (var w in ship.Weapons)
@@ -39,7 +49,36 @@ namespace Silence.Core.Open
             return fired;
         }
 
+        /// <summary>
+        /// Declare what this ship will fire at when the enemy's turn comes: the best gun shot from where it is now. It
+        /// keeps to that target if any gun still bears on it then (your ships will have moved), else takes the best shot.
+        /// </summary>
+        public static void Plan(OpenBattle b, OpenShip ship)
+        {
+            ship.IntentTargetId = -1;
+            var (w, t) = BestShot(b, ship, -1);
+            if (w != null)
+            {
+                ship.IntentTargetId = t.Id;
+                ship.IntentText = $"{w.Name} {w.Damage}";
+                return;
+            }
+            bool launch = ship.Launches > 0 && ship.LaunchWait == 0;
+            bool missile = ship.Reload <= 1 && ship.Weapons.Exists(x => x.Missile);
+            ship.IntentText = launch ? "LAUNCHING CRAFT" : missile ? "MISSILES READY" : "CLOSING";
+        }
+
         static bool FireGuns(OpenBattle b, OpenShip ship)
+        {
+            var (w, t) = BestShot(b, ship, ship.IntentTargetId);
+            if (w == null) (w, t) = BestShot(b, ship, -1);
+            if (w == null) return false;
+            b.Hit(ship, w, t);
+            return true;
+        }
+
+        /// <summary>The gun shot that would take the most hull (only at <paramref name="only"/> if it is not -1).</summary>
+        static (OpenWeapon, OpenShip) BestShot(OpenBattle b, OpenShip ship, int only)
         {
             OpenWeapon bestWeapon = null;
             OpenShip bestTarget = null;
@@ -47,7 +86,7 @@ namespace Silence.Core.Open
             foreach (var w in ship.Weapons)
                 foreach (var t in b.Ships)
                 {
-                    if (w.Missile || !t.Alive || t.Side == ship.Side || b.Check(ship, w, t) != Shot.Clear) continue;
+                    if (w.Missile || !t.Alive || t.Side == ship.Side || (only >= 0 && t.Id != only) || b.Check(ship, w, t) != Shot.Clear) continue;
                     int arc = (int)OpenMath.ArcOf(t.Pos, t.Heading, ship.Pos);
                     int rest = Math.Max(0, w.Damage - t.ShieldArcs[arc]);
                     int hull = Math.Max(0, rest - t.Armor[arc]);
@@ -57,9 +96,7 @@ namespace Silence.Core.Open
                     bestWeapon = w;
                     bestTarget = t;
                 }
-            if (bestWeapon == null) return false;
-            b.Hit(ship, bestWeapon, bestTarget);
-            return true;
+            return (bestWeapon, bestTarget);
         }
 
         public static OpenShip Nearest(OpenBattle b, OpenShip ship)
@@ -68,7 +105,7 @@ namespace Silence.Core.Open
             int bestDist = int.MaxValue;
             foreach (var t in b.Ships)
             {
-                if (!t.Alive || t.Side == ship.Side) continue;
+                if (!t.Alive || t.Side == ship.Side || t.IsCraft) continue;
                 int d = OpenMath.Dist(ship.Pos, t.Pos);
                 if (d >= bestDist) continue;
                 bestDist = d;
@@ -132,15 +169,15 @@ namespace Silence.Core.Open
         public static void PlayTurn(OpenBattle b)
         {
             foreach (var s in b.Ships)
-                if (s.Alive && s.Side == OpenSide.Player && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
+                if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
             for (int guard = 0; guard < 10 && b.Outcome == OpenOutcome.Ongoing; guard++)
                 if (!PlayOrder(b)) break;
-            foreach (var s in b.Ships)
+            foreach (var s in b.Ships.ToArray()) // a launch adds craft to the list
                 for (int guard = 0; guard < 10 && s.Alive && s.Side == OpenSide.Player && b.Outcome == OpenOutcome.Ongoing; guard++)
                     if (!UseOne(b, s)) break;
             // Abilities (a Burn) may have moved ships: set the helm again from where they are now.
             foreach (var s in b.Ships)
-                if (s.Alive && s.Side == OpenSide.Player && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
+                if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
             b.EndTurn();
         }
 
@@ -225,6 +262,9 @@ namespace Silence.Core.Open
                         if (close >= 3) return b.Play(c.Id, OpenChoice.None) == null;
                         break;
                     }
+                    case OpenKind.Sortie:
+                        if (b.CraftOut(OpenSide.Player) >= 2) return b.Play(c.Id, OpenChoice.None) == null;
+                        break;
                     case OpenKind.Rally:
                     case OpenKind.Overcharge:
                         foreach (var s in b.Ships)
@@ -297,6 +337,7 @@ namespace Silence.Core.Open
                         if (hurt >= 6) return b.Use(s.Id, a, OpenChoice.None) == null;
                         break;
                     case OpenKind.Burn when dist > 14000:
+                    case OpenKind.Launch when dist < 22000:
                         return b.Use(s.Id, a, OpenChoice.None) == null;
                 }
             }
