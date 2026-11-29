@@ -16,8 +16,8 @@ namespace Silence.Core.Open
     /// <summary>What an ability or order is aimed at.</summary>
     public enum OpenTarget { None, Enemy, Ally }
 
-    /// <summary>What stopped a ship that was moving.</summary>
-    public enum Stop { None, Edge, Wreck, Ship }
+    /// <summary>What stopped a ship that was moving. Held: nothing it hit, but a friend (or a craft) sits where it would have ended.</summary>
+    public enum Stop { None, Edge, Wreck, Ship, Held }
 
     /// <summary>A gun: which arcs it bears on, how far it reaches (edge of the target's base), what it does.</summary>
     public sealed class OpenWeapon
@@ -73,6 +73,8 @@ namespace Silence.Core.Open
         public int Agility;
         /// <summary>Player ships: heading and speed when the turn began. The helm is measured from these, so turning back is free.</summary>
         public int StartHeading, StartSpeed;
+        /// <summary>It began the turn at a standstill: it may turn any way and get under way on that heading at once.</summary>
+        public bool FromRest;
         /// <summary>
         /// The turn ability the helm has drawn on this turn, because the course you set turns further than the ship
         /// could without it (null: none). Paid for while the course needs it, given back as soon as it does not.
@@ -378,21 +380,28 @@ namespace Silence.Core.Open
         /// <summary>
         /// Where a ship ends up moving a distance while it comes round from one heading to another: an arc, in
         /// equal pieces of 15 degrees each, so a turned ship sweeps onto its new course rather than pivoting. It
-        /// stops short of anything in the way. <paramref name="path"/>, if given, gets the corners of the arc.
+        /// stops short of the edge, a wreck or an enemy in the way. Ships of its own side, and craft, it passes by; it
+        /// only may not end on one, and then it holds at the last clear point of its course. <paramref name="path"/>, if given, gets the corners of the arc.
         /// </summary>
         public Vec Trace(OpenShip ship, int fromHeading, int toHeading, int distance, out Stop stop, List<Vec> path = null)
             => TraceFrom(ship, ship.Pos, fromHeading, toHeading, distance, out stop, path);
 
         /// <summary>As <see cref="Trace(OpenShip, int, int, int, out Stop, List{Vec})"/>, as if the ship started somewhere else (to look a turn ahead).</summary>
         public Vec TraceFrom(OpenShip ship, Vec origin, int fromHeading, int toHeading, int distance, out Stop stop, List<Vec> path = null)
+            => Sweep(ship, origin, fromHeading, toHeading, distance, null, out stop, path);
+
+        /// <summary><paramref name="moved"/>: where the ships before this one will have gone by the time it moves (null: all are where they are).</summary>
+        Vec Sweep(OpenShip ship, Vec origin, int fromHeading, int toHeading, int distance, Vec[] moved, out Stop stop, List<Vec> path)
         {
             stop = Stop.None;
             var at = origin;
+            var clear = origin; // the last point clear of friends, and how much of the path leads to it
+            int clearPath = 1;
             path?.Add(at);
             if (distance <= 0) return at;
             int turn = OpenMath.Diff(fromHeading, toHeading);
             int pieces = Math.Max(1, Math.Abs(turn) / 15);
-            for (int i = 0; i < pieces; i++)
+            for (int i = 0; i < pieces && stop == Stop.None; i++)
             {
                 int len = distance * (i + 1) / pieces - distance * i / pieces;
                 // the heading at the middle of this piece, on the 15 degree table
@@ -403,16 +412,22 @@ namespace Silence.Core.Open
                 {
                     var next = OpenMath.Step(start, h, d);
                     stop = Blocked(ship, next);
-                    if (stop != Stop.None)
-                    {
-                        path?.Add(at);
-                        return at;
-                    }
+                    if (stop != Stop.None) break;
                     at = next;
+                    if (Crowded(ship, at, moved)) continue;
+                    clear = at;
+                    clearPath = path?.Count ?? 0;
                 }
                 path?.Add(at);
             }
-            return at;
+            if (clear == at) return at;
+            if (stop == Stop.None) stop = Stop.Held;
+            if (path != null)
+            {
+                path.RemoveRange(clearPath, path.Count - clearPath);
+                path.Add(clear);
+            }
+            return clear;
         }
 
         Stop Blocked(OpenShip ship, Vec at)
@@ -421,22 +436,53 @@ namespace Silence.Core.Open
             foreach (var r in Rocks)
                 if (OpenMath.Dist(at, r.Pos) < ship.Radius + r.Radius) return Stop.Wreck;
             foreach (var o in Ships)
-                if (o != ship && o.Alive && OpenMath.Dist(at, o.Pos) < ship.Radius + o.Radius) return Stop.Ship;
+                if (o != ship && o.Alive && !Passes(ship, o) && OpenMath.Dist(at, o.Pos) < ship.Radius + o.Radius) return Stop.Ship;
             return Stop.None;
         }
 
+        /// <summary>Ships of one side pass each other by, and craft get out of anyone's way; only enemies bar the course.</summary>
+        static bool Passes(OpenShip ship, OpenShip other) => other.Side == ship.Side || other.IsCraft;
+
+        /// <summary>Would the ship's base here overlap one it may pass but not end on?</summary>
+        bool Crowded(OpenShip ship, Vec at, Vec[] moved)
+        {
+            foreach (var o in Ships)
+                if (o != ship && o.Alive && Passes(ship, o) && OpenMath.Dist(at, moved != null && o.Id < moved.Length ? moved[o.Id] : o.Pos) < ship.Radius + o.Radius) return true;
+            return false;
+        }
+
         /// <summary>Where the ship will be after it drifts at the end of its side's turn.</summary>
-        public Vec DriftEnd(OpenShip ship, out Stop stop) => Trace(ship, ship.StartHeading, ship.Heading, ship.Speed * OpenMath.Span, out stop);
+        public Vec DriftEnd(OpenShip ship, out Stop stop) => Course(ship, ship.Heading, ship.Speed, out stop);
+
+        /// <summary>The heading a ship's course sweeps from: the one it began the turn on, but from a standstill it pivots first.</summary>
+        static int SweepFrom(OpenShip ship, int heading) => ship.FromRest ? heading : ship.StartHeading;
+
+        /// <summary>
+        /// Where a course (a heading and speed for this turn) takes a ship when its side moves. A side's ships move one
+        /// after another, so those before it are counted where their own courses take them.
+        /// </summary>
+        public Vec Course(OpenShip ship, int heading, int speed, out Stop stop, List<Vec> path = null)
+        {
+            var moved = new Vec[ship.Id];
+            for (int i = 0; i < ship.Id; i++)
+            {
+                var o = Ships[i];
+                moved[i] = !o.Alive || o.IsCraft || o.Side != ship.Side ? o.Pos
+                    : Sweep(o, o.Pos, SweepFrom(o, o.Heading), o.Heading, o.Speed * OpenMath.Span, moved, out _, null);
+            }
+            return Sweep(ship, ship.Pos, SweepFrom(ship, heading), heading, speed * OpenMath.Span, moved, out stop, path);
+        }
 
         /// <summary>
         /// How far from its starting heading the helm may turn a ship at a given speed: one point less at top
-        /// speed. A ship that began the turn stopped (and stays stopped) pivots in place to any heading.
+        /// speed. A ship that began the turn stopped turns to any heading, and may get under way on it at once, so no
+        /// ship is ever pinned against what stopped it.
         /// </summary>
         public int HelmTurn(OpenShip ship, int speed) => HelmTurn(ship, speed, ship.HelmBoost);
 
         /// <summary>As <see cref="HelmTurn(OpenShip, int)"/>, with a given turn ability drawn on (null: none).</summary>
         public int HelmTurn(OpenShip ship, int speed, OpenCard boost)
-            => ship.StartSpeed == 0 && speed == 0 ? 180
+            => ship.FromRest || ship.StartSpeed == 0 && speed == 0 ? 180
             : Math.Min(180, Math.Max(0, ship.Agility - (speed >= ship.MaxSpeed ? OpenMath.HeadingStep : 0)) + (boost?.Amount ?? 0));
 
         /// <summary>
@@ -535,7 +581,7 @@ namespace Silence.Core.Open
             if (ability.Wait > 0) return ability.Wait == 1 && ability.Cooldown == 0 ? $"{ability.Name} has fired this turn." : $"{ability.Name} is ready in {ability.Wait} turn{(ability.Wait > 1 ? "s" : "")}.";
             if (ship.AP < Math.Max(1, ability.Cost) && ability.Kind == OpenKind.Guard) return $"{ship.Name} has no actions left.";
             if (ship.AP < ability.Cost) return $"{ship.Name} needs {ability.Cost} actions, has {ship.AP}.";
-            if (ability.Kind == OpenKind.Burn && ship.NoRoomAhead(this)) return "No room ahead.";
+            if (ability.Kind == OpenKind.Burn && ship.NoRoomAhead(this, ability.Amount)) return "No room ahead.";
             if (ability.Kind == OpenKind.Guard && ship.Guarding) return "Already on guard.";
             if (ability.Kind == OpenKind.Launch)
             {
@@ -732,7 +778,7 @@ namespace Silence.Core.Open
             CheckHeat();
             if (CheckOver()) return;
             foreach (var s in Ships)
-                if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft) Move(s, s.Speed * OpenMath.Span, s.StartHeading);
+                if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft) Move(s, s.Speed * OpenMath.Span, SweepFrom(s, s.Heading));
             FlyCraft(OpenSide.Player);
             if (CheckOver()) return;
             FlyMissiles(OpenSide.Player);
@@ -752,12 +798,10 @@ namespace Silence.Core.Open
             foreach (var s in Ships)
             {
                 if (!s.Alive || s.Side != OpenSide.Enemy || s.IsCraft) continue;
-                s.StartHeading = s.Heading;
-                s.StartSpeed = s.Speed;
                 OpenAi.Manoeuvre(this, s);
             }
             foreach (var s in Ships)
-                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) Move(s, s.Speed * OpenMath.Span, s.StartHeading);
+                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) Move(s, s.Speed * OpenMath.Span, SweepFrom(s, s.Heading));
             foreach (var s in Ships)
             {
                 if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) CheckGuards(s);
@@ -788,6 +832,7 @@ namespace Silence.Core.Open
                 s.Heat = Math.Max(0, s.Heat - s.Vent);
                 s.StartHeading = s.Heading;
                 s.StartSpeed = s.Speed;
+                s.FromRest = s.Speed == 0;
                 s.HelmBoost = null;
                 s.AP = s.MaxAP;
                 s.Guarding = false;
@@ -994,9 +1039,9 @@ namespace Silence.Core.Open
             ship.Pos = to;
             if (to != from) Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = to, Path = path.ToArray() });
             if (stop == Stop.None) return;
-            if (stop == Stop.Ship && FriendAt(ship, to))
+            if (stop == Stop.Held)
             {
-                // Ships of one fleet keep station: one stops short of a friend without harm and keeps its speed.
+                // Ships of one fleet keep station: one holds short of a friend's place without harm and keeps its speed.
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Collision, ShipId = ship.Id, TargetId = -1, Amount = 0, Text = "a friendly ship" });
                 return;
             }
@@ -1005,15 +1050,6 @@ namespace Silence.Core.Open
             ship.Hull = Math.Max(0, ship.Hull - damage);
             Log.Add(new OpenEvent { Kind = OpenEventKind.Collision, ShipId = ship.Id, TargetId = -1, Amount = damage, Text = stop == Stop.Edge ? "edge of the field" : stop == Stop.Wreck ? "wreckage" : "another ship" });
             if (!ship.Alive) Destroy(ship);
-        }
-
-        /// <summary>True if the ship's next step from here would run into a ship of its own side.</summary>
-        bool FriendAt(OpenShip ship, Vec at)
-        {
-            var next = OpenMath.Step(at, ship.Heading, StepSize);
-            foreach (var o in Ships)
-                if (o != ship && o.Alive && o.Side == ship.Side && OpenMath.Dist(next, o.Pos) < ship.Radius + o.Radius + StepSize) return true;
-            return false;
         }
 
         /// <summary>Resolve a hit: shields first, then the armor of the arc it comes in on, then hull.</summary>
@@ -1148,9 +1184,9 @@ namespace Silence.Core.Open
 
     static class OpenShipQuestions
     {
-        public static bool NoRoomAhead(this OpenShip ship, OpenBattle battle)
+        public static bool NoRoomAhead(this OpenShip ship, OpenBattle battle, int spans = 1)
         {
-            var end = battle.Trace(ship, ship.Heading, OpenMath.Span, out _);
+            var end = battle.Trace(ship, ship.Heading, spans * OpenMath.Span, out _);
             return end == ship.Pos;
         }
     }

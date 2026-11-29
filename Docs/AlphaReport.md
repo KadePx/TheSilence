@@ -1227,3 +1227,15 @@ Kade: the shield display is "very unobvious", and they really don't like the two
   each side, and the side your shot would land on is lit white. The old row of pips under the hull bar is gone.
 - **Shields in the ship card**: a small table of shields and armor by side (FORE STBD AFT PORT), 0 shields in red,
   braced armor in green, with tips. Screenshot: `holo_ui_5_names_shields.png`.
+
+### Getting stuck (2026-11-29)
+
+Kade, at turn 12 of a demo: "not sure how I keep ending up like this". Common Cause and Open Hand were touching, both at
+Speed 5; each barred the first step of every course the other could take, and neither could brake to a stop.
+- **Friends and craft never bar a course** (`OpenBattle.Passes`). A ship passes them by; it only may not end on one, and
+  then holds at the last clear point of its course, keeping its speed (`Stop.Held`). Enemies, wrecks and the edge still stop it.
+- **The preview counts the fleet's own moves**: `OpenBattle.Course` puts the ships that move first where their courses take them.
+- **From a standstill a ship goes any way at once** (`OpenShip.FromRest`): it pivots, then moves straight, so one stopped
+  against a wreck or an enemy backs out next turn at up to Speed 2. Enemy ships get the same rule.
+- **End Turn warns of a collision**: it goes to the ship and says what it costs; a second press within 4 seconds accepts.
+- In 12 bot demos (156 turns) no ship with speed failed to move, apart from turns the battle ended on. Screenshot: `holo_ui_6_collision_warning.png`.

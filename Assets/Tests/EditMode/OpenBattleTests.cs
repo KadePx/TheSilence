@@ -148,6 +148,87 @@ namespace Silence.Tests
             Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.Collision));
         }
 
+        /// <summary>Kade's turn 12: two friends touching, each in the way of every course the other could take.</summary>
+        [Test]
+        public void TouchingFriendsDoNotPinEachOther()
+        {
+            var b = new OpenBattle(1);
+            var frigate = b.Add(OpenContent.Flagship(), 10824, -8345, 90, 5);
+            var outrider = b.Add(OpenContent.Outrider("Open Hand"), 9146, -7440, 45, 5);
+            frigate.Radius = 1100;
+            outrider.Radius = 800;
+            b.Add(Target(), -20000, 0, 0, 0);
+            b.Start();
+            foreach (var s in new[] { frigate, outrider })
+            {
+                var at = s.Pos;
+                var end = b.DriftEnd(s, out var stop);
+                Assert.AreEqual(Stop.None, stop, s.Name);
+                Assert.Greater(OpenMath.Dist(at, end), 4000, s.Name + " moves");
+                Assert.IsNull(b.WhyNot(s, Give(b, OpenContent.Burn(), s)), "and has room to burn past");
+            }
+        }
+
+        [Test]
+        public void AShipHoldsShortOfAFriendWhereItWouldEndAndKeepsItsSpeed()
+        {
+            var b = new OpenBattle(1);
+            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 3);
+            var friend = b.Add(OpenContent.Flagship(), 3000, 0, 0, 0);
+            b.Add(Target(), -20000, 0, 0, 0);
+            b.Start();
+            var plan = b.DriftEnd(flag, out var stop);
+            Assert.AreEqual(Stop.Held, stop);
+            int hull = flag.Hull;
+            b.EndTurn();
+            Assert.AreEqual(plan, flag.Pos, "it goes where the plan said");
+            Assert.GreaterOrEqual(OpenMath.Dist(flag.Pos, friend.Pos), flag.Radius + friend.Radius);
+            Assert.AreEqual(3, flag.Speed);
+            Assert.AreEqual(hull, flag.Hull);
+        }
+
+        [Test]
+        public void TheCourseCountsFriendsWhereTheyWillHaveGone()
+        {
+            var b = new OpenBattle(1);
+            var lead = b.Add(OpenContent.Flagship(), 3000, 0, 0, 3);
+            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 3);
+            b.Add(Target(), -20000, 0, 0, 0);
+            b.Start();
+            Assert.AreEqual(new Vec(3000, 0), b.DriftEnd(flag, out var stop));
+            Assert.AreEqual(Stop.None, stop, "the leader moves out of the way first");
+            b.EndTurn();
+            Assert.AreEqual(new Vec(6000, 0), lead.Pos);
+            Assert.AreEqual(new Vec(3000, 0), flag.Pos);
+        }
+
+        [Test]
+        public void AShipStoppedAgainstAWreckBacksOutInOneTurn()
+        {
+            var b = Duel(out var flag, out _, 0, -15000);
+            b.Rocks.Add(new OpenRock { Name = "Wreck", Pos = new Vec(3000, 0), Radius = 800 });
+            flag.Speed = 3;
+            b.Start();
+            b.EndTurn();
+            Assert.AreEqual(0, flag.Speed, "it hit the wreck");
+            var at = flag.Pos;
+            Assert.IsNull(b.Helm(flag.Id, 180, 2));
+            Assert.AreEqual(new Vec(at.X - 2000, at.Y), b.DriftEnd(flag, out var stop));
+            Assert.AreEqual(Stop.None, stop);
+            b.EndTurn();
+            Assert.AreEqual(new Vec(at.X - 2000, at.Y), flag.Pos);
+        }
+
+        [Test]
+        public void AnEnemyStillBarsTheCourse()
+        {
+            var b = Duel(out var flag, out _, 3000, 0);
+            flag.Speed = 3;
+            b.Start();
+            b.DriftEnd(flag, out var stop);
+            Assert.AreEqual(Stop.Ship, stop);
+        }
+
         [Test]
         public void ShipsOfOneNameAreNumbered()
         {
@@ -167,7 +248,8 @@ namespace Silence.Tests
         public void TheHelmTurnsWithinAgilityAndTurningBackIsFree()
         {
             var b = Duel(out var flag, out _, 0, -5000);
-            b.Start(); // flagship: agility 90, Speed 0 of 6
+            flag.Speed = 1;
+            b.Start(); // flagship: agility 90, Speed 1 of 6
             Assert.IsNull(b.Helm(flag.Id, 90, 1));
             Assert.AreEqual(90, flag.Heading);
             StringAssert.Contains("can turn 90", b.Helm(flag.Id, 135, 1));
@@ -182,7 +264,7 @@ namespace Silence.Tests
             var b = Duel(out var flag, out _, 0, -5000);
             b.Start(); // Speed 0
             Assert.IsNull(b.Helm(flag.Id, 180, 0), "stopped: any heading");
-            StringAssert.Contains("can turn 90", b.Helm(flag.Id, 180, 1), "getting under way: agility again");
+            Assert.IsNull(b.Helm(flag.Id, 180, 1), "and sets off on it at once");
         }
 
         [Test]
@@ -355,6 +437,7 @@ namespace Silence.Tests
         public void ATurnedShipSweepsOntoItsNewHeadingInAnArc()
         {
             var b = Duel(out var flag, out _, 0, -9000);
+            flag.Speed = 2;
             b.Start();
             Assert.IsNull(b.Helm(flag.Id, 90, 2)); // from heading 0 to 90 (toward the camera) at Speed 2
             b.EndTurn();

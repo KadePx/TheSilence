@@ -376,7 +376,7 @@ namespace Silence.View
                 bool plan = ship.Side == OpenSide.Player && sh.Alive && mode != Mode.Busy && mode != Mode.Over;
                 int gh = i == dragShip ? dragHeading : ship.Heading;
                 int gs = i == dragShip ? dragSpeed : ship.Speed;
-                var end = plan ? battle.Trace(ship, ship.StartHeading, gh, gs * OpenMath.Span, out _) : ship.Pos;
+                var end = plan ? battle.Course(ship, gh, gs, out _) : ship.Pos;
                 plan &= end != ship.Pos || gh != ship.StartHeading;
                 sh.Ghost.enabled = plan;
                 if (plan)
@@ -688,15 +688,18 @@ namespace Silence.View
                     // Momentum: the course it sweeps when its side's turn ends, an arc if it is coming round.
                     bool mine = ship.Side == OpenSide.Player;
                     var path = new List<Vec>();
-                    var end = battle.Trace(ship, mine ? ship.StartHeading : heading, dragging ? dragHeading : heading, speedNow * OpenMath.Span, out var stop, path);
+                    Stop stop;
+                    var end = mine ? battle.Course(ship, dragging ? dragHeading : heading, speedNow, out stop, path)
+                        : battle.Trace(ship, heading, heading, speedNow * OpenMath.Span, out stop, path);
                     var endP = new Vector2(end.X, end.Y);
                     // An enemy will turn and change speed before it drifts, so its line is only its present course.
                     var faint = dragging ? Color.white : new Color(col.r, col.g, col.b, mine ? 0.7f : 0.3f);
                     if (!mine) stop = Stop.None;
                     for (int k = 0; k + 1 < path.Count; k++)
                         under.Dashed(P(path[k]), P(path[k + 1]), mine ? 2f : 1f, faint, 8f, 6f);
-                    Ring(under, endP, ship.Radius, stop == Stop.None ? faint : Skin.Bad, stop == Stop.None ? 1f : 2f, 2);
-                    if (stop != Stop.None) Callout(P(endP) + new Vector2(0, -22), stop == Stop.Wreck ? "COLLISION" : "STOPPED", Skin.Bad);
+                    Ring(under, endP, ship.Radius, Crash(stop) ? Skin.Bad : faint, Crash(stop) ? 2f : 1f, 2);
+                    if (Crash(stop)) Callout(P(endP) + new Vector2(0, -22), stop == Stop.Edge ? "STOPPED" : "COLLISION", Skin.Bad);
+                    else if (stop == Stop.Held) Callout(P(endP) + new Vector2(0, -22), "HOLDS FOR A FRIEND", Skin.Warn);
                     if (dragging) Callout(P(endP) + new Vector2(0, 26), DragLabel(ship), Color.white);
                 }
 
@@ -844,8 +847,8 @@ namespace Silence.View
                 bool paid = Mathf.Abs(a - s.StartHeading) > free;
                 // A heading whose drift at the present speed would hit something is marked red.
                 var hit = Stop.None;
-                if (s.Speed > 0) battle.Trace(s, s.StartHeading, OpenMath.Norm(a), s.Speed * OpenMath.Span, out hit);
-                bool blocked = hit != Stop.None;
+                if (s.Speed > 0) battle.Course(s, OpenMath.Norm(a), s.Speed, out hit);
+                bool blocked = Crash(hit);
                 under.Line(Polar(c, a, reach - 500f), Polar(c, a, reach), now ? 3f : 2f, now ? Color.white : blocked ? Skin.Bad : paid ? ActionCol : PlayerCol);
             }
             if (limit > free)
@@ -857,10 +860,10 @@ namespace Silence.View
             if (helmPreview < 0 || helmPreview == s.Heading) return;
             under.Line(Polar(c, helmPreview, s.Radius), Polar(c, helmPreview, reach), 2f, Color.white);
             if (s.Speed == 0) return;
-            var end = battle.Trace(s, s.StartHeading, helmPreview, s.Speed * OpenMath.Span, out var stop);
+            var end = battle.Course(s, helmPreview, s.Speed, out var stop);
             var endP = new Vector2(end.X, end.Y);
             under.Dashed(Polar(c, helmPreview, s.Radius + 420f), P(endP), 2f, new Color(1f, 1f, 1f, 0.7f), 8f, 6f);
-            Ring(under, endP, s.Radius, stop == Stop.None ? new Color(1f, 1f, 1f, 0.7f) : Skin.Bad, 2f, 2);
+            Ring(under, endP, s.Radius, Crash(stop) ? Skin.Bad : new Color(1f, 1f, 1f, 0.7f), 2f, 2);
         }
 
         string Predict(OpenShip from, OpenWeapon w, OpenShip target)
@@ -1073,7 +1076,7 @@ namespace Silence.View
         {
             if (!shown[s.Id].Alive) return "<color=#8a90a0>LOST</color>";
             battle.DriftEnd(s, out var stop);
-            if (stop != Stop.None && !doneShips.Contains(s.Id)) return "<color=#d9573f>COURSE BLOCKED</color>";
+            if (Crash(stop)) return "<color=#d9573f>WILL COLLIDE</color>";
             if (Waiting(s)) return "<color=#f0a040>TARGETS IN REACH</color>";
             if (s.Guarding) return A + "ON GUARD" + E;
             if (s.AP > 0 && !doneShips.Contains(s.Id)) return A + $"{s.AP} ACTION{(s.AP == 1 ? "" : "S")} LEFT" + E;
@@ -1290,11 +1293,12 @@ namespace Silence.View
                 int speed = v;
                 box.gameObject.AddComponent<PointerRelay>().Click = _ => { helm = s.Id; Steer(s.Heading, speed); };
                 Tip.On(box, v == 0 ? "All stop" : "Speed " + v, v == 0
-                    ? "Bring the ship to a stop this turn. A stopped ship can turn to any heading next turn."
+                    ? "Bring the ship to a stop this turn. Next turn it can turn to any heading and set off on it at once."
                     : $"Set Speed {v}: the ship drifts {v} spans when the turn ends. Key W and S step it.");
             }
             int turns = (s.StartSpeed + OpenBattle.SpeedStep - 1) / OpenBattle.SpeedStep;
-            string note = s.Speed == 0 ? "STOPPED  -  TURNS ANY WAY NEXT TURN"
+            string note = s.FromRest ? "FROM A STOP  -  GO ANY WAY THIS TURN"
+                : s.Speed == 0 ? "STOPPED  -  GO ANY WAY NEXT TURN"
                 : lo == 0 ? "CAN STOP THIS TURN  -  CLICK 0 OR KEY S"
                 : $"FULL STOP IN {turns} TURNS  -  {OpenBattle.SpeedStep} A TURN";
             Ui.Label(card, note, Skin.Stencil, 12, Muted, x, y + 22, 250, 14);
@@ -1430,7 +1434,7 @@ namespace Silence.View
         {
             battle.DriftEnd(ship, out var stop);
             var hits = ship.Abilities.Where(a => a.Kind == OpenKind.Fire && battle.WhyNot(ship, a) == null && TargetList(ship, a).Count > 0).Select(a => a.Name).ToList();
-            string what = stop != Stop.None && !doneShips.Contains(ship.Id)
+            string what = Crash(stop) && !doneShips.Contains(ship.Id)
                 ? "its course runs into something. Drag a new course on the table."
                 : hits.Count > 0 && ship.AP > 0
                     ? $"it can fire now: {string.Join(", ", hits)}. Click one, then an enemy."
@@ -1608,10 +1612,10 @@ namespace Silence.View
                 {
                     if (limit >= 180 && off == limit) break;
                     int h = OpenMath.Norm(s.StartHeading + off);
-                    var end = battle.Trace(s, s.StartHeading, h, speed * OpenMath.Span, out var stop);
-                    dragOptions.Add((new Vector2(end.X, end.Y), stop != Stop.None));
+                    var end = battle.Course(s, h, speed, out var stop);
+                    dragOptions.Add((new Vector2(end.X, end.Y), Crash(stop)));
                     // a course that costs an action has to be clearly nearer the pointer to be picked
-                    float cost = (new Vector2(end.X, end.Y) - p).magnitude + (stop != Stop.None ? 3000f : 0f) + Mathf.Abs(off) * 0.5f + (Mathf.Abs(off) > free ? 600f : 0f);
+                    float cost = (new Vector2(end.X, end.Y) - p).magnitude + (Crash(stop) ? 3000f : 0f) + Mathf.Abs(off) * 0.5f + (Mathf.Abs(off) > free ? 600f : 0f);
                     if (h == dragHeading && speed == dragSpeed) current = cost;
                     if (cost >= best) continue;
                     best = cost;
@@ -1690,12 +1694,15 @@ namespace Silence.View
             helm = flag != null ? flag.Id : -1;
         }
 
+        /// <summary>Did the course run into something? (Holding short of a friend costs nothing.)</summary>
+        static bool Crash(Stop stop) => stop != Stop.None && stop != Stop.Held;
+
         /// <summary>A ship still to act this turn: alive, yours, with actions left, not on guard, not marked Done, and with something it can do.</summary>
         bool Waiting(OpenShip s)
         {
             if (!s.Alive || s.Side != OpenSide.Player || s.IsCraft || s.Guarding || doneShips.Contains(s.Id)) return false;
             battle.DriftEnd(s, out var stop);
-            if (stop != Stop.None) return true; // its course runs into something
+            if (Crash(stop)) return true; // its course runs into something
             return s.AP > 0 && s.Abilities.Any(a => a.Kind == OpenKind.Fire && battle.WhyNot(s, a) == null && TargetList(s, a).Count > 0);
         }
 
@@ -1840,6 +1847,23 @@ namespace Silence.View
         {
             if (mode == Mode.Busy || mode == Mode.Over) return;
             int waiting = Waiting();
+            if (Time.unscaledTime > endConfirmUntil)
+            {
+                // a course into something is never ended on by accident: name the ship, say what it costs, and go to it
+                foreach (var s in battle.Live(OpenSide.Player))
+                {
+                    if (s.IsCraft) continue;
+                    battle.DriftEnd(s, out var stop);
+                    if (!Crash(stop)) continue;
+                    endConfirmUntil = Time.unscaledTime + 4f;
+                    helm = s.Id;
+                    Centre(helm);
+                    Refresh();
+                    if (notice != null) StopCoroutine(notice);
+                    notice = StartCoroutine(Notice($"{s.Name.ToUpperInvariant()} {(stop == Stop.Edge ? "RUNS INTO THE EDGE" : stop == Stop.Wreck ? "HITS WRECKAGE, -3 HULL" : "HITS A SHIP, -1 HULL")}  -  END TURN AGAIN TO ACCEPT"));
+                    return;
+                }
+            }
             if (waiting > 0 && Time.unscaledTime > endConfirmUntil)
             {
                 // ships still to act: say so once; a second press within a few seconds ends the turn anyway
@@ -1980,7 +2004,7 @@ namespace Silence.View
                         break;
                     case OpenEventKind.Collision:
                         sh.Hull -= e.Amount;
-                        Floater(P(sh.Pos) + new Vector2(0, -70), e.Amount > 0 ? $"HIT {e.Text.ToUpperInvariant()}  -{e.Amount}" : "STOPPED AT THE EDGE", Skin.Bad, 12);
+                        Floater(P(sh.Pos) + new Vector2(0, -70), e.Amount > 0 ? $"HIT {e.Text.ToUpperInvariant()}  -{e.Amount}" : e.Text == "a friendly ship" ? "HOLDS FOR A FRIEND" : "STOPPED AT THE EDGE", e.Amount > 0 ? Skin.Bad : Skin.Warn, 12);
                         Sfx.Play("sfx_hit");
                         yield return new WaitForSeconds(0.4f);
                         break;
@@ -2155,12 +2179,12 @@ namespace Silence.View
                 "Actions. Each ship has its own abilities, from its modules and hull, and 2 actions a turn (Long Promise 3). Abilities cost actions and heat; each weapon fires once a turn and some abilities must rest. Actions left at the end can go on Guard: the ship fires at the first enemy that moves into its arc, or shoots down a salvo aimed at it.\n\n" +
                 "Fleet orders. Three a turn from the fleet's orders deck, paid with command: Concentrate Fire, Hold the Line, Rally, Overcharge, Emergency Burn.\n\n" +
                 "Courses. Drag a ship, or the end of its dashed course, to where it should be when the turn ends: it picks the heading and speed that get it nearest. A ship that turns sweeps round in an arc as it moves, and the whole fleet moves together. The fan, A and D, W and S, and the panel buttons do the same by hand; Tab or click a ship to switch.\n\n" +
-                "Momentum. Every ship keeps its Speed, and the helm changes it by up to two a turn, so brake early near wrecks. A ship turns as far as its fan shows, measured from where the turn began, so taking a turn back costs nothing; one point less at top speed. To stop, click 0 on the speed gauge under the ship or press S; it slows two a turn, and a stopped ship can turn any way. Burn pushes past the speed step. Hard About and Come About add a darker blue edge to the fan: steer into it and the action is paid, steer back and it returns.\n\n" +
+                "Momentum. Every ship keeps its Speed, and the helm changes it by up to two a turn, so brake early near wrecks. A ship turns as far as its fan shows, measured from where the turn began, so taking a turn back costs nothing; one point less at top speed. To stop, click 0 on the speed gauge under the ship or press S; it slows two a turn. A ship that starts its turn stopped can turn any way and set off at once, so running into something never traps it. Burn pushes past the speed step. Hard About and Come About add a darker blue edge to the fan: steer into it and the action is paid, steer back and it returns.\n\n" +
                 "Missiles. A salvo can be launched at anything in range, whatever the arc, and flies 10 spans each time your turn ends until it hits. Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks.\n\n" +
                 "Guns need the target in arc, in range and in sight. Pick a weapon card and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it.\n\n" +
                 "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none.\n\n" +
                 "The enemy. After your drift each enemy fires once from where it sits, then turns, changes speed and drifts. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
-                "Running into a wreck costs 3 hull and stops the ship.";
+                "Running into a wreck costs 3 hull, into an enemy 1, and stops the ship. Your own ships pass each other freely; one only holds short if a friend sits where it would end.";
             Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 500);
         }
     }

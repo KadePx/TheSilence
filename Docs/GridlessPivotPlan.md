@@ -37,8 +37,8 @@ Turning and speed are not cards. Each turn, before the drift, every one of your 
 - turn up to its **agility** from where it began the turn (escort 135°, line ship and cruiser 90°, boss 45–90°),
   one point (45°) less at its top speed. Turning back is free, so a mistake can be undone until the turn ends;
 - change speed by **one step** up or down;
-- a ship that began the turn stopped, and stays stopped, can pivot to any heading (so no ship is ever boxed in by
-  rocks).
+- a ship that began the turn stopped can turn to any heading and set off on it at once, and ships of one side pass
+  each other by (so no ship is ever boxed in).
 
 The current maneuver cards become boosts on top of the helm: Burn (+1 speed past the limit and move 1 span now),
 Hard About and Come About (turn further this turn), Screening Maneuver (move an escort beside the flagship),

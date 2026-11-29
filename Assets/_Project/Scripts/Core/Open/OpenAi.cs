@@ -122,6 +122,9 @@ namespace Silence.Core.Open
         /// </summary>
         public static void Manoeuvre(OpenBattle b, OpenShip ship)
         {
+            ship.StartHeading = ship.Heading;
+            ship.StartSpeed = ship.Speed;
+            ship.FromRest = ship.Speed == 0;
             var target = Nearest(b, ship);
             if (target == null) return;
             // stand off at well inside its guns' reach, not alongside
@@ -136,7 +139,7 @@ namespace Silence.Core.Open
                 for (int off = -limit; off <= limit; off += OpenMath.HeadingStep)
                 {
                     int h = OpenMath.Norm(ship.Heading + off);
-                    var end = b.Trace(ship, ship.Heading, h, speed * OpenMath.Span, out var stop);
+                    var end = b.Course(ship, h, speed, out var stop);
                     if (stop != Stop.None) continue; // never plan a collision
                     int score = -Math.Abs(OpenMath.Dist(end, target.Pos) - ideal) / 10;
                     int shot = 0;
@@ -202,7 +205,7 @@ namespace Silence.Core.Open
                 for (int off = -limit; off <= limit; off += OpenMath.HeadingStep)
                 {
                     int h = OpenMath.Norm(s.StartHeading + off);
-                    var end = b.Trace(s, s.StartHeading, h, speed * OpenMath.Span, out var stop);
+                    var end = b.Course(s, h, speed, out var stop);
                     // the course sets up next turn's shots (and Guard's): guns that will bear from where it ends up
                     int guns = Guns(b, s, end, h);
                     long score = guns * 1000L;
