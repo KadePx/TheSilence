@@ -1172,3 +1172,22 @@ capital ship gets stuck where it cannot manoeuvre, so every gap between main obj
 - Field runs still play to the end (bot: 8 of 20 wins for each faction). Tests: the suite was run from a script because
   the editor was in Play Mode; every test passes except the five that print through the test runner, which cannot run
   that way. Not checked on screen.
+
+### The holo deck screen (2026-11-29)
+
+Kade felt something was still off with the battle screen. Three mock-ups over the real board
+(`ArtSource/Screenshots/ui_alt_*.png`): a holo deck, one bridge console, and abilities on the board. Kade picked the holo
+deck with the bridge console's enemy strip.
+- **No steel plates.** Brass-and-rust plates boxed the cyan table in on all four sides and took a third of the screen.
+  Now the header is projected text over a lit rim, and every panel is dark glass with a thin lit edge (`Glass`,
+  `HoloBtn` in `OpenScreen`). The table gets everything between a 44 px header and a 180 px console.
+- **Fleet:** a glass tag per ship down the left edge (call sign, hull and heat as thin bars, actions, status); the
+  steered ship's tag is taller and lit.
+- **Enemy:** a strip of portraits at the top right, each with its hull, call sign and the ship it aims at, and a line
+  under it ("5 ENEMIES - 2 AIM AT MO"). Its plate (shields, armor, guns) is on hover, which also lights its arcs; a
+  click centres the table on it. The old list of `SH F5 S5 A5 P5` rows is gone.
+- **One console** along the table's front edge: the steered ship, its abilities, the fleet orders, command, End Turn.
+- **The selected ship is shown twice, not three times**, and the permanent description panel is gone: hovering an
+  ability raises a glass tooltip above its slot; with nothing hovered, the one hint line says what the steered ship can
+  do right now. End and Help dialogs are glass too.
+- Screenshots: `ArtSource/Screenshots/holo_ui_1.png`, `holo_ui_2.png` (a tooltip up, an enemy hovered).
