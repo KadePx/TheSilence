@@ -1059,3 +1059,14 @@ Screenshots: `ArtSource/Screenshots/open_selected_ship_card.png`, `open_explain_
   why it cannot be used. With nothing hovered it says what the selected ship still has to do.
 - Command pips and the orders deck count moved beside the orders. 256 EditMode tests pass; checked in Play Mode by
   script, not yet played by hand.
+
+### Readable secondary text (2026-11-28)
+
+Kade: some grey text was hard to read. Screenshot: `ArtSource/Screenshots/open_ui_contrast.png`.
+- The darkest grey (`Skin.Faint`) is gone from the battle screen; secondary text uses a lighter grey, and hints the
+  dimmer `Skin.Dim`. The enemy header is brass instead of dark brass.
+- Numbers on slot pictures (keys, heat, targets) sit on dark chips. An ability you cannot use keeps a readable name, and a
+  coloured chip says why: REST 1 or FIRED (cyan), NO ACTIONS, TOO HOT, NO ROOM (orange). An order you cannot afford
+  says NO COMMAND.
+- Enemy rows get a hull bar, hull in red and shields in cyan, as the colour rules ask.
+- Command and the orders deck share a well beside the orders, with larger pips. 256 EditMode tests pass.
