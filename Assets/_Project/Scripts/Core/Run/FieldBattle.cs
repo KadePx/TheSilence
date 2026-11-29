@@ -26,9 +26,13 @@ namespace Silence.Core.Run
             var enc = RunRules.PendingEncounterDef(r, c);
             var cfg = c.Config;
             ulong seed = RunRules.BattleSeed(r);
-            var b = new OpenBattle(seed) { Title = enc.Name, TurnLimit = enc.TurnLimit > 0 ? enc.TurnLimit : 25 };
+            var b = new OpenBattle(seed) { Title = enc.Name, TurnLimit = enc.TurnLimit > 0 ? enc.TurnLimit : 25, Ordinals = r.Ordinals, CrewName = c.Faction.CrewName };
             string hazard = enc.Tier <= 2 ? r.PendingHazard ?? "" : "";
             if (Hazards.Name(hazard) != "") b.Title = $"{enc.Name} - {Hazards.Name(hazard)}";
+            b.NoShieldRegen = hazard == "ion_storm";
+            b.FirstTurnCommand = RunRules.RelicSum(r, c, x => x.FirstTurnCommand);
+            // officers fit for duty, as the hex battle reads them
+            var fit = r.Flagship.Alive ? r.Officers.Where(o => !o.Wounded).Select(o => c.Officer(o.Id)).ToList() : new List<OfficerDef>();
 
             // ---- your fleet, on the left, heading in
             var mine = new List<OpenShip>();
@@ -55,6 +59,8 @@ namespace Silence.Core.Run
                         s.MaxShields += m.Shields;
                         s.Armor[(int)OpenArc.Fore] += m.ArmorFore;
                     }
+                    s.HeatCap += RunRules.RelicSum(r, c, x => x.HeatCap);
+                    s.MaxShields += RunRules.RelicSum(r, c, x => x.Shields) + fit.Sum(o => o.ShieldBonus);
                     s.MaxSpeed = Math.Max(2, s.MaxSpeed);
                     s.Shields = s.MaxShields;
                 }
@@ -69,18 +75,33 @@ namespace Silence.Core.Run
             bool nemesisFight = enc.Id == RunRules.NemesisEncounterId;
             string commanderShip = nemesisFight ? c.Nemesis(nem.Id).Ship : null;
             int deeper = Math.Max(0, r.Sector - 1);
+            // what the hail said: an Edict or a taunt hits harder, a boarded relay leaves the escorts idle, fire gives command
+            int hailDamage = !nemesisFight ? 0 : r.PendingHail == "edict" ? cfg.HailEdictDamage : r.PendingHail == "taunt" ? cfg.HailTauntDamage : 0;
+            if (nemesisFight && r.PendingHail == "fire") b.FirstTurnCommand++;
             foreach (var u in units)
             {
                 var spec = UnitLibrary.Get(u.Unit);
                 bool commander = u.Unit == commanderShip;
                 if (enc.Tier != 3 && !commander && spec.Kind == UnitKind.Capital) spec.Hull += spec.Hull * deeper * cfg.SectorHullPercent / 100;
-                if (commander) spec.Hull += (nem.Rank - 1) * cfg.NemesisRankHull;
+                if (commander)
+                {
+                    spec.Hull += (nem.Rank - 1) * cfg.NemesisRankHull;
+                    if (nem.Adaptation == "other") spec.Hull += 6;
+                }
                 var s = Ship(spec, OpenSide.Enemy);
                 s.IsCommander = commander;
                 // the run's tuning for the field, and the sector's harder hits outside gate fights
                 s.MaxHull = s.Hull = Math.Max(1, s.Hull * cfg.FieldEnemyHullPercent / 100);
-                int bonus = enc.Tier != 3 ? deeper * cfg.SectorDamage : 0;
+                int bonus = (enc.Tier != 3 ? deeper * cfg.SectorDamage : 0) + hailDamage;
                 foreach (var w in s.Weapons) w.Damage = Math.Max(1, w.Damage * cfg.FieldEnemyDamagePercent / 100 + bonus);
+                if (commander)
+                {
+                    // a commander below rank III breaks off when badly hurt, unless taunted; and comes back refitted against what hurt it most
+                    if (nemesisFight && nem.Rank < 3 && r.PendingHail != "taunt") s.FleesAtHull = Math.Max(1, s.MaxHull * cfg.NemesisFleePercent / 100);
+                    if (nem.Adaptation == "lance") s.LanceWard = 3;
+                    if (nem.Adaptation == "guns") { s.Armor[(int)OpenArc.Port] += 2; s.Armor[(int)OpenArc.Starboard] += 2; }
+                }
+                else if (nemesisFight && r.PendingHail == "board") s.StunnedThroughTurn = cfg.HailBoardTurns;
                 var at = Place(b, s, 12000 + (u.Col - 5) * HexSpan, (u.Row - 3) * 3500);
                 b.Add(s, at.X, at.Y, 180, Math.Max(1, Math.Min(s.MaxSpeed, u.Speed * 2)));
             }
@@ -89,6 +110,7 @@ namespace Silence.Core.Run
             int rocks = enc.Terrain.Count(t => t.asteroid) + enc.ScatterAsteroids + (hazard == "asteroid_field" ? 4 : 0);
             int wrecks = enc.Terrain.Count(t => !t.asteroid) + enc.ScatterDebris + (hazard == "asteroid_field" ? 2 : 0);
             OpenContent.Scatter(b, seed, Math.Min(6, wrecks), Math.Min(14, rocks + 4));
+            if (hazard == "nebula") Clouds(b, seed);
 
             // ---- what each ship can do: its cards become abilities, and every hull can burn, brace and guard
             var orders = new List<OpenCard>();
@@ -103,6 +125,8 @@ namespace Silence.Core.Run
                     if (order != null) { orders.Add(order); continue; }
                     var a = Ability(def);
                     if (a == null || !given.Add(a.Name)) continue;
+                    if (s.Flagship && a.Weapon != null) a.Weapon.Damage += fit.Sum(o => o.WeaponBonus);
+                    if (a.Kind == OpenKind.Repair) a.Amount += fit.Sum(o => o.RepairBonus);
                     b.Grant(s, a);
                 }
                 foreach (var a in new[] { OpenContent.Burn(), OpenContent.Brace(), OpenContent.Guard() })
@@ -127,19 +151,25 @@ namespace Silence.Core.Run
             {
                 Outcome = b.Outcome == OpenOutcome.Victory ? BattleOutcome.Victory : b.Outcome == OpenOutcome.Defeat ? BattleOutcome.Defeat : BattleOutcome.Withdrawal,
                 Turns = b.Turn,
-                Ordinals = r.Ordinals,
+                Ordinals = b.Ordinals >= 0 ? b.Ordinals : r.Ordinals,
+                OrdinalsExpended = b.OrdinalsExpended,
                 Hull = Enumerable.Repeat(-1, r.Ships.Count).ToArray(),
             };
             foreach (var s in b.Ships)
                 if (s.Side == OpenSide.Player && s.Slot >= 0 && s.Slot < res.Hull.Length) res.Hull[s.Slot] = Math.Max(0, s.Hull);
-            // junk is not drawn on the field yet: what the fleet carried, it still carries
+            // junk is not drawn on the field yet: what the fleet carried, it still carries, with what this fight added
             res.Junk.AddRange(r.Deck.Where(d => d.Ship < 0).Select(d => d.Card));
+            res.Junk.AddRange(b.Junk);
+            var flag = b.Ships.Find(s => s.Side == OpenSide.Player && s.Slot == RunRules.FlagshipIndex);
+            if (flag != null) res.FlagshipCrits = b.Log.Count(e => e.Kind == OpenEventKind.Critical && e.ShipId == flag.Id);
             var commander = b.Ships.Find(s => s.IsCommander);
             if (commander != null)
             {
                 res.CommanderPresent = true;
-                res.CommanderKilled = !commander.Alive;
+                res.CommanderEscaped = commander.Escaped;
+                res.CommanderKilled = !commander.Escaped && commander.Hull <= 0;
                 res.CommanderHull = Math.Max(0, commander.Hull);
+                foreach (var kv in b.CommanderDamage) res.CommanderDamage[kv.Key] = kv.Value;
             }
             return res;
         }
@@ -220,6 +250,15 @@ namespace Silence.Core.Run
             return spec.Hull >= 36 ? "asc_battleship" : spec.Hull >= 20 ? "asc_cruiser" : "asc_escort";
         }
 
+        /// <summary>A nebula: three or four clouds across the middle of the field, from the seed on a stream of their own.</summary>
+        static void Clouds(OpenBattle b, ulong seed)
+        {
+            var rng = new Silence.Core.Random.Pcg32(seed, 83);
+            int n = 3 + rng.NextInt(2);
+            for (int i = 0; i < n; i++)
+                b.Clouds.Add(new OpenCloud { Pos = new Vec(rng.Range(-9000, 9001), rng.Range(-b.HalfHeight + 4000, b.HalfHeight - 3999)), Radius = rng.Range(3500, 5501) });
+        }
+
         /// <summary>Nudge a start point back until it clears every ship already placed.</summary>
         static Vec Place(OpenBattle b, OpenShip s, int x, int y)
         {
@@ -277,7 +316,19 @@ namespace Silence.Core.Run
             {
                 switch (e)
                 {
-                    case AttackEffect a: return Gun(d, a.Damage, a.Arcs, a.Range, a.Heat, d.Id.Contains("torpedo"));
+                    case AttackEffect a:
+                    {
+                        var gun = Gun(d, a.Damage, a.Arcs, a.Range, a.Heat, d.Id.Contains("torpedo"));
+                        gun.Weapon.Source = a.IsLance || a.Heavy ? "lance" : "guns";
+                        if (d.ExpendCost > 0 && (a.ExpendBonus > 0 || a.ExpendIgnoresShields))
+                        {
+                            gun.ExpendCost = d.ExpendCost;
+                            gun.ExpendBonus = a.ExpendBonus;
+                            gun.ExpendIgnoresShields = a.ExpendIgnoresShields;
+                            gun.Text += $" Expend {d.ExpendCost} Ordinals: +{a.ExpendBonus}{(a.ExpendIgnoresShields ? " and ignore shields" : "")}.";
+                        }
+                        return gun;
+                    }
                     case SalvoEffect s: return Gun(d, s.Damage * Math.Max(1, s.Hits), Arc.Fore | Arc.Port | Arc.Starboard, s.Range, s.Heat, true);
                     case BurstEffect s: return Gun(d, s.Damage, Arc.Fore | Arc.Port | Arc.Starboard, s.Range, s.Heat, false);
                     case ShieldAllArcsEffect s: return Simple(d, OpenKind.Shields, Math.Min(4, s.Amount), $"+{Math.Min(4, s.Amount)} shields until your next turn. Rests a turn.", 1);
@@ -294,7 +345,7 @@ namespace Silence.Core.Run
             var w = new OpenWeapon
             {
                 Name = d.Name, Missile = missile, Fore = (arcs & Arc.Fore) != 0, Sides = (arcs & (Arc.Port | Arc.Starboard)) != 0,
-                Aft = (arcs & Arc.Aft) != 0, Damage = damage, Range = missile ? 26000 : Math.Max(2, range) * HexSpan, Speed = 10000,
+                Aft = (arcs & Arc.Aft) != 0, Damage = damage, Range = missile ? 26000 : Math.Max(2, range) * HexSpan, Speed = 10000, Source = missile ? "other" : "guns",
             };
             string text = missile
                 ? $"{damage} dmg, any arc, range {w.Range / 1000}. Flies {w.Speed / 1000} a turn; wrecks stop it. +{heat} Heat. Rests a turn."

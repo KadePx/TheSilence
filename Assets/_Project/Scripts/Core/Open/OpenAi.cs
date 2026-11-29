@@ -48,8 +48,9 @@ namespace Silence.Core.Open
                 foreach (var t in b.Ships)
                 {
                     if (w.Missile || !t.Alive || t.Side == ship.Side || b.Check(ship, w, t) != Shot.Clear) continue;
-                    int rest = Math.Max(0, w.Damage - t.Shields);
-                    int hull = Math.Max(0, rest - t.Armor[(int)OpenMath.ArcOf(t.Pos, t.Heading, ship.Pos)]);
+                    int arc = (int)OpenMath.ArcOf(t.Pos, t.Heading, ship.Pos);
+                    int rest = Math.Max(0, w.Damage - t.ShieldArcs[arc]);
+                    int hull = Math.Max(0, rest - t.Armor[arc]);
                     int score = hull * 4 + w.Damage + (t.Flagship ? 1 : 0);
                     if (score <= bestScore) continue;
                     bestScore = score;
@@ -264,7 +265,7 @@ namespace Silence.Core.Open
             int bestDmg = 0;
             foreach (var a in s.Abilities)
             {
-                if (a.Kind != OpenKind.Fire || b.WhyNot(s, a) != null) continue;
+                if (a.Kind != OpenKind.Fire || b.WhyNot(s, a) != null || s.Heat + a.Heat > s.HeatCap) continue; // never past the heat cap
                 foreach (var t in b.Ships)
                 {
                     if (!t.Alive || t.Side == s.Side || b.CheckNow(s, a.Weapon, t) != Shot.Clear) continue;
@@ -276,13 +277,14 @@ namespace Silence.Core.Open
                     bestT = t;
                 }
             }
-            if (bestA != null) return b.Use(s.Id, bestA, OpenChoice.At(bestT.Id)) == null;
+            // Expend crew for the big shot while there are plenty to spare.
+            if (bestA != null) return b.Use(s.Id, bestA, OpenChoice.At(bestT.Id, bestA.ExpendCost > 0 && b.Ordinals >= bestA.ExpendCost * 3)) == null;
 
             var near = OpenAi.Nearest(b, s);
             int dist = near != null ? OpenMath.Dist(s.Pos, near.Pos) : int.MaxValue;
             foreach (var a in s.Abilities)
             {
-                if (b.WhyNot(s, a) != null) continue;
+                if (b.WhyNot(s, a) != null || s.Heat + a.Heat > s.HeatCap) continue;
                 switch (a.Kind)
                 {
                     case OpenKind.Vent when s.Heat >= s.HeatCap - 1:

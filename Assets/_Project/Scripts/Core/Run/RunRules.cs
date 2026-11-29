@@ -483,7 +483,7 @@ namespace Silence.Core.Run
             => r.CurrentNode >= 0 && c.Config.MineDamage > 0 && r.ConcordProgress - r.PlayerProgress >= c.Config.MineLead
                && !r.Relics.Any(id => c.Relic(id).MineProof);
 
-        static int RelicSum(RunState r, RunContent c, Func<RelicDef, int> value) => r.Relics.Sum(id => value(c.Relic(id)));
+        internal static int RelicSum(RunState r, RunContent c, Func<RelicDef, int> value) => r.Relics.Sum(id => value(c.Relic(id)));
 
         /// <summary>Add a relic and apply what it changes at once (hull, hangar space).</summary>
         public static void GainRelic(RunState r, RunContent c, string id)

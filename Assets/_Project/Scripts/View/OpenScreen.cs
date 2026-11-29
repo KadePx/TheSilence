@@ -40,7 +40,10 @@ namespace Silence.View
         sealed class Shown
         {
             public Vector2 Pos;
-            public int Heading, Hull, Shields;
+            public int Heading, Hull;
+            /// <summary>Shields on each arc as shown (fore, starboard, aft, port).</summary>
+            public int[] Arcs = new int[4];
+            public int Shields => Mathf.Max(Mathf.Max(Arcs[0], Arcs[1]), Mathf.Max(Arcs[2], Arcs[3]));
             public bool Alive;
             public Image Img;
             /// <summary>Where the ship will be when the turn ends, facing its planned heading (your ships only).</summary>
@@ -55,6 +58,7 @@ namespace Silence.View
         int logCursor;
         OpenCard selected;
         OpenCard focus; // the ability or order under the pointer, explained in the panel
+        bool expend; // the next Expend-able shot spends crew
         System.Func<OpenBattle> createField;
         System.Action<OpenBattle> finishedField;
         System.Action quitField;
@@ -164,7 +168,7 @@ namespace Silence.View
                 sockets.Add(Ui.Img(cmd, "Socket", Skin.PipOutline, px, py, 26, 26, Skin.BrassDark));
                 pips.Add(Ui.Img(cmd, "Pip", Skin.Pip, px + 3, py + 3, 20, 20, CommandCol));
             }
-            deckLabel = Ui.Label(cmd, "", Skin.Stencil, 12, Muted, 12, 72, 126, 36);
+            deckLabel = Ui.Label(cmd, "", Skin.Stencil, 12, Muted, 12, 64, 126, 50);
             handRoot = Ui.Box(root, "Hand", 0, 0, Ui.RefW, Ui.RefH);
             descRoot = Ui.Box(root, "Description", 0, 0, Ui.RefW, Ui.RefH);
             endGlow = Ui.Img(bottom.transform, "Ready", Skin.Frame, 1658, 110, 236, 88, Skin.Good, true);
@@ -225,7 +229,7 @@ namespace Silence.View
                 // your ships face the way they began the turn while you plan; the ghost shows the course's end
                 sh.Heading = ship.Side == OpenSide.Player ? ship.StartHeading : ship.Heading;
                 sh.Hull = ship.Hull;
-                sh.Shields = ship.Shields;
+                for (int a = 0; a < 4; a++) sh.Arcs[a] = ship.ShieldArcs[a];
                 sh.Alive = ship.Alive;
             }
             flying.Clear();
@@ -526,6 +530,20 @@ namespace Silence.View
 
             foreach (var r in battle.Rocks)
                 Ring(under, new Vector2(r.Pos.X, r.Pos.Y), r.Radius, new Color(Hazard.r, Hazard.g, Hazard.b, 0.8f), 2f, 2);
+            // nebula clouds: a soft violet pool with a dashed rim; shots from or into one reach a span less
+            foreach (var cl in battle.Clouds)
+            {
+                var c0 = new Vector2(cl.Pos.X, cl.Pos.Y);
+                const int n = 36;
+                for (int k = 0; k < n; k++)
+                {
+                    var a = P(Polar(c0, k * 360f / n, cl.Radius));
+                    var b2 = P(Polar(c0, (k + 1) * 360f / n, cl.Radius));
+                    var mid = P(c0);
+                    under.Quad(mid, a, b2, mid, new Color(Hazard.r, Hazard.g, Hazard.b, 0.12f));
+                }
+                Ring(under, c0, cl.Radius, new Color(Hazard.r, Hazard.g, Hazard.b, 0.55f), 1f, 3);
+            }
 
             for (int i = 0; i < shown.Count; i++)
             {
@@ -723,9 +741,11 @@ namespace Silence.View
         string Predict(OpenShip from, OpenWeapon w, OpenShip target)
         {
             var arc = OpenMath.ArcOf(target.Pos, target.Heading, from.Pos);
-            int rest = Mathf.Max(0, w.Damage - target.Shields);
+            bool past = expend && selected != null && selected.Weapon == w && selected.ExpendIgnoresShields;
+            int dmg = w.Damage + (expend && selected != null && selected.Weapon == w ? selected.ExpendBonus : 0);
+            int rest = Mathf.Max(0, dmg - (past ? 0 : target.ShieldArcs[(int)arc]));
             int hull = Mathf.Max(0, rest - target.Armor[(int)arc]);
-            return hull > 0 ? $"{hull} HULL TO {ArcName(arc)}" : "SHIELDS ONLY";
+            return hull > 0 ? $"{hull} HULL TO {ArcName(arc)}" + (hull >= OpenBattle.CritThreshold ? ", CRITICAL" : "") : "SHIELDS ONLY";
         }
 
         static string ArcName(OpenArc arc) => arc == OpenArc.Fore ? "FORE" : arc == OpenArc.Aft ? "AFT" : arc == OpenArc.Port ? "PORT" : "STARBOARD";
@@ -748,7 +768,8 @@ namespace Silence.View
                 sockets[i].gameObject.SetActive(i < battle.MaxCommand);
                 pips[i].gameObject.SetActive(i < battle.Command);
             }
-            deckLabel.text = $"{battle.Command} OF {battle.MaxCommand} LEFT\nDECK {battle.DrawPile.Count}  DISCARD {battle.Discard.Count}";
+            deckLabel.text = $"{battle.Command} OF {battle.MaxCommand} LEFT\nDECK {battle.DrawPile.Count}  DISCARD {battle.Discard.Count}"
+                + (battle.Ordinals >= 0 ? $"\n<color=#{Gloss.CrewColour}>{battle.CrewName.ToUpperInvariant()} {battle.Ordinals}</color>" : "");
             endTurn.interactable = mode != Mode.Busy && mode != Mode.Over;
             int waiting = Waiting();
             bool ready = waiting == 0 && mode != Mode.Busy && mode != Mode.Over;
@@ -817,7 +838,7 @@ namespace Silence.View
                 var sh = shown[s.Id];
                 Ui.Label(e, s.Name.ToUpperInvariant(), Skin.Stencil, 12, sh.Alive ? Skin.Text : Skin.Dim, 16, ey, 180, 14);
                 if (!sh.Alive) { Ui.Label(e, "DESTROYED", Skin.Stencil, 12, Skin.Dim, 150, ey, 136, 14, TextAlignmentOptions.Right); ey += 26; continue; }
-                Ui.Label(e, $"SH {sh.Shields}", Skin.Stencil, 12, Skin.Cyan, 200, ey, 86, 14, TextAlignmentOptions.Right);
+                Ui.Label(e, $"SH F{sh.Arcs[0]} S{sh.Arcs[1]} A{sh.Arcs[2]} P{sh.Arcs[3]}", Skin.Stencil, 12, Skin.Cyan, 150, ey, 136, 14, TextAlignmentOptions.Right);
                 Ui.Bar(e, "Hull", 16, ey + 18, 216, 12, sh.Hull / (float)s.MaxHull, Skin.Bad);
                 Ui.Label(e, $"{sh.Hull}/{s.MaxHull}", Skin.Mono, 12, Skin.Bad, 234, ey + 17, 52, 14, TextAlignmentOptions.Right);
                 Ui.Label(e, $"{Sh}SPEED {s.Speed}{E}   {Ar}ARMOR F{s.Armor[0]} S{s.Armor[1]} A{s.Armor[2]} P{s.Armor[3]}{E}", Skin.Stencil, 12, Muted, 16, ey + 34, 270, 14);
@@ -909,10 +930,11 @@ namespace Silence.View
                 float x = OrderX + i * SlotStep, y = SlotY;
                 string why = battle.WhyNot(c);
                 var well = Slot(c, x, y, why == null && live);
-                for (int k = 0; k < c.Cost; k++)
+                int cost = battle.CostOf(c);
+                for (int k = 0; k < cost; k++)
                     Ui.Img(well.transform, "Cost", Skin.Pip, SlotSize - 20 - k * 16, 5, 14, 14, CommandCol);
                 Effect(well.transform, c);
-                if (c.Cost == 0) Ui.Label(well.transform, "FREE", Skin.Stencil, 12, CommandCol, SlotSize - 44, 5, 38, 14, TextAlignmentOptions.Right);
+                if (cost == 0) Ui.Label(well.transform, "FREE", Skin.Stencil, 12, CommandCol, SlotSize - 44, 5, 38, 14, TextAlignmentOptions.Right);
                 if (why != null && live)
                 {
                     Ui.Fill(well.transform, "Off", 4, 4, SlotSize - 8, SlotSize - 8, new Color(0f, 0f, 0f, 0.45f));
@@ -1006,7 +1028,7 @@ namespace Silence.View
             Ui.Label(card, "HEAT", Skin.Stencil, 12, Skin.Warn, 152, 98, 60, 14);
             Ui.Label(card, $"{s.Heat}/{s.HeatCap}", Skin.Mono, 12, Skin.Warn, 230, 98, 72, 14, TextAlignmentOptions.Right);
             Ui.Bar(card, "Heat", 152, 114, 150, 12, s.Heat / (float)s.HeatCap, Skin.Warn);
-            Ui.Label(card, $"SHIELDS {sh.Shields}", Skin.Stencil, 12, Skin.Cyan, 152, 136, 150, 14);
+            Ui.Label(card, $"SHIELDS F{sh.Arcs[0]} S{sh.Arcs[1]} A{sh.Arcs[2]} P{sh.Arcs[3]}", Skin.Stencil, 12, Skin.Cyan, 152, 136, 160, 14);
             Ui.Label(card, $"ARMOR F{s.Armor[0]} S{s.Armor[1]} A{s.Armor[2]} P{s.Armor[3]}" + (s.BraceArmor > 0 ? $" +{s.BraceArmor}" : ""), Skin.Stencil, 12, ArmorCol, 152, 154, 150, 14);
             Ui.Label(card, "ACTIONS", Skin.Stencil, 12, ActionCol, 14, 196, 80, 14);
             for (int k = 0; k < s.MaxAP; k++)
@@ -1093,7 +1115,7 @@ namespace Silence.View
             string why = order ? battle.WhyNot(c) : ship != null ? battle.WhyNot(ship, c) : null;
             Ui.Label(well, c.Name.ToUpperInvariant(), Skin.Heading, 16, order ? CommandCol : NameCol, 14, 10, 400, 18);
             var costs = new List<string>();
-            if (order) costs.Add(Cmd + (c.Cost == 0 ? "FREE" : $"{c.Cost} COMMAND") + E);
+            if (order) costs.Add(Cmd + (battle.CostOf(c) == 0 ? "FREE" : $"{battle.CostOf(c)} COMMAND") + E);
             else if (c.Kind == OpenKind.Guard) costs.Add(A + "TAKES THE ACTIONS LEFT" + E);
             else costs.Add(A + $"{c.Cost} ACTION{(c.Cost == 1 ? "" : "S")}" + E);
             if (c.Heat > 0) costs.Add(Ht + $"+{c.Heat} HEAT" + E);
@@ -1102,8 +1124,19 @@ namespace Silence.View
             Ui.Label(well, (order ? "FLEET ORDER  -  " : (ship != null ? CallSign(ship) + " ABILITY  -  " : "")) + string.Join("   ", costs), Skin.Stencil, 12, Muted, 420, 12, W - 406, 14, TextAlignmentOptions.Right);
             Ui.Body(well, Tint(c.Text), 16, 14, 36, W, 20);
             Ui.Body(well, HowItWorks(c), 16, 14, 58, W, 20, TextAlignmentOptions.TopLeft, Muted);
+            if (!order && c.ExpendCost > 0 && c == selected && ship != null && battle.Ordinals >= 0 && mode == Mode.Target)
+            {
+                // Expend: a toggle that rides along with the next use of this ability
+                bool can = battle.Ordinals >= c.ExpendCost;
+                var btn = Ui.Btn(well, expend ? "Expend: on" : "Expend: off", W - 186, 80, 200, 30, () => { expend = !expend; DrawDescription(); RebuildHand(); }, 16);
+                btn.interactable = can;
+                Tip.On(btn.targetGraphic, "Expend", $"Spend {c.ExpendCost} {battle.CrewName} for +{c.ExpendBonus} damage{(c.ExpendIgnoresShields ? ", past shields" : "")}. You have {battle.Ordinals}. Key E.");
+            }
             string line; Color col;
+            int over = ship != null && !order ? ship.Heat + c.Heat - ship.HeatCap : 0;
             if (why != null) { line = why.ToUpperInvariant(); col = Skin.Warn; }
+            else if (over >= OpenBattle.StrainMargin) { line = $"THIS TAKES {ship.Name.ToUpperInvariant()} {over} OVER ITS HEAT CAP: REACTOR STRAIN, -{OpenBattle.StrainDamage} HULL, AT THE END OF THE TURN."; col = Skin.Bad; }
+            else if (over > 0) { line = $"THIS TAKES {ship.Name.ToUpperInvariant()} OVER ITS HEAT CAP: A FIRE ON DECK AT THE END OF THE TURN UNLESS IT VENTS."; col = Skin.Warn; }
             else if (c == selected && mode == Mode.Target) { line = c.Target == OpenTarget.Ally ? "CLICK ONE OF YOUR SHIPS.  ESC PUTS IT BACK." : "CLICK AN ENEMY ON THE TABLE.  ESC PUTS IT BACK."; col = Skin.BrassLight; }
             else if (!order && c.Kind == OpenKind.Fire && ship != null)
             {
@@ -1151,6 +1184,11 @@ namespace Silence.View
             if (kb.f9Key.wasPressedThisFrame) BotTurn();
             if (kb.zKey.wasPressedThisFrame) Zoom(new Vector2(Cx, Cy));
             if (kb.spaceKey.wasPressedThisFrame) Centre(helm);
+            if (kb.eKey.wasPressedThisFrame && mode == Mode.Target && selected != null && selected.ExpendCost > 0 && battle.Ordinals >= selected.ExpendCost)
+            {
+                expend = !expend;
+                DrawDescription();
+            }
             var pan = new Vector2((kb.rightArrowKey.isPressed ? 1 : 0) - (kb.leftArrowKey.isPressed ? 1 : 0), (kb.downArrowKey.isPressed ? 1 : 0) - (kb.upArrowKey.isPressed ? 1 : 0));
             if (pan != Vector2.zero)
             {
@@ -1227,7 +1265,7 @@ namespace Silence.View
                 bool wantsAlly = selected.Target == OpenTarget.Ally;
                 if ((battle.Ships[hit].Side == OpenSide.Player) == wantsAlly)
                 {
-                    Act(selected.IsOrder ? battle.Play(selected.Id, OpenChoice.At(hit)) : battle.Use(selected.SourceId, selected, OpenChoice.At(hit)));
+                    Act(selected.IsOrder ? battle.Play(selected.Id, OpenChoice.At(hit)) : battle.Use(selected.SourceId, selected, OpenChoice.At(hit, expend && selected.ExpendCost > 0)));
                     return;
                 }
             }
@@ -1409,6 +1447,7 @@ namespace Silence.View
             }
             if (card.Target != OpenTarget.None)
             {
+                expend = false;
                 selected = card;
                 mode = Mode.Target;
                 Refresh();
@@ -1547,7 +1586,7 @@ namespace Silence.View
                             yield return null;
                         }
                         target.Hull -= e.Amount;
-                        target.Shields = Mathf.Max(0, target.Shields - e.Absorbed);
+                        target.Arcs[(int)e.Arc] = Mathf.Max(0, target.Arcs[(int)e.Arc] - e.Absorbed);
                         var at = Model(target.Pos);
                         if (e.Amount > 0) Floater(at + new Vector2(0, -70), "-" + e.Amount, Skin.Bad, 24);
                         if (e.Absorbed > 0) Floater(at + new Vector2(0, 46), e.Amount > 0 ? $"SHIELDS TOOK {e.Absorbed}" : "SHIELDS HOLD", Skin.Cyan, 12);
@@ -1560,7 +1599,7 @@ namespace Silence.View
                         break;
                     }
                     case OpenEventKind.Shields:
-                        sh.Shields += e.Amount;
+                        for (int a = 0; a < 4; a++) sh.Arcs[a] += e.Amount;
                         Floater(P(sh.Pos) + new Vector2(0, -60), $"+{e.Amount} SHIELDS", Skin.Cyan, 12);
                         yield return new WaitForSeconds(0.2f);
                         break;
@@ -1577,6 +1616,33 @@ namespace Silence.View
                         Floater(P(sh.Pos) + new Vector2(0, -70), e.Amount > 0 ? $"HIT {e.Text.ToUpperInvariant()}  -{e.Amount}" : "STOPPED AT THE EDGE", Skin.Bad, 12);
                         Sfx.Play("sfx_hit");
                         yield return new WaitForSeconds(0.4f);
+                        break;
+                    case OpenEventKind.Critical:
+                        Floater(Model(sh.Pos) + new Vector2(0, -96), "CRITICAL  " + e.Text, Skin.Bad, 12);
+                        Flash($"Critical on {battle.Ships[e.ShipId].Name}: {e.Text.ToLowerInvariant()}" + (battle.Ships[e.ShipId].Side == OpenSide.Player && e.Amount < 6 ? ", a junk card in the fleet's deck." : "."), 5f);
+                        hint.text = flash;
+                        yield return new WaitForSeconds(0.35f);
+                        break;
+                    case OpenEventKind.Overheat:
+                        sh.Hull -= e.Amount;
+                        Floater(Model(sh.Pos) + new Vector2(0, -80), e.Amount > 0 ? $"{e.Text}  -{e.Amount}" : e.Text, Skin.Warn, 12);
+                        Flash($"{battle.Ships[e.ShipId].Name} ended the turn over its heat cap: " + (e.Amount > 0 ? $"reactor strain, -{e.Amount} hull, and a fire on deck." : "a fire on deck."), 5f);
+                        hint.text = flash;
+                        Sfx.Play("sfx_hit");
+                        yield return new WaitForSeconds(0.45f);
+                        break;
+                    case OpenEventKind.Escaped:
+                        Floater(P(sh.Pos) + new Vector2(0, -40), "BREAKS OFF", Skin.Warn, 24);
+                        Flash($"{battle.Ships[e.ShipId].Name} breaks off with {e.Amount} hull left. They will be back.", 6f);
+                        hint.text = flash;
+                        for (float t = 0; t < 0.6f; t += Time.deltaTime)
+                        {
+                            sh.Img.color = new Color(1f, 1f, 1f, 1f - t / 0.6f);
+                            yield return null;
+                        }
+                        sh.Alive = false;
+                        sh.Img.color = Color.white;
+                        PlaceShips();
                         break;
                     case OpenEventKind.Destroyed:
                         Floater(P(sh.Pos) + new Vector2(0, -40), "DESTROYED", Skin.Bad, 24);

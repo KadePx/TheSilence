@@ -32,6 +32,8 @@ namespace Silence.Core.Open
         public int Speed = 8000;
         /// <summary>Enemy launchers: turns between salvos.</summary>
         public int Reload;
+        /// <summary>What kind of damage it deals, for a nemesis commander's adaptation: "lance", "guns", "craft" or "other".</summary>
+        public string Source = "guns";
 
         public bool Bears(OpenArc arc)
             => Missile || (arc == OpenArc.Fore ? Fore : arc == OpenArc.Aft ? Aft : Sides);
@@ -53,7 +55,17 @@ namespace Silence.Core.Open
         /// <summary>Size of the base, in thousandths of a span. Two bases never overlap.</summary>
         public int Radius;
         public int Hull, MaxHull;
-        public int Shields, MaxShields;
+        /// <summary>Shields on each arc, indexed by <see cref="OpenArc"/>: a hit takes from the arc it comes in on.</summary>
+        public int[] ShieldArcs = new int[4];
+        /// <summary>The strongest arc's shields; setting it sets every arc.</summary>
+        public int Shields
+        {
+            get => Math.Max(Math.Max(ShieldArcs[0], ShieldArcs[1]), Math.Max(ShieldArcs[2], ShieldArcs[3]));
+            set { for (int i = 0; i < 4; i++) ShieldArcs[i] = value; }
+        }
+        public int MaxShields;
+        /// <summary>Shields each arc gets back a turn.</summary>
+        public int ShieldRegen = 1;
         /// <summary>Armor by the arc the shot comes in on: fore, starboard, aft, port.</summary>
         public int[] Armor = new int[4];
         public int Heat, HeatCap, Vent;
@@ -81,7 +93,15 @@ namespace Silence.Core.Open
         public int Slot = -1;
         /// <summary>A nemesis commander's ship.</summary>
         public bool IsCommander;
-        public bool Alive => Hull > 0;
+        /// <summary>At or below this hull after the enemy has acted, it breaks off and leaves the field (0: fights on).</summary>
+        public int FleesAtHull;
+        /// <summary>Left the field alive (see <see cref="FleesAtHull"/>).</summary>
+        public bool Escaped;
+        /// <summary>Damage taken off every lance hit (a commander adapted to lances).</summary>
+        public int LanceWard;
+        /// <summary>Does nothing in its turns up to and including this one (its relay was boarded).</summary>
+        public int StunnedThroughTurn;
+        public bool Alive => Hull > 0 && !Escaped;
     }
 
     /// <summary>Something that drifts on the field, blocks fire and wrecks whatever runs into it.</summary>
@@ -89,6 +109,13 @@ namespace Silence.Core.Open
     {
         public string Name;
         public string Art;
+        public Vec Pos;
+        public int Radius;
+    }
+
+    /// <summary>A nebula cloud: it blocks nothing, but every shot from or into it reaches less far.</summary>
+    public sealed class OpenCloud
+    {
         public Vec Pos;
         public int Radius;
     }
@@ -102,6 +129,7 @@ namespace Silence.Core.Open
         public Vec Pos;
         public int Damage, Speed;
         public string Name;
+        public string Source = "other";
         public bool Alive = true;
     }
 
@@ -126,9 +154,12 @@ namespace Silence.Core.Open
         /// <summary>Repair: how far it reaches.</summary>
         public int Reach;
         public bool IsOrder;
+        /// <summary>Ordinals (crew) the ability can spend for more: <see cref="ExpendBonus"/> damage, and past shields if <see cref="ExpendIgnoresShields"/>.</summary>
+        public int ExpendCost, ExpendBonus;
+        public bool ExpendIgnoresShields;
     }
 
-    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over }
+    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped }
 
     public struct OpenEvent
     {
@@ -149,8 +180,10 @@ namespace Silence.Core.Open
     public struct OpenChoice
     {
         public int TargetId;
+        /// <summary>Spend the ability's Ordinals for its stronger effect.</summary>
+        public bool Expend;
         public static OpenChoice None => new OpenChoice { TargetId = -1 };
-        public static OpenChoice At(int targetId) => new OpenChoice { TargetId = targetId };
+        public static OpenChoice At(int targetId, bool expend = false) => new OpenChoice { TargetId = targetId, Expend = expend };
     }
 
     /// <summary>
@@ -183,6 +216,25 @@ namespace Silence.Core.Open
         public string Title = "";
         /// <summary>After this many turns neither side has won and both disengage (0: no limit).</summary>
         public int TurnLimit;
+
+        /// <summary>The fleet's crew (Ordinals), spent by Expend; -1 when this fight does not track them. At 0 every order costs 1 more command.</summary>
+        public int Ordinals = -1, OrdinalsExpended;
+        /// <summary>What this fleet calls its crew ("Ordinals", "crew").</summary>
+        public string CrewName = "Ordinals";
+        /// <summary>Extra command on the first turn (relics, a hail).</summary>
+        public int FirstTurnCommand;
+        /// <summary>Ion storm: no ship's shields come back.</summary>
+        public bool NoShieldRegen;
+        public readonly List<OpenCloud> Clouds = new List<OpenCloud>();
+        /// <summary>How much less far a shot reaches from or into a cloud.</summary>
+        public int CloudRangePenalty = 1500;
+        /// <summary>Junk the fight left in the fleet's deck (card ids): crits and heat.</summary>
+        public readonly List<string> Junk = new List<string>();
+        /// <summary>Damage the nemesis commander took, by source (see <see cref="OpenWeapon.Source"/>).</summary>
+        public readonly Dictionary<string, int> CommanderDamage = new Dictionary<string, int>();
+
+        /// <summary>Hull damage in one hit that is a critical, the heat over the cap that strains the reactor, and what the strain costs.</summary>
+        public const int CritThreshold = 5, StrainMargin = 4, StrainDamage = 6;
         int nextCard, nextMissile;
 
         public OpenBattle(ulong seed)
@@ -251,9 +303,23 @@ namespace Silence.Core.Open
         {
             if (weapon.Missile) return OpenMath.Dist(pos, target.Pos) - target.Radius > weapon.Range ? Shot.OutOfRange : Shot.Clear;
             if (!weapon.Bears(OpenMath.ArcOf(pos, heading, target.Pos))) return Shot.OutOfArc;
-            if (OpenMath.Dist(pos, target.Pos) - target.Radius > weapon.Range) return Shot.OutOfRange;
+            if (OpenMath.Dist(pos, target.Pos) - target.Radius > Reach(weapon, pos, target.Pos)) return Shot.OutOfRange;
             return Sight(pos, target.Pos) == null ? Shot.Clear : Shot.Blocked;
         }
+
+        /// <summary>How far a gun reaches between two points: less if either end is in a cloud.</summary>
+        public int Reach(OpenWeapon weapon, Vec from, Vec to)
+            => Math.Max(OpenMath.Span, weapon.Range - (InCloud(from) || InCloud(to) ? CloudRangePenalty : 0));
+
+        public bool InCloud(Vec p)
+        {
+            foreach (var c in Clouds)
+                if (OpenMath.Dist(p, c.Pos) <= c.Radius) return true;
+            return false;
+        }
+
+        /// <summary>What a fleet order costs now: one more command when the crew is gone.</summary>
+        public int CostOf(OpenCard order) => order.Cost + (Ordinals == 0 ? 1 : 0);
 
         /// <summary>The rock between two points, or null when the line is clear.</summary>
         public OpenRock Sight(Vec from, Vec to)
@@ -361,7 +427,7 @@ namespace Silence.Core.Open
         {
             if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
             if (!Hand.Contains(card)) return "Not in hand.";
-            if (card.Cost > Command) return "Not enough command.";
+            if (CostOf(card) > Command) return "Not enough command.";
             return null;
         }
 
@@ -373,7 +439,6 @@ namespace Silence.Core.Open
             if (ability.Wait > 0) return ability.Wait == 1 && ability.Cooldown == 0 ? $"{ability.Name} has fired this turn." : $"{ability.Name} is ready in {ability.Wait} turn{(ability.Wait > 1 ? "s" : "")}.";
             if (ship.AP < Math.Max(1, ability.Cost) && ability.Kind == OpenKind.Guard) return $"{ship.Name} has no actions left.";
             if (ship.AP < ability.Cost) return $"{ship.Name} needs {ability.Cost} actions, has {ship.AP}.";
-            if (ability.Heat > 0 && ship.Heat + ability.Heat > ship.HeatCap) return ship.Name + " is too hot. Vent first.";
             if (ability.Kind == OpenKind.Burn && ship.NoRoomAhead(this)) return "No room ahead.";
             if (ability.Kind == OpenKind.Guard && ship.Guarding) return "Already on guard.";
             return null;
@@ -386,7 +451,7 @@ namespace Silence.Core.Open
             if (card == null) return "Not in hand.";
             string why = WhyNot(card) ?? Aim(card, null, choice, out _);
             if (why != null) return why;
-            Command -= card.Cost;
+            Command -= CostOf(card);
             Hand.Remove(card);
             Discard.Add(card);
             Apply(card, card.Target == OpenTarget.Ally ? Get(choice.TargetId) : Flag(), choice);
@@ -399,7 +464,17 @@ namespace Silence.Core.Open
         {
             var ship = Get(shipId);
             string why = WhyNot(ship, ability) ?? Aim(ability, ship, choice, out _);
+            if (why == null && choice.Expend)
+            {
+                if (ability.ExpendCost <= 0) why = $"{ability.Name} has nothing to expend.";
+                else if (Ordinals < ability.ExpendCost) why = $"Needs {ability.ExpendCost} {CrewName}.";
+            }
             if (why != null) return why;
+            if (choice.Expend)
+            {
+                Ordinals -= ability.ExpendCost;
+                OrdinalsExpended += ability.ExpendCost;
+            }
             ship.AP -= ability.Kind == OpenKind.Guard ? ship.AP : ability.Cost;
             ship.Heat += ability.Heat;
             if (ability.Cooldown > 0) ability.Wait = ability.Cooldown + 1;
@@ -450,10 +525,10 @@ namespace Silence.Core.Open
             switch (card.Kind)
             {
                 case OpenKind.Fire:
-                    int extra = src.Overcharge;
+                    int extra = src.Overcharge + (choice.Expend ? card.ExpendBonus : 0);
                     src.Overcharge = 0;
                     if (card.Weapon.Missile) Launch(src, card.Weapon, target, extra);
-                    else Hit(src.Pos, src.Id, card.Weapon.Damage + extra, card.Weapon.Name, target, false);
+                    else Hit(src.Pos, src.Id, card.Weapon.Damage + extra, card.Weapon.Name, target, false, card.Weapon.Source, choice.Expend && card.ExpendIgnoresShields);
                     break;
                 case OpenKind.Turn:
                     src.TurnBonus += card.Amount;
@@ -470,7 +545,7 @@ namespace Silence.Core.Open
                     SetSpeed(src, Math.Max(0, src.Speed - card.Amount));
                     break;
                 case OpenKind.Shields:
-                    src.Shields += card.Amount;
+                    for (int i = 0; i < 4; i++) src.ShieldArcs[i] += card.Amount;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Shields, ShipId = src.Id, TargetId = -1, Amount = card.Amount });
                     break;
                 case OpenKind.Vent:
@@ -535,7 +610,7 @@ namespace Silence.Core.Open
                         best = a.Weapon;
                 if (best == null) continue;
                 g.Guarding = false;
-                Hit(g.Pos, g.Id, best.Damage, "Guard: " + best.Name, mover, false);
+                Hit(g.Pos, g.Id, best.Damage, "Guard: " + best.Name, mover, false, best.Source);
                 if (!mover.Alive) return;
             }
         }
@@ -546,6 +621,8 @@ namespace Silence.Core.Open
             if (Outcome != OpenOutcome.Ongoing) return;
             Discard.AddRange(Hand);
             Hand.Clear();
+            CheckHeat();
+            if (CheckOver()) return;
             foreach (var s in Ships)
                 if (s.Alive && s.Side == OpenSide.Player) Move(s, s.Speed * OpenMath.Span, s.StartHeading);
             FlyMissiles(OpenSide.Player);
@@ -554,7 +631,8 @@ namespace Silence.Core.Open
             foreach (var s in Ships)
             {
                 if (!s.Alive || s.Side != OpenSide.Enemy) continue;
-                if (s.Shields < s.MaxShields) s.Shields++;
+                Regen(s);
+                if (s.StunnedThroughTurn >= Turn) continue;
                 OpenAi.Fire(this, s);
                 if (CheckOver()) return;
             }
@@ -574,6 +652,7 @@ namespace Silence.Core.Open
                 if (CheckOver()) return;
             }
             FlyMissiles(OpenSide.Enemy);
+            BreakOff();
             if (CheckOver()) return;
             BeginPlayerTurn();
         }
@@ -587,12 +666,11 @@ namespace Silence.Core.Open
                 return;
             }
             Turn++;
-            Command = MaxCommand;
+            Command = MaxCommand + (Turn == 1 ? FirstTurnCommand : 0);
             foreach (var s in Live(OpenSide.Player))
             {
-                // Shields come back one a turn; a Ring Shield's extra does not last.
-                if (s.Shields > s.MaxShields) s.Shields = s.MaxShields;
-                else if (s.Shields < s.MaxShields) s.Shields++;
+                // Shields come back on every arc; a Ring Shield's extra does not last.
+                Regen(s);
                 s.Heat = Math.Max(0, s.Heat - s.Vent);
                 s.StartHeading = s.Heading;
                 s.StartSpeed = s.Speed;
@@ -618,6 +696,71 @@ namespace Silence.Core.Open
                 Hand.Add(DrawPile[DrawPile.Count - 1]);
                 DrawPile.RemoveAt(DrawPile.Count - 1);
             }
+        }
+
+        /// <summary>Each arc's shields come back (not in an ion storm); any extra over the most it holds goes.</summary>
+        void Regen(OpenShip s)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                if (s.ShieldArcs[i] > s.MaxShields) s.ShieldArcs[i] = s.MaxShields;
+                else if (!NoShieldRegen) s.ShieldArcs[i] = Math.Min(s.MaxShields, s.ShieldArcs[i] + s.ShieldRegen);
+            }
+        }
+
+        /// <summary>
+        /// End of your turn: a ship over its heat cap starts a fire (a Fire on Deck in the fleet's deck); four or more
+        /// over strains the reactor, 6 hull straight through shields and armor, and the heat falls to the cap.
+        /// </summary>
+        void CheckHeat()
+        {
+            foreach (var s in Ships)
+            {
+                if (!s.Alive || s.Side != OpenSide.Player || s.HeatCap <= 0 || s.Heat <= s.HeatCap) continue;
+                Junk.Add("fire_on_deck");
+                bool strain = s.Heat >= s.HeatCap + StrainMargin;
+                int hull = strain ? Math.Min(s.Hull, StrainDamage) : 0;
+                if (strain)
+                {
+                    s.Hull -= hull;
+                    s.Heat = s.HeatCap;
+                }
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Overheat, ShipId = s.Id, TargetId = -1, Amount = hull, Text = strain ? "REACTOR STRAIN" : "FIRE ON DECK" });
+                if (!s.Alive) Destroy(s);
+            }
+        }
+
+        /// <summary>After the enemy has acted, a commander at or below its line breaks off and leaves the field.</summary>
+        void BreakOff()
+        {
+            foreach (var s in Ships)
+            {
+                if (!s.Alive || s.FleesAtHull <= 0 || s.Hull > s.FleesAtHull) continue;
+                s.Escaped = true;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Escaped, ShipId = s.Id, TargetId = -1, Amount = s.Hull, From = s.Pos, To = s.Pos });
+            }
+        }
+
+        /// <summary>
+        /// 5 or more hull in one hit, d6: 6 hits the engines (speed -1); on your ships 1-2 jam a mount, 3-4 start a
+        /// fire, 5 breach the hull, each a junk card in the fleet's deck.
+        /// </summary>
+        void Critical(OpenShip s)
+        {
+            int roll = Rng.Range(1, 7);
+            string text;
+            if (roll == 6)
+            {
+                s.Speed = Math.Max(0, s.Speed - 1);
+                text = "ENGINE HIT";
+            }
+            else if (s.Side == OpenSide.Player)
+            {
+                Junk.Add(roll <= 2 ? "jammed_mount" : roll <= 4 ? "fire_on_deck" : "hull_breach");
+                text = roll <= 2 ? "MOUNT JAMMED" : roll <= 4 ? "FIRE ON DECK" : "HULL BREACH";
+            }
+            else text = "CRITICAL";
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Critical, ShipId = s.Id, TargetId = -1, Amount = roll, Text = text });
         }
 
         // ------------------------------------------------------------ what actions are made of (the AI uses these too)
@@ -673,24 +816,35 @@ namespace Silence.Core.Open
         }
 
         /// <summary>Resolve a hit: shields first, then the armor of the arc it comes in on, then hull.</summary>
-        public int Hit(OpenShip from, OpenWeapon weapon, OpenShip target) => Hit(from.Pos, from.Id, weapon.Damage, weapon.Name, target, false);
+        public int Hit(OpenShip from, OpenWeapon weapon, OpenShip target) => Hit(from.Pos, from.Id, weapon.Damage, weapon.Name, target, false, weapon.Source);
 
-        int Hit(Vec fromPos, int fromId, int damage, string name, OpenShip target, bool missile)
+        /// <summary>
+        /// Shields of the arc it comes in on first (unless it goes past them), then that arc's armor, then hull.
+        /// 5 or more hull is a critical. Damage to a commander is tallied by source.
+        /// </summary>
+        int Hit(Vec fromPos, int fromId, int damage, string name, OpenShip target, bool missile, string source = "other", bool pastShields = false)
         {
             var arc = OpenMath.ArcOf(target.Pos, target.Heading, fromPos);
             if (target.Id == MarkedId) damage += MarkBonus;
-            int absorbed = Math.Min(target.Shields, damage);
-            target.Shields -= absorbed;
+            if (source == "lance") damage = Math.Max(0, damage - target.LanceWard);
+            int absorbed = pastShields ? 0 : Math.Min(target.ShieldArcs[(int)arc], damage);
+            target.ShieldArcs[(int)arc] -= absorbed;
             int rest = damage - absorbed;
             int armored = Math.Min(rest, rest > 0 ? target.Armor[(int)arc] + target.BraceArmor : 0);
-            int hull = rest - armored;
-            target.Hull = Math.Max(0, target.Hull - hull);
+            int hull = Math.Min(target.Hull, rest - armored);
+            target.Hull -= hull;
+            if (target.IsCommander && hull > 0)
+            {
+                CommanderDamage.TryGetValue(source, out int sofar);
+                CommanderDamage[source] = sofar + hull;
+            }
             Log.Add(new OpenEvent
             {
                 Kind = OpenEventKind.Fired, ShipId = fromId, TargetId = target.Id, From = fromPos, To = target.Pos,
                 Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile,
             });
             if (!target.Alive) Destroy(target);
+            else if (hull >= CritThreshold) Critical(target);
             return hull;
         }
 
@@ -700,7 +854,7 @@ namespace Silence.Core.Open
             var m = new OpenMissile
             {
                 Id = nextMissile++, Side = from.Side, SourceId = from.Id, TargetId = target.Id, Pos = from.Pos,
-                Damage = weapon.Damage + extra, Speed = weapon.Speed, Name = weapon.Name,
+                Damage = weapon.Damage + extra, Speed = weapon.Speed, Name = weapon.Name, Source = weapon.Source,
             };
             Missiles.Add(m);
             Log.Add(new OpenEvent { Kind = OpenEventKind.Launched, ShipId = from.Id, TargetId = target.Id, Amount = m.Id, From = from.Pos, To = target.Pos, Text = weapon.Name });
@@ -761,7 +915,7 @@ namespace Silence.Core.Open
                     Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = end, To = end, Text = "shot down by " + t.Name });
                     continue;
                 }
-                Hit(from, m.SourceId, m.Damage, m.Name, t, true);
+                Hit(from, m.SourceId, m.Damage, m.Name, t, true, m.Source);
                 if (Outcome == OpenOutcome.Ongoing && CheckOver()) break;
             }
             Missiles.RemoveAll(x => !x.Alive);

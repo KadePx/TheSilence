@@ -229,8 +229,8 @@ the field; the port lives on `iso-prototype` (or a branch cut from it).
 Status (2026-11-28): **playing.** `Core/Run/FieldBattle` builds the field battle from the run and reads it back as a
 `BattleResult`, which `RunRules.FinishBattle` now reads for both kinds of battle. A run started from the menu's "Run on
 the field" (`RunState.Field`) fights every battle on the field and returns to the map. `RunBot.Play(seed, c, 500, true)`
-plays whole field runs headless. The field enemy is tuned per faction (`fieldEnemyDamagePercent` 135 / 150 and
-`fieldEnemyHullPercent` 110 / 120 for Ascendancy / Concord) so bot runs win about as often as on the hex board (40 seeds:
+plays whole field runs headless. The field enemy is tuned per faction (`fieldEnemyDamagePercent` 155 / 175 and
+`fieldEnemyHullPercent` 120 / 135 for Ascendancy / Concord, retuned after step 2) so bot runs win about as often as on the hex board (40 seeds:
 Ascendancy 30% field, 28% hex; Concord 48% field, 40% hex). Runs are lost in different places: hex runs mostly at the
 gate, field runs in ordinary fights. Not yet carried over: Ordinals and Expend, craft
 and darts, junk drawn in battle, crits and officers wounded, hazards, enemy damage bonuses, nemesis break-off and
@@ -241,6 +241,15 @@ gives a field layout. `RunRules` hands battles to it and takes the result back. 
 from the first node to the gate, headless and on screen, the rest is filling in.
 
 ### Step 2. The battle rules, up to the game's
+
+Status (2026-11-28): **mostly done.** On the field now: shields on each of four arcs; heat may go past the cap, and a
+ship still over it at the end of your turn starts a fire (a Fire on Deck card), four over is Reactor Strain (6 hull);
+5 or more hull in one hit is a critical (d6: engine hit, or a junk card on your ships), and crits on the flagship
+wound officers after the fight; a nemesis commander breaks off at its line after the enemy has acted, its damage is
+tallied by source so it adapts, and its lance ward and refits carry over; ion storms stop shield regeneration, nebulae
+put clouds on the field that cut a span off any shot from or into them; Ordinals come into the fight, Expend spends
+them (a toggle while aiming, key E), and at 0 every order costs 1 more; relics, officers and the nemesis hail apply.
+Still to do: craft (darts and gunships as small units) and enemy intents shown on the field.
 
 Port into `Core/Open`, each with tests ported from the hex suite: four-arc shields and armor; crits that leave scars;
 the heat cap and Reactor Strain; craft as small units; hazards as zones (ion storm, nebula clouds, dense fields); enemy

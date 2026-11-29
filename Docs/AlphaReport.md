@@ -1115,3 +1115,27 @@ and the sector's extra enemy damage now applies on the field too. Bot runs, 40 s
 Where runs are lost differs: hex runs mostly at the gate (outpaced), field runs in ordinary fights such as Intercept at
 the Ring and The Hand of the Prime; field battles are a little shorter (9 to 10 turns against 11 to 13). A new test keeps
 field bot runs between 10% and 75% wins. 266 EditMode tests pass. Not checked by hand.
+
+### Pivot step 2: the battle rules on the field (2026-11-28)
+
+Screenshot: `ArtSource/Screenshots/field_rules_expend.png`. On the field now, as in the hex game:
+- **Shields by arc.** Each of the four arcs has its own shields; a hit takes from the arc it comes in on, and each arc
+  regains its regen a turn. The ship card and enemy list show all four (SH F3 S3 A3 P3).
+- **Heat past the cap.** Heat no longer blocks an ability. A ship still over its cap at the end of your turn starts a
+  fire (Fire on Deck, a junk card for the fleet's deck); four or more over is Reactor Strain, 6 hull straight through.
+  The explanation panel warns before you do it.
+- **Criticals.** 5 or more hull in one hit, d6 from the battle seed: 6 hits the engines (speed -1); on your ships 1-2 jam
+  a mount, 3-4 start a fire, 5 breach the hull, each a junk card. Crits on the flagship wound officers after the fight.
+- **Nemesis.** A commander below rank III breaks off at its line after the enemy has acted (unless taunted) and leaves
+  the field; damage to it is tallied by source, so it comes back adapted; its lance ward and refits apply on the field.
+  The hail's effects apply (Edict and taunt hit harder, a boarded relay idles the escorts, firing first adds command).
+- **Hazards.** Ion storm: no shields come back. Nebula: violet clouds on the field; a shot from or into one reaches a
+  span less.
+- **Ordinals and Expend.** The fleet's crew comes into the fight (shown in the command box). Abilities from cards with
+  Expend (Lance Volley: 3 Ordinals for +6 past shields) have a toggle while aiming (key E); the shot preview counts it.
+  At 0 crew every order costs 1 more. What was spent counts for the Edict.
+- **Relics and officers** that change heat cap, shields, weapon damage, repairs and first-turn command now apply.
+- Balance: the new rules favoured the player (70% and 93% bot wins), so the field enemy is retuned to damage 155 / 175 and
+  hull 120 / 135 percent: Ascendancy 30%, Concord 43% over 40 seeds (hex 28% and 40%).
+- 278 EditMode tests pass (12 new in `OpenRulesTests`, two prototype tests updated for the new rules). Still to do in
+  step 2: craft as small units, and enemy intents on the field. Checked in Play Mode by script, not by hand.

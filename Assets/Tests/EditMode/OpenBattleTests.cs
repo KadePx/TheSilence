@@ -107,7 +107,8 @@ namespace Silence.Tests
             flag.AP = flag.MaxAP;
             var again = Give(b, OpenContent.MassDriver(), flag);
             Assert.IsNull(b.Use(flag.Id, again, OpenChoice.At(target.Id)));
-            Assert.AreEqual(9, target.Hull, "no armor aft: all 8 go through");
+            Assert.AreEqual(11, target.Hull, "the aft arc kept its own 2 shields, and has no armor: 6 go through");
+            Assert.AreEqual(2, b.Log.Last(x => x.Kind == OpenEventKind.Fired).Absorbed);
         }
 
         [Test]
@@ -252,13 +253,17 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void HeatStopsAnotherShot()
+        public void HeatPastTheCapIsAllowedAndPaidForAtTheEndOfTheTurn()
         {
             var b = Duel(out var flag, out var target, 0, 4000);
             b.Start();
             flag.Heat = 5;
             var guns = Give(b, OpenContent.DeckGuns(), flag);
-            StringAssert.Contains("too hot", b.Use(flag.Id, guns, OpenChoice.At(target.Id)));
+            Assert.IsNull(b.Use(flag.Id, guns, OpenChoice.At(target.Id)), "a ship may run hot");
+            Assert.AreEqual(6, flag.Heat);
+            b.EndTurn();
+            CollectionAssert.Contains(b.Junk, "fire_on_deck", "over the cap at the end of the turn starts a fire");
+            Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.Overheat && e.ShipId == flag.Id && e.Amount == 0));
         }
 
         [Test]

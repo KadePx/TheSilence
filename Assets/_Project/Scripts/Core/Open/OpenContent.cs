@@ -115,7 +115,7 @@ namespace Silence.Core.Open
         public static OpenCard MassDriver() => new OpenCard
         {
             Art = "mass_driver", Name = "Mass Driver", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 2, Heat = 2, Target = OpenTarget.Enemy,
-            Weapon = new OpenWeapon { Name = "Mass Driver", Fore = true, Range = 7000, Damage = 8 },
+            Weapon = new OpenWeapon { Name = "Mass Driver", Fore = true, Range = 7000, Damage = 8, Source = "lance" },
             Text = "8 dmg, fore arc, range 7, +2 Heat.",
         };
 
@@ -129,7 +129,7 @@ namespace Silence.Core.Open
         public static OpenCard MissileSalvo() => new OpenCard
         {
             Art = "ripple_salvo", Name = "Missile Salvo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 1, Target = OpenTarget.Enemy,
-            Weapon = new OpenWeapon { Name = "Missile Salvo", Missile = true, Range = 30000, Damage = 5, Speed = 10000 },
+            Weapon = new OpenWeapon { Name = "Missile Salvo", Missile = true, Range = 30000, Damage = 5, Speed = 10000, Source = "other" },
             Text = "5 dmg, any arc, range 30. Flies 10 a turn; wrecks stop it. +1 Heat. Rests a turn.",
         };
 
