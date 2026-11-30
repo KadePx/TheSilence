@@ -1247,3 +1247,13 @@ Kade plays on 3440x1440, where the 1920x1080 layout sat in black bars on all fou
   top and bottom tips at 3440x1440), header and fleet at the edges, console along the bottom with its controls in the middle 1920.
 - **Every other screen** shows its own backdrop in the bars, mirrored and dimmed to 40% (`PixelScaler.Dress`); the menu
   uses the star map, because its key art has fleets in it. Screenshot: `holo_ui_7_ultrawide.png`.
+
+### Ascendancy ships redrawn (2026-11-29)
+
+Kade: some enemy ships are "very out of class pixel count wise". The battleship and cruiser were drawn in pixels about twice
+the size of everyone else's (25% and 6% of their colour runs were one pixel long; the Concord's ships are 57-80%).
+- New battleship (152), cruiser (112), escort (84) and Blade (84) from `create_8_direction_object`; runs are now 81-92%
+  one pixel. 125 generations with the rejects (all in the log; the rest are in `ArtSource/IsoShipsHD`, with a spare battleship hull).
+- A white mark floating beside Long Promise's south-east facing is gone.
+- **How to check new ship art:** measure one-pixel runs, not canvas size, and check that nothing glows at the bow (it reads
+  as an engine). Screenshot: `holo_ui_8_ascendancy_hd.png`. The store shots still show the old ships.

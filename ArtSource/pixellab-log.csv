@@ -114,3 +114,11 @@ mock_long_promise,ArtSource/MockBattle/lp_<dir>.png,create_8_direction_object,03
 mock_battleship,ArtSource/MockBattle/bs_<dir>.png,create_8_direction_object,8ea7007f-9673-4405-9c9f-bf57a3faf352,,,128,25,Large-battle mock-up: Ascendancy battleship (Ninth Sentence stand-in); style object = demo cruiser 86a57a80
 mock_field_backdrop,ArtSource/MockBattle/field_pale_anchorage.png,create_image_pro,113de744-7ad7-4622-9ec3-80360a193a2b,0,5101,688x384,25,Large-battle mock-up: field backdrop with gas giant rings and a diagonal asteroid belt
 mock_derelict_station,ArtSource/MockBattle/derelict_station.png,create_image_pro,cab0d6a3-28f2-47a0-87a2-43319120f00e,0,5102,256,10,Large-battle mock-up: ruined orbital station landmark that blocks fire
+hd_battleship_a,Assets/_Project/Art/Ships/IsoDemo/iso_asc_battleship_<dir>.png,create_8_direction_object,fb9132e8-bcb0-4276-b4fe-b68a62aa79d4,,,152,25,Ascendancy battleship at full pixel density: cathedral citadel and gold ram prow; installed
+hd_battleship_b,ArtSource/IsoShipsHD/battleship_b_<dir>.png,create_8_direction_object,79891949-bcde-4aa9-900d-4d51cb61a279,,,152,25,Ascendancy battleship with deck turrets; kept as a second hull; not installed
+hd_cruiser_a,ArtSource/IsoShipsHD/cruiser_a_<dir>.png,create_8_direction_object,56ce4ac5-eea7-4e61-8f44-170a964b6493,,,112,15,Ascendancy cruiser; winged and jet-like (rejected)
+hd_cruiser_b,ArtSource/IsoShipsHD/cruiser_b_<dir>.png,create_8_direction_object,ba341725-77dc-43fe-9056-912afb7e80e8,,,112,15,Ascendancy cruiser; glowing prow reads as an engine (rejected)
+hd_cruiser_c,Assets/_Project/Art/Ships/IsoDemo/iso_asc_cruiser_<dir>.png,create_8_direction_object,6ac902a7-45e5-4393-920f-ab05b045d166,,,112,15,Ascendancy cruiser: slab sides; steel ram prow; deck lance; installed
+hd_escort,Assets/_Project/Art/Ships/IsoDemo/iso_asc_escort_<dir>.png,create_8_direction_object,f334f556-f75e-4941-95c4-ecd3b6110e47,,,84,10,Ascendancy escort; installed
+hd_blade_a,ArtSource/IsoShipsHD/blade_<dir>.png,create_8_direction_object,3ddcf83e-eac9-48ed-b81b-0ba61b2a63c8,,,84,10,Ascendancy Blade; white wedge reads as Star Wars (rejected)
+hd_blade_b,Assets/_Project/Art/Ships/IsoDemo/iso_asc_blade_<dir>.png,create_8_direction_object,ee818808-4308-40b9-8592-e1f0f034797a,,,84,10,Ascendancy Blade: knife hull with ivory ram and spine; installed
