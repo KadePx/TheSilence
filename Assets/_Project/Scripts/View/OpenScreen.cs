@@ -431,6 +431,7 @@ namespace Silence.View
                 var ship = battle.Ships[i];
                 var s = ArtLibrary.Instance.Sprite($"iso_{ship.Art}_{Facing(sh.Heading)}");
                 sh.Img.enabled = sh.Alive && s != null;
+                if (s == null) sh.Ghost.enabled = false; // craft have no sprite: an empty image would be a white square in the corner
                 if (s == null) continue;
                 // The model floats above its point on the table, centred on its beam.
                 var at = Model(sh.Pos);
