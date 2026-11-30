@@ -1257,3 +1257,14 @@ the size of everyone else's (25% and 6% of their colour runs were one pixel long
 - A white mark floating beside Long Promise's south-east facing is gone.
 - **How to check new ship art:** measure one-pixel runs, not canvas size, and check that nothing glows at the bow (it reads
   as an engine). Screenshot: `holo_ui_8_ascendancy_hd.png`. The store shots still show the old ships.
+
+### Ascendancy ships redrawn again (2026-11-29)
+
+Kade: the enemy ships "feel too warhammer esque". They had drifted from the spec: black gothic hulls with spires, gun-port rows
+and gold ram prows where `GameSpecification.md` asks for white ceramic, gold seams and icy cyan, clean and sleek.
+- All four field ships are new: the battleship is two long prongs round a cyan lance, the cruiser a split hull with a spinal
+  lance, the escort a plated shell with two prongs, the Blade a needle hull with crescent fins. No towers, ports or rams.
+- 145 generations with the rejects. They came out warm ivory, so the ivory was shifted to cold ceramic locally (gold and cyan
+  untouched). 65-74% of colour runs are one pixel long (Concord 57-80%).
+- The art rule is in `FleetAndAssetPlan.md` under Ascendancy ships. Screenshot: `holo_ui_9_ascendancy_pale.png`. The store
+  shots still show the first set. The hex Ninth Sentence sprite still has spires.

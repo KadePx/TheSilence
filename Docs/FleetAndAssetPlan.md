@@ -174,6 +174,16 @@ How an Ordinal looks, decided by Kade after two versions read as Star Wars troop
 shows an Ordinal, and say in the prompt: "smooth blank featureless ivory-white helmet with no visor, no eyes and no
 face, with a long narrow spike hanging down from the chin; white plate armour with bold dark navy blue streaks".
 
+### Ascendancy ships
+
+Decided after black gothic hulls read as Warhammer (2026-11-29):
+
+- Cold white ceramic plates with gold vein inlay over dark grey machinery, cyan lances and engines, low flat profile.
+- Prongs, crescent fins and long lances. No spires, towers, rows of gothic windows, ram prows; no plain white wedge (Star Wars).
+- Prompt: "highly detailed pixel art, dense fine one-pixel detail, layered curved ivory-white ceramic armor plates with gold vein
+  inlay over exposed dark grey machinery, scorched and battle-worn, menacing, symmetrical, low flat profile". Passing a fixed
+  palette gave flat, toy-like ships; shift the warm ivory to cold grey-white afterwards instead.
+
 ### Faction palettes
 
 | Faction | Colors (hex) |
