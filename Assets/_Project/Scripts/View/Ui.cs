@@ -22,6 +22,10 @@ namespace Silence.View
         /// </summary>
         public static int PixelScale => Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(Screen.width / RefW, Screen.height / RefH)));
 
+        /// <summary>Layout pixels of screen beyond each side (x) and beyond the top and bottom (y) of the centred 1920x1080 layout.</summary>
+        public static float ExtraX => Mathf.Max(0f, Mathf.Floor((Screen.width / (float)PixelScale - RefW) / 2f));
+        public static float ExtraY => Mathf.Max(0f, Mathf.Floor((Screen.height / (float)PixelScale - RefH) / 2f));
+
         /// <summary>Orthographic size that draws world sprites (32 PPU) at exactly <see cref="PixelScale"/>.</summary>
         public static float WorldHalfHeight => Screen.height / (2f * 32f * PixelScale);
 
@@ -229,7 +233,10 @@ namespace Silence.View
             rt.offsetMax = new Vector2(-inset, -inset);
         }
 
-        /// <summary>A full-screen background image scaled by a whole number and cropped (pixel art stays crisp).</summary>
+        /// <summary>
+        /// A full-screen background image scaled by a whole number and cropped (pixel art stays crisp). Behind a whole
+        /// screen it also dresses the bars beyond the layout (see <see cref="PixelScaler.Dress"/>).
+        /// </summary>
         public static Image Backdrop(Transform parent, string spriteName, Color? tint = null)
         {
             var s = ArtLibrary.Instance.Sprite(spriteName);
@@ -245,6 +252,7 @@ namespace Silence.View
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = Vector2.zero;
             rt.sizeDelta = new Vector2(s.rect.width * scale, s.rect.height * scale);
+            if (parent.parent != null && parent.parent.GetComponent<Canvas>() != null) PixelScaler.Dress(s, scale, img.color);
             return img;
         }
 
@@ -263,14 +271,32 @@ namespace Silence.View
     }
 
     /// <summary>
-    /// Keeps a canvas (and the main camera) at a whole-number pixel scale as the window changes, and masks
-    /// whatever lies outside the 1920x1080 layout with black bars.
+    /// Keeps a canvas (and the main camera) at a whole-number pixel scale as the window changes, and covers
+    /// whatever lies outside the 1920x1080 layout with the screen's own backdrop, carried on as its mirror image and
+    /// dimmed. A canvas that fills the screen itself (<see cref="Fills"/>) has nothing to cover.
     /// </summary>
     public sealed class PixelScaler : MonoBehaviour
     {
         CanvasScaler scaler;
         RectTransform[] bars;
         int w, h;
+        /// <summary>This canvas draws to the screen's edges.</summary>
+        public bool Fills;
+
+        static Sprite art;
+        static float artScale = 3f;
+        static Color artTint = Color.white;
+        static int artVersion;
+        int artShown;
+
+        /// <summary>What the bars show from now on: a backdrop, at the scale and tint it is drawn with.</summary>
+        public static void Dress(Sprite sprite, float scale, Color tint)
+        {
+            art = sprite;
+            artScale = scale;
+            artTint = tint;
+            artVersion++;
+        }
 
         void Start()
         {
@@ -282,13 +308,14 @@ namespace Silence.View
                 img.raycastTarget = true;
                 bars[i] = img.rectTransform;
                 bars[i].anchorMin = bars[i].anchorMax = bars[i].pivot = new Vector2(0.5f, 0.5f);
+                bars[i].gameObject.AddComponent<RectMask2D>();
             }
             Apply();
         }
 
         void LateUpdate()
         {
-            if (Screen.width != w || Screen.height != h) Apply();
+            if (Screen.width != w || Screen.height != h || artShown != artVersion) Apply();
             for (int i = 0; i < 4; i++) bars[i].SetAsLastSibling();
         }
 
@@ -304,10 +331,11 @@ namespace Silence.View
             // Canvas size in layout pixels; bars cover everything beyond the centred 1920x1080 root.
             float cw = w / (float)k, ch = h / (float)k;
             float sideW = Mathf.Max(0f, (cw - Ui.RefW) / 2f) + 2f, capH = Mathf.Max(0f, (ch - Ui.RefH) / 2f) + 2f;
-            Set(bars[0], -(Ui.RefW / 2f + sideW / 2f), 0, sideW, ch + 4f, cw > Ui.RefW);
-            Set(bars[1], Ui.RefW / 2f + sideW / 2f, 0, sideW, ch + 4f, cw > Ui.RefW);
-            Set(bars[2], 0, Ui.RefH / 2f + capH / 2f, cw + 4f, capH, ch > Ui.RefH);
-            Set(bars[3], 0, -(Ui.RefH / 2f + capH / 2f), cw + 4f, capH, ch > Ui.RefH);
+            artShown = artVersion;
+            Set(bars[0], -(Ui.RefW / 2f + sideW / 2f), 0, sideW, ch + 4f, !Fills && cw > Ui.RefW);
+            Set(bars[1], Ui.RefW / 2f + sideW / 2f, 0, sideW, ch + 4f, !Fills && cw > Ui.RefW);
+            Set(bars[2], 0, Ui.RefH / 2f + capH / 2f, cw + 4f, capH, !Fills && ch > Ui.RefH);
+            Set(bars[3], 0, -(Ui.RefH / 2f + capH / 2f), cw + 4f, capH, !Fills && ch > Ui.RefH);
         }
 
         static void Set(RectTransform rt, float x, float y, float bw, float bh, bool on)
@@ -315,6 +343,34 @@ namespace Silence.View
             rt.gameObject.SetActive(on);
             rt.anchoredPosition = new Vector2(x, y);
             rt.sizeDelta = new Vector2(bw, bh);
+            Ui.Clear(rt);
+            if (!on || art == null) return;
+            // the backdrop's tiles, every other one mirrored, so the picture runs on past the layout without a seam
+            float tw = art.rect.width * artScale, th = art.rect.height * artScale;
+            for (int i = -Reach; i <= Reach; i++)
+                for (int j = -Reach; j <= Reach; j++)
+                {
+                    float px = i * tw - x, py = j * th - y;
+                    if (Mathf.Abs(px) >= (tw + bw) / 2f || Mathf.Abs(py) >= (th + bh) / 2f) continue;
+                    var t = Centred(rt, art, px, py, tw, th, new Color(artTint.r * Dim, artTint.g * Dim, artTint.b * Dim, 1f));
+                    t.localScale = new Vector3(i % 2 == 0 ? 1f : -1f, j % 2 == 0 ? 1f : -1f, 1f);
+                }
+            // a thin rim along the layout's edge
+            var rim = new Color(0.55f, 0.6f, 0.7f, 0.25f);
+            if (x != 0f) Centred(rt, Skin.Pixel, -Mathf.Sign(x) * (bw / 2f - 1f), 0f, 2f, Ui.RefH, rim);
+            else Centred(rt, Skin.Pixel, 0f, -Mathf.Sign(y) * (bh / 2f - 1f), Ui.RefW, 2f, rim);
+        }
+
+        /// <summary>Copies of the backdrop each way from the middle, and how much light the bars keep of it.</summary>
+        const int Reach = 3;
+        const float Dim = 0.4f;
+
+        static RectTransform Centred(Transform parent, Sprite s, float x, float y, float w, float h, Color col)
+        {
+            var rt = Ui.Img(parent, "Art", s, 0, 0, w, h, col).rectTransform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(x, y);
+            return rt;
         }
     }
 

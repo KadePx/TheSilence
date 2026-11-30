@@ -64,6 +64,8 @@ namespace Silence.View
             fxRoot = Child("Fx");
             arrowRoot = Child("Arrows");
 
+            var bars = ArtLibrary.Instance.Sprite(string.IsNullOrEmpty(battle.Backdrop) ? "battle_bg_ionreef" : battle.Backdrop) ?? ArtLibrary.Instance.Sprite("battle_bg_ionreef");
+            if (bars != null) PixelScaler.Dress(bars, Mathf.Ceil(Mathf.Max(Ui.RefW / bars.rect.width, Ui.RefH / bars.rect.height)), Color.white);
             var bg = NewSprite(transform, "Background", ArtLibrary.Instance.Sprite(string.IsNullOrEmpty(battle.Backdrop) ? "battle_bg_ionreef" : battle.Backdrop) ?? ArtLibrary.Instance.Sprite("battle_bg_ionreef"), -100);
             bg.transform.localScale = Vector3.one * 3f;
             // A hazard colours the whole field, so it is felt before it is read.

@@ -1239,3 +1239,11 @@ Speed 5; each barred the first step of every course the other could take, and ne
   against a wreck or an enemy backs out next turn at up to Speed 2. Enemy ships get the same rule.
 - **End Turn warns of a collision**: it goes to the ship and says what it costs; a second press within 4 seconds accepts.
 - In 12 bot demos (156 turns) no ship with speed failed to move, apart from turns the battle ended on. Screenshot: `holo_ui_6_collision_warning.png`.
+
+### Wide screens (2026-11-29)
+
+Kade plays on 3440x1440, where the 1920x1080 layout sat in black bars on all four sides (the scale stays 1x up to 4K).
+- **The field battle fills the screen** (`PixelScaler.Fills`, `OpenScreen.Frame`): more of the table in view (all but its
+  top and bottom tips at 3440x1440), header and fleet at the edges, console along the bottom with its controls in the middle 1920.
+- **Every other screen** shows its own backdrop in the bars, mirrored and dimmed to 40% (`PixelScaler.Dress`); the menu
+  uses the star map, because its key art has fleets in it. Screenshot: `holo_ui_7_ultrawide.png`.

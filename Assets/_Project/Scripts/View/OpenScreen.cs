@@ -26,7 +26,12 @@ namespace Silence.View
         // True isometric: the plane turned 45 degrees and squashed 2:1, seen as a hologram over a tactical table
         // (the look Kade chose). KX and KY are the screen steps of one unit along the plane's diagonal.
         const float KX = 1.1f * 0.7071f, KY = 0.55f * 0.7071f, Cx = 960f, Cy = 462f;
-        /// <summary>The screen's frame: a thin header, and the glass console along the bottom; the table has the rest.</summary>
+        /// <summary>
+        /// The screen's frame: a thin header, and the glass console along the bottom; the table has the rest. These are
+        /// for a 1920x1080 screen. On a bigger one the layout's origin stays (the table is drawn into the room beyond it),
+        /// the header and panels move out to the edges by <see cref="exX"/> and <see cref="exY"/>, and the console moves
+        /// down, its controls still in the middle 1920 (see <see cref="Frame"/>).
+        /// </summary>
         const float TopH = 44f, ConsoleY = 900f;
         const float BaseU = 0.03f;
         float U = BaseU;
@@ -74,6 +79,8 @@ namespace Silence.View
         readonly Dictionary<int, (Vector2 Pos, int Target, bool Mine)> flying = new Dictionary<int, (Vector2, int, bool)>();
         Vector2 pointer;
 
+        float exX, exY;
+        RectTransform topRoot, topRight, bottomRoot, room, backdrop, scanRoot, boardRoot, hintRoot, topShade, topRim, bottomShade, bottomScan, bottomRim, bottomGlow;
         RectTransform root, spriteRoot, labelRoot, handRoot, panelRoot, overlayRoot, descRoot;
         ShapeGraphic floor, under, over;
         TextMeshProUGUI hint, turnLabel, deckLabel;
@@ -122,10 +129,11 @@ namespace Silence.View
             if (cam != null) cam.backgroundColor = Skin.Ink;
             var canvas = Ui.Canvas("OpenBattle");
             canvas.transform.SetParent(transform, false);
+            canvas.GetComponent<PixelScaler>().Fills = true;
             root = Ui.Root(canvas);
             // The command room: dark, with space only faintly beyond the windows; the table's light does the rest.
-            Ui.Fill(root, "Room", 0, 0, Ui.RefW, Ui.RefH, new Color(0.02f, 0.03f, 0.05f));
-            Ui.Backdrop(root, "battle_bg_kessane", new Color(0.2f, 0.22f, 0.27f));
+            room = Ui.Fill(root, "Room", 0, 0, Ui.RefW, Ui.RefH, new Color(0.02f, 0.03f, 0.05f)).rectTransform;
+            backdrop = Ui.Backdrop(root, "battle_bg_kessane", new Color(0.2f, 0.22f, 0.27f)).rectTransform;
             floor = ShapeGraphic.Create(root, "Floor");
             under = ShapeGraphic.Create(root, "Under");
             spriteRoot = Ui.Box(root, "Sprites", 0, 0, Ui.RefW, Ui.RefH);
@@ -133,9 +141,11 @@ namespace Silence.View
             labelRoot = Ui.Box(root, "Labels", 0, 0, Ui.RefW, Ui.RefH);
             var scan = Ui.Img(root, "Scanlines", Scanlines(), 0, TopH, Ui.RefW, ConsoleY - TopH);
             scan.type = Image.Type.Tiled;
+            scanRoot = scan.rectTransform;
 
             var catcher = Ui.Img(root, "Board", Skin.Pixel, 0, TopH, Ui.RefW, ConsoleY - TopH, new Color(0, 0, 0, 0));
             catcher.raycastTarget = true;
+            boardRoot = catcher.rectTransform;
             var input = catcher.gameObject.AddComponent<BoardInput>();
             input.Move = e => OnPointer(e, false);
             input.Click = e => OnPointer(e, true);
@@ -152,9 +162,10 @@ namespace Silence.View
             // The holo deck: no steel plates. The header is projected text over a lit rim, the fleet and the enemy
             // are panes of glass at the table's corners, and everything else sits in one glass console along the
             // table's front edge (the look Kade picked, with the enemy as a strip of portraits).
-            var top = Ui.Box(root, "Top", 0, 0, Ui.RefW, TopH);
-            Ui.Fill(top, "Shade", 0, 0, Ui.RefW, TopH, new Color(0.01f, 0.02f, 0.035f, 0.75f));
-            Ui.Fill(top, "Rim", 0, TopH - 1, Ui.RefW, 1, HoloA(0.35f));
+            var top = topRoot = Ui.Box(root, "Top", 0, 0, Ui.RefW, TopH);
+            topShade = Ui.Fill(top, "Shade", 0, 0, Ui.RefW, TopH, new Color(0.01f, 0.02f, 0.035f, 0.75f)).rectTransform;
+            topRim = Ui.Fill(top, "Rim", 0, TopH - 1, Ui.RefW, 1, HoloA(0.35f)).rectTransform;
+            topRight = Ui.Box(top, "Buttons", 0, 0, Ui.RefW, TopH);
             turnLabel = Ui.Heading(top, "Turn 1", 16, 24, 13, 300, 20, TextAlignmentOptions.Left, Holo);
             // A run's battle comes from the launcher and goes back to the map; the prototype fight can be replayed.
             createField = BattleLauncher.CreateField;
@@ -162,21 +173,26 @@ namespace Silence.View
             quitField = BattleLauncher.Quit;
             titleLabel = Ui.Heading(top, "Breaker's Yard", 16, 0, 13, Ui.RefW, 20, TextAlignmentOptions.Center, HoloA(0.7f));
             float tx = Ui.RefW - 20f;
-            HoloBtn(top, "Quit", tx -= 96, 8, 96, 28, () => { if (quitField != null) quitField(); else SceneManager.LoadScene("Menu"); });
-            if (createField == null) HoloBtn(top, "Restart", tx -= 104, 8, 96, 28, () => Begin(seed + 1));
-            HoloBtn(top, "Help", tx -= 104, 8, 96, 28, ShowHelp);
+            HoloBtn(topRight, "Quit", tx -= 96, 8, 96, 28, () => { if (quitField != null) quitField(); else SceneManager.LoadScene("Menu"); });
+            if (createField == null) HoloBtn(topRight, "Restart", tx -= 104, 8, 96, 28, () => Begin(seed + 1));
+            HoloBtn(topRight, "Help", tx -= 104, 8, 96, 28, ShowHelp);
 
             panelRoot = Ui.Box(root, "Panels", 0, 0, Ui.RefW, Ui.RefH);
             // one line of guidance just above the console; it gives way to the tooltip of a hovered ability
             hintGlass = Glass(root, "Hint", 400, ConsoleY - 38, 1120, 28, HoloA(0.2f), 0.6f);
+            hintRoot = hintGlass.rectTransform;
             hint = Ui.Label(hintGlass.transform, "", Skin.Body, 16, Skin.Text, 14, 6, 1092, 18, TextAlignmentOptions.Top);
             hint.textWrappingMode = TextWrappingModes.NoWrap;
 
-            var bottom = Ui.Fill(root, "Bottom", 0, ConsoleY, Ui.RefW, Ui.RefH - ConsoleY, new Color(0.012f, 0.035f, 0.055f, 0.92f)).transform;
+            var bottom = bottomRoot = Ui.Box(root, "Bottom", 0, ConsoleY, Ui.RefW, Ui.RefH - ConsoleY);
+            var glass = Ui.Fill(bottom, "Glass", 0, 0, Ui.RefW, Ui.RefH - ConsoleY, new Color(0.012f, 0.035f, 0.055f, 0.92f));
+            glass.raycastTarget = true; // the console takes the pointer; the table behind it does not
+            bottomShade = glass.rectTransform;
             var bscan = Ui.Img(bottom, "Scanlines", Scanlines(), 0, 0, Ui.RefW, Ui.RefH - ConsoleY);
             bscan.type = Image.Type.Tiled;
-            Ui.Fill(bottom, "Rim", 0, 0, Ui.RefW, 2, HoloA(0.6f));
-            Ui.Fill(bottom, "Rim glow", 0, 5, Ui.RefW, 1, HoloA(0.15f));
+            bottomScan = bscan.rectTransform;
+            bottomRim = Ui.Fill(bottom, "Rim", 0, 0, Ui.RefW, 2, HoloA(0.6f)).rectTransform;
+            bottomGlow = Ui.Fill(bottom, "Rim glow", 0, 5, Ui.RefW, 1, HoloA(0.15f)).rectTransform;
             // the fleet's command, which pays for orders, and the orders deck
             var cmd = Ui.Box(bottom, "Command", 1460, 0, 160, Ui.RefH - ConsoleY);
             Ui.Stamp(cmd, "Command", 12, 0, 6, 150, 14, TextAlignmentOptions.Left, CommandCol);
@@ -201,8 +217,57 @@ namespace Silence.View
             keys.textWrappingMode = TextWrappingModes.NoWrap;
             overlayRoot = Ui.Box(root, "Overlay", 0, 0, Ui.RefW, Ui.RefH);
 
+            Frame();
             Music.Play("music_battle");
             Begin(seed);
+        }
+
+        /// <summary>Fit the frame to the screen: everything that reaches an edge is placed for the size it is now.</summary>
+        void Frame()
+        {
+            exX = Ui.ExtraX;
+            exY = Ui.ExtraY;
+            // a pixel over each side, for odd sizes
+            float x = -exX - 1f, w = Ui.RefW + exX * 2f + 2f, h = Ui.RefH + exY * 2f + 2f, consoleH = Ui.RefH - ConsoleY;
+            Ui.Place(room, x, -exY - 1f, w, h);
+            var art = backdrop.GetComponent<Image>().sprite;
+            float k = Mathf.Ceil(Mathf.Max(w / art.rect.width, h / art.rect.height));
+            backdrop.sizeDelta = new Vector2(art.rect.width * k, art.rect.height * k);
+            float boardH = ConsoleY - TopH + exY * 2f;
+            Ui.Place(scanRoot, x, TopH - exY, w, boardH);
+            Ui.Place(boardRoot, x, TopH - exY, w, boardH);
+            Ui.Place(topRoot, 0, -exY, Ui.RefW, TopH);
+            Ui.Place(topShade, x, -1f, w, TopH + 1f);
+            Ui.Place(topRim, x, TopH - 1, w, 1);
+            Ui.Place(topRight, exX, 0, Ui.RefW, TopH);
+            Ui.Place(turnLabel.rectTransform, 24f - exX, 13, 300, 20);
+            Ui.Place(panelRoot, 0, -exY, Ui.RefW, Ui.RefH);
+            Ui.Place(hintRoot, 400, ConsoleY - 38 + exY, 1120, 28);
+            Ui.Place(bottomRoot, 0, ConsoleY + exY, Ui.RefW, consoleH);
+            Ui.Place(bottomShade, x, 0, w, consoleH + 1f);
+            Ui.Place(bottomScan, x, 0, w, consoleH + 1f);
+            Ui.Place(bottomRim, x, 0, w, 2);
+            Ui.Place(bottomGlow, x, 5, w, 1);
+            Ui.Place(handRoot, 0, exY, Ui.RefW, Ui.RefH);
+            Ui.Place(descRoot, 0, exY, Ui.RefW, Ui.RefH);
+        }
+
+        /// <summary>The window changed size: fit the frame again and redraw what hangs on it.</summary>
+        void LateUpdate()
+        {
+            if (battle == null || exX == Ui.ExtraX && exY == Ui.ExtraY) return;
+            Frame();
+            ClampCam();
+            ViewChanged();
+            RebuildPanels();
+        }
+
+        /// <summary>A shade over the whole screen, whatever its size; what is placed on it keeps the layout's coordinates.</summary>
+        Transform Shade(string name, float dim)
+        {
+            var holder = Ui.Box(overlayRoot, name, 0, 0, Ui.RefW, Ui.RefH);
+            Ui.Fill(holder, "Dim", -exX - 1f, -exY - 1f, Ui.RefW + exX * 2f + 2f, Ui.RefH + exY * 2f + 2f, new Color(0f, 0f, 0f, dim)).raycastTarget = true;
+            return holder;
         }
 
         void Begin(ulong newSeed)
@@ -319,7 +384,7 @@ namespace Silence.View
         void ClampCam()
         {
             float span = battle.HalfWidth + battle.HalfHeight;
-            float rx = Mathf.Max(0f, span * KX * U - 700f), ry = Mathf.Max(0f, span * KY * U - 300f);
+            float rx = Mathf.Max(0f, span * KX * U - 700f - exX), ry = Mathf.Max(0f, span * KY * U - 300f - exY);
             camF = new Vector2(Mathf.Clamp(camF.x, -rx, rx), Mathf.Clamp(camF.y, -ry, ry));
         }
 
@@ -970,7 +1035,7 @@ namespace Silence.View
                 bool sel = s.Id == helm;
                 var sh = shown[s.Id];
                 float h = sel && sh.Alive ? 116f : 60f, w = sel ? 340f : 280f;
-                var tag = Glass(panelRoot, s.Name, 20, y, w, h, sel ? HoloA(0.9f) : HoloA(0.25f), sel ? 0.86f : 0.62f);
+                var tag = Glass(panelRoot, s.Name, 20f - exX, y, w, h, sel ? HoloA(0.9f) : HoloA(0.25f), sel ? 0.86f : 0.62f);
                 tag.raycastTarget = true;
                 var p = tag.transform;
                 int id = s.Id;
@@ -1014,7 +1079,7 @@ namespace Silence.View
             // as wide as a name needs, narrower when the enemy is many
             const float EH = 104f, Gap = 8f;
             float EW = Mathf.Floor(Mathf.Clamp((980f + Gap) / Mathf.Max(1, enemies.Count) - Gap, 100f, 148f));
-            float ex = Ui.RefW - 20f - enemies.Count * (EW + Gap) + Gap;
+            float ex = Ui.RefW + exX - 20f - enemies.Count * (EW + Gap) + Gap;
             var aims = new Dictionary<int, int>();
             foreach (var s in enemies)
             {
@@ -1058,7 +1123,7 @@ namespace Silence.View
             string threat = $"{alive} ENEM{(alive == 1 ? "Y" : "IES")}";
             if (aims.Count > 0)
                 threat += "  -  " + string.Join(", ", aims.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value} AIM{(kv.Value == 1 ? "S" : "")} AT {battle.Get(kv.Key).Name.ToUpperInvariant()}"));
-            Ui.Label(panelRoot, threat, Skin.Stencil, 12, EnemyCol, Ui.RefW - 1000, 54 + EH + 8, 980, 14, TextAlignmentOptions.Right);
+            Ui.Label(panelRoot, threat, Skin.Stencil, 12, EnemyCol, Ui.RefW + exX - 1000, 54 + EH + 8, 980, 14, TextAlignmentOptions.Right);
         }
 
         /// <summary>An enemy's plate, on hover over its portrait: hull, shields and armor by arc, speed and guns.</summary>
@@ -1761,7 +1826,7 @@ namespace Silence.View
         {
             if (noticeGlass != null) Destroy(noticeGlass);
             float w = Mathf.Max(360f, text.Length * 12f + 64f);
-            var g = Glass(overlayRoot, "Notice", Mathf.Round((Ui.RefW - w) / 2f), ConsoleY - 92, w, 40, Skin.Warn, 0.9f);
+            var g = Glass(overlayRoot, "Notice", Mathf.Round((Ui.RefW - w) / 2f), ConsoleY - 92 + exY, w, 40, Skin.Warn, 0.9f);
             noticeGlass = g.gameObject;
             var t = Ui.Label(g.transform, text, Skin.Heading, 16, Skin.Warn, 0, 11, w, 18, TextAlignmentOptions.Center);
             t.textWrappingMode = TextWrappingModes.NoWrap;
@@ -2149,9 +2214,8 @@ namespace Silence.View
 
         void ShowEnd()
         {
-            var shade = Ui.Fill(overlayRoot, "Shade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.6f));
-            shade.raycastTarget = true;
-            var d = Glass(shade.transform, "End", 660, 340, 600, 300, HoloA(0.8f), 0.94f).transform;
+            var shade = Shade("Shade", 0.6f);
+            var d = Glass(shade, "End", 660, 340, 600, 300, HoloA(0.8f), 0.94f).transform;
             bool won = battle.Outcome == OpenOutcome.Victory, standoff = battle.Outcome == OpenOutcome.Withdrawal;
             if (finishedField != null)
             {
@@ -2169,9 +2233,8 @@ namespace Silence.View
 
         void ShowHelp()
         {
-            var shade = Ui.Fill(overlayRoot, "HelpShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.7f));
-            shade.raycastTarget = true;
-            var d = Glass(shade.transform, "Help", 460, 180, 1000, 620, HoloA(0.8f), 0.95f).transform;
+            var shade = Shade("HelpShade", 0.7f);
+            var d = Glass(shade, "Help", 460, 180, 1000, 620, HoloA(0.8f), 0.95f).transform;
             Ui.Heading(d, "Battle without a grid", 32, 40, 34, 700, 40);
             HoloBtn(d, "Close", 810, 30, 150, 40, () => Destroy(shade.gameObject), 16);
             string text =

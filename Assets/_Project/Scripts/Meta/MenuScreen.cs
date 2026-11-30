@@ -25,6 +25,8 @@ namespace Silence.Meta
             canvas.transform.SetParent(transform, false);
             root = Ui.Root(canvas);
             Ui.Backdrop(root, "title_keyart");
+            // the key art has fleets in it, which mirrored look wrong: the bars show bare space instead
+            PixelScaler.Dress(ArtLibrary.Instance.Sprite("starmap_bg_sector1"), 3f, new Color(0.72f, 0.72f, 0.8f));
             Ui.Fill(root, "Shade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.28f));
 
             var logo = Ui.Label(root, "The Silence", Skin.Logo, 168, Skin.Hex("eef1f6"), 0, 96, Ui.RefW, 190, TextAlignmentOptions.Center);

@@ -267,6 +267,7 @@ namespace Silence.View
         {
             if (instance != null) return;
             var canvas = Ui.Canvas("Tips", 1000);
+            canvas.GetComponent<PixelScaler>().Fills = true; // it draws nothing of its own to cover, and lies over every screen
             DontDestroyOnLoad(canvas.gameObject);
             Destroy(canvas.GetComponent<UnityEngine.UI.GraphicRaycaster>()); // a tooltip never takes the pointer
             instance = canvas.gameObject.AddComponent<TipLayer>();
@@ -351,9 +352,10 @@ namespace Silence.View
             RectTransformUtility.ScreenPointToLocalPointInRectangle(root, screen, null, out var local);
             // Root-local has its origin at the centre, y up; the kit places from the top-left, y down.
             float x = local.x + Ui.RefW / 2f + 22, y = Ui.RefH / 2f - local.y + 26;
-            if (x + Width > Ui.RefW - 8) x = local.x + Ui.RefW / 2f - Width - 18;
-            if (y + panel.sizeDelta.y > Ui.RefH - 8) y = Ui.RefH - 8 - panel.sizeDelta.y;
-            panel.anchoredPosition = new Vector2(Mathf.Round(Mathf.Max(8, x)), -Mathf.Round(Mathf.Max(8, y)));
+            float ex = Ui.ExtraX, ey = Ui.ExtraY; // a screen that fills a wide monitor has things to explain out there too
+            if (x + Width > Ui.RefW + ex - 8) x = local.x + Ui.RefW / 2f - Width - 18;
+            if (y + panel.sizeDelta.y > Ui.RefH + ey - 8) y = Ui.RefH + ey - 8 - panel.sizeDelta.y;
+            panel.anchoredPosition = new Vector2(Mathf.Round(Mathf.Max(8 - ex, x)), -Mathf.Round(Mathf.Max(8 - ey, y)));
         }
 
         void Hide()

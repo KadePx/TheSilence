@@ -74,6 +74,8 @@ the sprint plan.
 
 - The UI is pixel art on the same grid as the sprites. Everything scales by a whole number (`Ui.PixelScale`:
   1 up to 1440p, 2 at 4K) and whatever is left over is letterboxed; never scale a card, plate or label by a fraction.
+  The field battle fills any screen (`OpenScreen.Frame`, `Ui.ExtraX`/`ExtraY`); elsewhere the bars show the backdrop, dimmed
+  (`PixelScaler.Dress`).
 - Fonts are the four PixelLab pixel fonts in `Assets/_Project/Fonts/Pixel` (Heading 16 px, Body 16 px, Label 12 px,
   Logo 32 px), baked as 1-bit bitmaps. `Ui.Label` snaps any requested size to a whole multiple of the font's native
   size, so ask for 16, 32 or 48 (12 or 24 for labels and numbers). They have no glyphs beyond A-Z, a-z, 0-9 and
