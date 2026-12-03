@@ -66,8 +66,8 @@ namespace Silence.Tests
             var fore = OpenContent.MassDriver().Weapon;
             Assert.AreEqual(Shot.Clear, b.Check(flag, side, target));
             Assert.AreEqual(Shot.OutOfArc, b.Check(flag, fore, target));
-            target.Pos = new Vec(0, 8100);
-            Assert.AreEqual(Shot.OutOfRange, b.Check(flag, side, target), "range is measured to the edge of the base: 8100 - 500 is over 7500");
+            target.Pos = new Vec(0, 14600);
+            Assert.AreEqual(Shot.OutOfRange, b.Check(flag, side, target), "range is measured to the edge of the base: 14600 - 500 is over 14000");
             target.Pos = new Vec(0, 8000);
             Assert.AreEqual(Shot.Clear, b.Check(flag, side, target));
             b.Rocks.Add(new OpenRock { Name = "Wreck", Pos = new Vec(300, 2500), Radius = 600 });
@@ -288,9 +288,9 @@ namespace Silence.Tests
             b.EndTurn();
             Assert.AreEqual(28, flag.Hull, "4 dmg - 2 fore armor");
             var first = b.Log.First(e => e.ShipId == escort.Id && e.Kind != OpenEventKind.TurnStarted);
-            Assert.AreEqual(OpenEventKind.Fired, first.Kind, "it fires before it turns, changes speed or drifts");
+            Assert.AreEqual(OpenEventKind.Fired, first.Kind, "it fires before it moves or turns");
             Assert.AreEqual(new Vec(3500, 0), first.From, "from where it sat");
-            Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.Moved && e.ShipId == escort.Id) || escort.Speed == 0, "then drifts");
+            Assert.AreEqual(0, escort.Speed, "nothing drifts: it moves to a spot or holds");
         }
 
         static OpenShip SittingTarget(OpenBattle b, int x, int y)
@@ -445,7 +445,7 @@ namespace Silence.Tests
             var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             Give(b, OpenContent.DeckGuns(), flag);
             var guard = Give(b, OpenContent.Guard(), flag);
-            var escort = b.Add(OpenContent.Escort("Blade escort"), 9000, 9000, 180, 0);
+            var escort = b.Add(OpenContent.Escort("Blade escort"), 12000, 12000, 180, 0);
             b.Start();
             Assert.IsNull(b.Use(flag.Id, guard, OpenChoice.None));
             Assert.AreEqual(0, flag.AP, "Guard takes the actions left");
@@ -466,6 +466,7 @@ namespace Silence.Tests
             var guard = Give(b, OpenContent.Guard(), flag);
             var cruiser = b.Add(OpenContent.Cruiser(), 16000, 0, 180, 0);
             cruiser.MaxSpeed = 0;
+            cruiser.Weapons.RemoveAll(w => !w.Missile); // only its missiles: its lance would reach from here
             b.Start();
             b.EndTurn(); // the cruiser launches; the salvo flies its first leg
             Assert.AreEqual(1, b.Missiles.Count);
@@ -499,16 +500,86 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void TheEnemyFleetMovesTogetherAfterChoosingItsCourses()
+        public void TheEnemyFleetMovesTogetherThenComesRoundToFace()
         {
             var b = OpenContent.BreakersYard(4);
             b.Start();
             int n = b.Log.Count;
             b.EndTurn();
             var enemy = b.Log.Skip(n).Where(e => e.ShipId >= 0 && e.ShipId < b.Ships.Count && b.Ships[e.ShipId].Side == OpenSide.Enemy).ToList();
-            int lastTurn = enemy.FindLastIndex(e => e.Kind == OpenEventKind.Turned || e.Kind == OpenEventKind.Speed);
-            int firstMove = enemy.FindIndex(e => e.Kind == OpenEventKind.Moved);
-            Assert.Greater(firstMove, lastTurn, "every course is set before any enemy moves");
+            int lastMove = enemy.FindLastIndex(e => e.Kind == OpenEventKind.Moved);
+            int firstTurn = enemy.FindIndex(e => e.Kind == OpenEventKind.Turned);
+            Assert.GreaterOrEqual(lastMove, 0, "the fleet closes");
+            if (firstTurn >= 0) Assert.Greater(firstTurn, lastMove, "every ship has moved before any turns");
+            Assert.IsFalse(enemy.Any(e => e.Kind == OpenEventKind.Collision), "no enemy plans a collision");
         }
-}
+
+        [Test]
+        public void AnEnemyDeclaresWhereItWillMoveAndGoesThereWhateverYouDo()
+        {
+            var b = new OpenBattle(1);
+            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            var escort = b.Add(OpenContent.Escort("Blade escort"), 30000, 0, 180, 0);
+            b.Start();
+            Assert.IsTrue(escort.IntentMoves, "out of reach, it means to close");
+            var spot = escort.IntentPos;
+            Assert.LessOrEqual(OpenMath.Dist(escort.Pos, spot), OpenBattle.MoveRange(escort), "inside its ring, as your moves are");
+            Assert.Less(OpenMath.Dist(spot, flag.Pos), 30000, "toward you");
+            flag.Pos = new Vec(0, 15000); // you move away after it has declared
+            b.EndTurn();
+            Assert.AreEqual(spot, escort.Pos, "it goes where it said it would");
+            Assert.AreEqual(0, escort.Speed, "and does not drift on");
+        }
+
+        [Test]
+        public void AnEnemyBarredFromItsSpotPicksAnotherAndNeverRamsAnything()
+        {
+            var b = new OpenBattle(1);
+            b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            var escort = b.Add(OpenContent.Escort("Blade escort"), 30000, 0, 180, 0);
+            b.Start();
+            var spot = escort.IntentPos;
+            b.Rocks.Add(new OpenRock { Name = "Wreck", Pos = spot, Radius = 900 }); // wreckage drifts onto the spot
+            b.EndTurn();
+            Assert.AreNotEqual(spot, escort.Pos);
+            Assert.AreNotEqual(new Vec(30000, 0), escort.Pos, "it still moves, round the wreck");
+            Assert.AreEqual(escort.MaxHull, escort.Hull);
+            Assert.IsFalse(b.Log.Any(e => e.Kind == OpenEventKind.Collision));
+        }
+
+        [Test]
+        public void AnEnemyTurnsNoFurtherThanItsAgilityFromTheWayItWent()
+        {
+            for (ulong seed = 1; seed <= 6; seed++)
+            {
+                var b = OpenContent.BreakersYard(seed);
+                b.Start();
+                for (int turn = 0; turn < 4 && b.Outcome == OpenOutcome.Ongoing; turn++)
+                {
+                    var before = b.Ships.Select(s => (s.Pos, s.Heading)).ToList();
+                    int count = b.Ships.Count;
+                    b.EndTurn();
+                    for (int i = 0; i < count; i++)
+                    {
+                        var s = b.Ships[i];
+                        if (!s.Alive || s.Side != OpenSide.Enemy || s.IsCraft) continue;
+                        Assert.LessOrEqual(OpenMath.Dist(before[i].Pos, s.Pos), OpenBattle.MoveRange(s) + 1, $"{s.Name} stays in its ring");
+                        int from = s.Pos == before[i].Pos ? before[i].Heading : OpenMath.Bearing(before[i].Pos, s.Pos);
+                        Assert.LessOrEqual(System.Math.Abs(OpenMath.Diff(from, s.Heading)), OpenBattle.FaceLimit(s), $"{s.Name} turns within its agility");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void AnEngineHitShrinksAnEnemysRing()
+        {
+            var b = new OpenBattle(1);
+            b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            var escort = b.Add(OpenContent.Escort("Blade escort"), 30000, 0, 180, 0);
+            int ring = OpenBattle.MoveRange(escort);
+            escort.MaxSpeed--;
+            Assert.AreEqual(ring - OpenMath.Span, OpenBattle.MoveRange(escort));
+        }
+    }
 }

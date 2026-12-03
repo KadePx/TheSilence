@@ -18,8 +18,8 @@ namespace Silence.Core.Run
     {
         /// <summary>One hex is about this many plane units on the field.</summary>
         public const int HexSpan = 1500;
-        /// <summary>A hex of gun range on the field: half again a hex of movement, so fleets fight at a distance.</summary>
-        public const int RangeSpan = 2250;
+        /// <summary>A hex of gun range on the field: three hexes of movement, so fleets fight at a distance and a gun reaches further than one move.</summary>
+        public const int RangeSpan = 4500;
 
         /// <summary>The pending battle on the field, not yet started. Nothing in the run changes.</summary>
         public static OpenBattle Build(RunState r, RunContent c)
@@ -232,7 +232,7 @@ namespace Silence.Core.Run
         {
             if (spec.Kind != UnitKind.Capital)
             {
-                yield return new OpenWeapon { Name = spec.Name + " guns", Fore = true, Sides = true, Range = 4500, Damage = Math.Max(1, spec.AttackDamage) };
+                yield return new OpenWeapon { Name = spec.Name + " guns", Fore = true, Sides = true, Range = 9000, Damage = Math.Max(1, spec.AttackDamage) };
                 yield break;
             }
             int len = Math.Max(1, spec.Cycle.Length);
@@ -254,9 +254,9 @@ namespace Silence.Core.Run
             if (launch != null)
             {
                 any = true;
-                yield return new OpenWeapon { Name = "Torpedoes", Missile = true, Range = 26000, Speed = 8000, Damage = 5, Reload = len, Source = "other" };
+                yield return new OpenWeapon { Name = "Torpedoes", Missile = true, Range = 34000, Speed = 8000, Damage = 5, Reload = len, Source = "other" };
             }
-            if (!any) yield return new OpenWeapon { Name = "Point guns", Fore = true, Sides = true, Range = 4500, Damage = 3 };
+            if (!any) yield return new OpenWeapon { Name = "Point guns", Fore = true, Sides = true, Range = 9000, Damage = 3 };
         }
 
         /// <summary>The field model for a unit: its own iso set where one exists, else the nearest by faction and size.</summary>
@@ -383,7 +383,7 @@ namespace Silence.Core.Run
             var w = new OpenWeapon
             {
                 Name = d.Name, Missile = missile, Fore = (arcs & Arc.Fore) != 0, Sides = (arcs & (Arc.Port | Arc.Starboard)) != 0,
-                Aft = (arcs & Arc.Aft) != 0, Damage = damage, Range = missile ? 26000 : Math.Max(2, range) * RangeSpan, Speed = 10000, Source = missile ? "other" : "guns",
+                Aft = (arcs & Arc.Aft) != 0, Damage = damage, Range = missile ? 34000 : Math.Max(2, range) * RangeSpan, Speed = 10000, Source = missile ? "other" : "guns",
             };
             string text = missile
                 ? $"{damage} dmg, any arc, range {w.Range / 1000}. Flies {w.Speed / 1000} a turn; wrecks stop it. +{heat} Heat. Rests a turn."

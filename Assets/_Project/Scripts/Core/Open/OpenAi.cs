@@ -5,8 +5,8 @@ using System.Linq;
 namespace Silence.Core.Open
 {
     /// <summary>
-    /// Enemy ships in the open battle. Each fires once from where it sits, then turns toward where it wants to
-    /// be and sets its speed. No dice: the same position always gives the same move.
+    /// Enemy ships in the open battle. Each fires once from where it sits, then moves to the spot it declared and
+    /// turns to face. No dice: the same position always gives the same move.
     /// </summary>
     public static class OpenAi
     {
@@ -68,6 +68,85 @@ namespace Silence.Core.Open
             ship.IntentText = launch ? "LAUNCHING CRAFT" : missile ? "MISSILES READY" : "CLOSING";
         }
 
+        /// <summary>
+        /// Declare where this ship will move once it has fired: the best spot in its ring as things stand now. It
+        /// goes there whatever your ships do, so you can plan round it; only the way it faces is chosen on arrival.
+        /// </summary>
+        public static void PlanMove(OpenBattle b, OpenShip ship)
+        {
+            var to = Spot(b, ship);
+            ship.IntentPos = to;
+            ship.IntentMoves = to != ship.Pos;
+        }
+
+        /// <summary>
+        /// How good it is to sit at a point on a heading: every gun that bears on something counts, most for the
+        /// hardest hitter; then a clear line to the nearest of your ships, then being at the range it likes.
+        /// </summary>
+        static int Rate(OpenBattle b, OpenShip ship, OpenShip target, Vec at, int heading, int ideal)
+        {
+            int score = -Math.Abs(OpenMath.Dist(at, target.Pos) - ideal) / 10;
+            int shots = 0;
+            foreach (var w in ship.Weapons)
+            {
+                if (w.Missile) continue;
+                foreach (var t in b.Ships)
+                    if (t.Alive && t.Side != ship.Side && !t.IsCraft && b.Check(at, heading, w, t) == Shot.Clear) { shots += 600 + w.Damage * 10; break; }
+            }
+            if (shots > 0) score += shots;
+            else if (b.Sight(at, target.Pos) == null) score += 200;
+            return score;
+        }
+
+        /// <summary>The best facing at a point, within the ship's turn of the way it came, and how good it is.</summary>
+        static (int Heading, int Score) BestFacing(OpenBattle b, OpenShip ship, OpenShip target, Vec at, int from, int ideal)
+        {
+            int limit = OpenBattle.FaceLimit(ship), bestHeading = from, bestScore = int.MinValue;
+            for (int off = -limit; off <= limit; off += OpenMath.HeadingStep)
+            {
+                if (limit >= 180 && off == limit) break;
+                int h = OpenMath.Norm(from + off);
+                int score = Rate(b, ship, target, at, h, ideal) - Math.Abs(off) / OpenMath.HeadingStep; // the smaller turn on a tie
+                if (score <= bestScore) continue;
+                bestScore = score;
+                bestHeading = h;
+            }
+            return (bestHeading, bestScore);
+        }
+
+        static int Ideal(OpenShip ship)
+        {
+            // stand off at well inside its guns' reach, not alongside
+            int reach = 0;
+            foreach (var w in ship.Weapons)
+                if (!w.Missile) reach = Math.Max(reach, w.Range);
+            return Math.Max(ship.Broadsider ? 4000 : 3000, reach * 6 / 10);
+        }
+
+        /// <summary>
+        /// The best point this ship can reach now: where it is, or one of 16 directions at a third, two thirds or
+        /// all of its ring, with a clear straight path. Staying put costs a little, so a ship with no shot keeps closing.
+        /// </summary>
+        static Vec Spot(OpenBattle b, OpenShip ship)
+        {
+            var target = Nearest(b, ship);
+            if (target == null) return ship.Pos;
+            int ideal = Ideal(ship), range = OpenBattle.MoveRange(ship);
+            var best = ship.Pos;
+            int bestScore = BestFacing(b, ship, target, ship.Pos, ship.Heading, ideal).Score - 60;
+            for (int ring = 1; ring <= 3; ring++)
+                for (int a = 0; a < 360; a += 22)
+                {
+                    var at = OpenMath.Step(ship.Pos, a, range * ring / 3);
+                    if (at == ship.Pos || b.PathTo(ship, ship.Pos, at) != Stop.None) continue;
+                    int score = BestFacing(b, ship, target, at, OpenMath.Bearing(ship.Pos, at), ideal).Score;
+                    if (score <= bestScore) continue;
+                    bestScore = score;
+                    best = at;
+                }
+            return best;
+        }
+
         static bool FireGuns(OpenBattle b, OpenShip ship)
         {
             var (w, t) = BestShot(b, ship, ship.IntentTargetId);
@@ -115,54 +194,24 @@ namespace Silence.Core.Open
         }
 
         /// <summary>
-        /// Pick a heading and speed within the same helm limits the player has (one speed step, its agility, one
-        /// point less at top speed) by where that leaves it after the drift: a clear shot is worth most, then a
-        /// clear line to the target, then being at the range it likes. Sitting still without a shot costs, so a
-        /// boxed-in ship works its way out.
+        /// Move as the player's ships do: a straight line to the spot it declared (or the best one now, if something
+        /// has since got in the way). Returns the facing it will come round to: the one that brings the most guns to
+        /// bear from there, within its agility of the way it went.
         /// </summary>
-        public static void Manoeuvre(OpenBattle b, OpenShip ship)
+        public static int Manoeuvre(OpenBattle b, OpenShip ship)
         {
             ship.StartHeading = ship.Heading;
-            ship.StartSpeed = ship.Speed;
-            ship.FromRest = ship.Speed == 0;
+            ship.StartSpeed = 0;
+            ship.FromRest = true;
             var target = Nearest(b, ship);
-            if (target == null) return;
-            // stand off at well inside its guns' reach, not alongside
-            int reach = 0;
-            foreach (var w in ship.Weapons)
-                if (!w.Missile) reach = Math.Max(reach, w.Range);
-            int ideal = Math.Max(ship.Broadsider ? 4000 : 3000, reach * 6 / 10);
-            int bestHeading = ship.Heading, bestSpeed = 0, bestScore = int.MinValue;
-            for (int speed = Math.Max(0, ship.Speed - OpenBattle.SpeedStep); speed <= Math.Min(ship.MaxSpeed, ship.Speed + OpenBattle.SpeedStep); speed++)
-            {
-                int limit = b.HelmTurn(ship, speed);
-                for (int off = -limit; off <= limit; off += OpenMath.HeadingStep)
-                {
-                    int h = OpenMath.Norm(ship.Heading + off);
-                    var end = b.Course(ship, h, speed, out var stop);
-                    if (stop != Stop.None) continue; // never plan a collision
-                    int score = -Math.Abs(OpenMath.Dist(end, target.Pos) - ideal) / 10;
-                    int shot = 0;
-                    foreach (var w in ship.Weapons)
-                        foreach (var t in b.Ships)
-                            if (!w.Missile && t.Alive && t.Side != ship.Side && b.Check(end, h, w, t) == Shot.Clear) shot = Math.Max(shot, 600 + w.Damage * 10);
-                    if (shot > 0) score += shot;
-                    else
-                    {
-                        if (b.Sight(end, target.Pos) == null) score += 200;
-                        // Nothing to shoot: open space ahead is worth something, so a boxed-in ship turns its way out; stopping costs.
-                        score += OpenMath.Dist(end, b.Trace(ship, h, 3 * OpenMath.Span, out _)) / 10;
-                        if (speed == 0) score -= 250;
-                    }
-                    score -= Math.Abs(off) / OpenMath.HeadingStep; // the smaller turn on a tie
-                    if (score <= bestScore) continue;
-                    bestScore = score;
-                    bestHeading = h;
-                    bestSpeed = speed;
-                }
-            }
-            b.SetHeading(ship, bestHeading);
-            b.SetSpeed(ship, bestSpeed);
+            if (target == null) return ship.Heading;
+            var to = ship.Pos;
+            if (ship.IntentMoves && OpenMath.Dist(ship.Pos, ship.IntentPos) <= OpenBattle.MoveRange(ship) && b.PathTo(ship, ship.Pos, ship.IntentPos) == Stop.None) to = ship.IntentPos;
+            else if (ship.IntentMoves) to = Spot(b, ship);
+            ship.IntentMoves = false;
+            int from = to == ship.Pos ? ship.Heading : OpenMath.Bearing(ship.Pos, to);
+            b.EnemyMove(ship, to);
+            return BestFacing(b, ship, target, to, from, Ideal(ship)).Heading;
         }
     }
 

@@ -135,10 +135,10 @@ namespace Silence.Tests
         {
             var b = Duel(out var flag, out var target);
             var driver = b.Grant(flag, OpenContent.MassDriver());
-            target.Pos = new Vec(10000, 0);
+            target.Pos = new Vec(20000, 0);
             Assert.AreEqual(Shot.Clear, b.Check(flag, driver.Weapon, target));
-            b.Clouds.Add(new OpenCloud { Pos = new Vec(10000, 0), Radius = 1000 });
-            Assert.AreEqual(Shot.OutOfRange, b.Check(flag, driver.Weapon, target), "a target in a cloud is a span harder to reach");
+            b.Clouds.Add(new OpenCloud { Pos = new Vec(20000, 0), Radius = 1000 });
+            Assert.AreEqual(Shot.OutOfRange, b.Check(flag, driver.Weapon, target), "a target in a cloud is three spans harder to reach");
         }
 
         [Test]

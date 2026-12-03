@@ -80,6 +80,12 @@ namespace Silence.Core.Open
         public bool FromRest;
         /// <summary>Player ships: how far it may still move this turn (plane units), and how far past its agility it may turn (Hard About, Come About).</summary>
         public int MoveLeft, FaceBonus;
+        /// <summary>
+        /// Enemy ships: where it means to move once it has fired, declared when your turn begins so you can see it
+        /// coming (<see cref="IntentMoves"/> false: it means to hold where it is).
+        /// </summary>
+        public Vec IntentPos;
+        public bool IntentMoves;
         /// <summary>The way its bow points right now: its guns bear from here.</summary>
         public int FacingNow => Heading;
         /// <summary>Enemy ships only: what they shoot with, and whether they want the target on their beam.</summary>
@@ -247,7 +253,7 @@ namespace Silence.Core.Open
         public bool NoShieldRegen;
         public readonly List<OpenCloud> Clouds = new List<OpenCloud>();
         /// <summary>How much less far a shot reaches from or into a cloud.</summary>
-        public int CloudRangePenalty = 1500;
+        public int CloudRangePenalty = 3000;
         /// <summary>Junk the fight left in the fleet's deck (card ids): crits and heat.</summary>
         public readonly List<string> Junk = new List<string>();
         /// <summary>Damage the nemesis commander took, by source (see <see cref="OpenWeapon.Source"/>).</summary>
@@ -525,6 +531,19 @@ namespace Silence.Core.Open
         }
 
         /// <summary>
+        /// An enemy ship's move, by the rules your ships move by: a straight line to a point in its ring (the caller
+        /// has checked <see cref="PathTo"/>). It turns to face afterwards, with the rest of its fleet.
+        /// </summary>
+        public void EnemyMove(OpenShip ship, Vec to)
+        {
+            var from = ship.Pos;
+            ship.Speed = 0;
+            if (to == from) return;
+            ship.Pos = to;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = to, Path = new[] { from, to } });
+        }
+
+        /// <summary>
         /// Whether a straight move is clear: the edge, wrecks and enemy ships may not be crossed, and it may not end on a
         /// ship of its own side (<see cref="Stop.Held"/>). Stop.None when it is clear.
         /// </summary>
@@ -788,14 +807,11 @@ namespace Silence.Core.Open
                 OpenAi.Fire(this, s);
                 if (CheckOver()) return;
             }
-            // every enemy picks its course, then the whole enemy fleet moves together, then your guards fire
+            // every enemy moves as your ships do, each to the spot it declared; then the fleet comes round to face; then your guards fire
+            var facings = new List<(OpenShip Ship, int Heading)>();
             foreach (var s in Ships)
-            {
-                if (!s.Alive || s.Side != OpenSide.Enemy || s.IsCraft) continue;
-                OpenAi.Manoeuvre(this, s);
-            }
-            foreach (var s in Ships)
-                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) Move(s, s.Speed * OpenMath.Span, SweepFrom(s, s.Heading));
+                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) facings.Add((s, OpenAi.Manoeuvre(this, s)));
+            foreach (var (s, heading) in facings) SetHeading(s, heading);
             foreach (var s in Ships)
             {
                 if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) CheckGuards(s);
@@ -840,7 +856,11 @@ namespace Silence.Core.Open
             Log.Add(new OpenEvent { Kind = OpenEventKind.TurnStarted, Amount = Turn, ShipId = -1, TargetId = -1 });
             // every enemy declares what it will fire at, so you can see it coming
             foreach (var s in Ships)
-                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) OpenAi.Plan(this, s);
+                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft)
+                {
+                    OpenAi.Plan(this, s);
+                    OpenAi.PlanMove(this, s);
+                }
             while (Hand.Count < HandSize)
             {
                 if (DrawPile.Count == 0)
@@ -991,9 +1011,9 @@ namespace Silence.Core.Open
             string text;
             if (roll == 6)
             {
-                // a ship of yours moves a span less for the rest of the fight; an enemy loses a point of speed
+                // the ship moves a span less a turn for the rest of the fight
                 if (s.Side == OpenSide.Player) s.MaxSpeed = Math.Max(1, s.MaxSpeed - 1);
-                else s.Speed = Math.Max(0, s.Speed - 1);
+                else s.MaxSpeed = Math.Max(1, s.MaxSpeed - 1);
                 text = "ENGINE HIT";
             }
             else if (s.Side == OpenSide.Player)

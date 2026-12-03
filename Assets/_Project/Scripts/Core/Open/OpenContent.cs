@@ -40,9 +40,9 @@ namespace Silence.Core.Open
             Armor = new[] { 3, 2, 0, 2 }, Agility = 90, Broadsider = true,
             Weapons =
             {
-                new OpenWeapon { Name = "Broadside", Sides = true, Range = 7500, Damage = 6 },
-                new OpenWeapon { Name = "Prow lance", Fore = true, Range = 10500, Damage = 8 },
-                new OpenWeapon { Name = "Missile rack", Missile = true, Range = 26000, Damage = 3, Reload = 3, Speed = 10000 },
+                new OpenWeapon { Name = "Broadside", Sides = true, Range = 14000, Damage = 6 },
+                new OpenWeapon { Name = "Prow lance", Fore = true, Range = 21000, Damage = 8 },
+                new OpenWeapon { Name = "Missile rack", Missile = true, Range = 34000, Damage = 3, Reload = 3, Speed = 10000 },
             },
         };
 
@@ -53,9 +53,9 @@ namespace Silence.Core.Open
             Armor = new[] { 4, 3, 1, 3 }, Agility = 90, Broadsider = true,
             Weapons =
             {
-                new OpenWeapon { Name = "Broadside", Sides = true, Range = 9000, Damage = 7 },
-                new OpenWeapon { Name = "Great lance", Fore = true, Range = 13500, Damage = 10 },
-                new OpenWeapon { Name = "Missile batteries", Missile = true, Range = 30000, Damage = 4, Reload = 2, Speed = 10000 },
+                new OpenWeapon { Name = "Broadside", Sides = true, Range = 16000, Damage = 7 },
+                new OpenWeapon { Name = "Great lance", Fore = true, Range = 26000, Damage = 10 },
+                new OpenWeapon { Name = "Missile batteries", Missile = true, Range = 38000, Damage = 4, Reload = 2, Speed = 10000 },
             },
         };
 
@@ -64,7 +64,7 @@ namespace Silence.Core.Open
             Name = name, Art = "asc_escort", Side = OpenSide.Enemy,
             MaxSpeed = 6, Radius = 650, Hull = 12, MaxHull = 12, Shields = 2, MaxShields = 2,
             Armor = new[] { 1, 1, 0, 1 }, Agility = 135,
-            Weapons = { new OpenWeapon { Name = "Fore guns", Fore = true, Range = 6000, Damage = 4 } },
+            Weapons = { new OpenWeapon { Name = "Fore guns", Fore = true, Range = 12000, Damage = 4 } },
         };
 
         // ---------------------------------------------------------------- abilities (cost = action points)
@@ -108,29 +108,29 @@ namespace Silence.Core.Open
         public static OpenCard DeckGuns() => new OpenCard
         {
             Art = "deck_guns", Name = "Deck Guns", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
-            Weapon = new OpenWeapon { Name = "Deck Guns", Sides = true, Range = 7500, Damage = 6 },
-            Text = "6 dmg, port or starboard arc, range 7.5, +1 Heat.",
+            Weapon = new OpenWeapon { Name = "Deck Guns", Sides = true, Range = 14000, Damage = 6 },
+            Text = "6 dmg, port or starboard arc, range 14, +1 Heat.",
         };
 
         public static OpenCard MassDriver() => new OpenCard
         {
             Art = "mass_driver", Name = "Mass Driver", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 2, Heat = 2, Target = OpenTarget.Enemy,
-            Weapon = new OpenWeapon { Name = "Mass Driver", Fore = true, Range = 10500, Damage = 8, Source = "lance" },
-            Text = "8 dmg, fore arc, range 10.5, +2 Heat.",
+            Weapon = new OpenWeapon { Name = "Mass Driver", Fore = true, Range = 21000, Damage = 8, Source = "lance" },
+            Text = "8 dmg, fore arc, range 21, +2 Heat.",
         };
 
         public static OpenCard OutriderGuns() => new OpenCard
         {
             Art = "outrider_guns", Name = "Outrider Guns", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
-            Weapon = new OpenWeapon { Name = "Outrider Guns", Fore = true, Sides = true, Range = 6000, Damage = 4 },
-            Text = "4 dmg, fore or side arcs, range 6, +1 Heat.",
+            Weapon = new OpenWeapon { Name = "Outrider Guns", Fore = true, Sides = true, Range = 12000, Damage = 4 },
+            Text = "4 dmg, fore or side arcs, range 12, +1 Heat.",
         };
 
         public static OpenCard MissileSalvo() => new OpenCard
         {
             Art = "ripple_salvo", Name = "Missile Salvo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 1, Target = OpenTarget.Enemy,
-            Weapon = new OpenWeapon { Name = "Missile Salvo", Missile = true, Range = 30000, Damage = 5, Speed = 10000, Source = "other" },
-            Text = "5 dmg, any arc, range 30. Flies 10 a turn; wrecks stop it. +1 Heat. Rests a turn.",
+            Weapon = new OpenWeapon { Name = "Missile Salvo", Missile = true, Range = 38000, Damage = 5, Speed = 10000, Source = "other" },
+            Text = "5 dmg, any arc, range 38. Flies 10 a turn; wrecks stop it. +1 Heat. Rests a turn.",
         };
 
         public static OpenCard RingShield() => new OpenCard
