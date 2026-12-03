@@ -91,9 +91,9 @@ namespace Silence.Tests
                 b.EndTurn();
                 RunRules.FinishBattle(r, c, FieldBattle.Result(b, r));
                 Assert.AreEqual(RunPhase.Reward, r.Phase);
-                Assert.IsNotEmpty(r.Reward.Cards);
-                foreach (var card in r.Reward.Cards)
-                    Assert.IsTrue(FieldBattle.Works(card.Card), $"seed {seed} offers {card.Card}, which does nothing on the field");
+                Assert.IsNotEmpty(r.Reward.Picks);
+                foreach (var pick in r.Reward.Picks.Where(p => p.Kind == "card"))
+                    Assert.IsTrue(FieldBattle.Works(pick.Id), $"seed {seed} offers {pick.Id}, which does nothing on the field");
             }
         }
 

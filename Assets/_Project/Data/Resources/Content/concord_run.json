@@ -153,8 +153,8 @@
   "sectors": 2,
   "sectorHullPercent": 0,
   "sectorDamage": 0,
-  "fieldEnemyDamagePercent": 125,
-  "fieldEnemyHullPercent": 110,
+  "fieldEnemyDamagePercent": 145,
+  "fieldEnemyHullPercent": 125,
   "sectorRepairPercent": 100
  },
  "modules": [

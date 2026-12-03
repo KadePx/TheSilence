@@ -458,7 +458,7 @@ namespace Silence.Meta
         public void PickReward(int index)
         {
             Sfx.Play(index >= 0 ? "sfx_card" : "sfx_click");
-            Commit(RunRules.TakeReward(run, index));
+            Commit(run.Field ? RunRules.TakeFieldReward(run, content, index) : RunRules.TakeReward(run, index));
         }
 
         public void FieldRepair()
@@ -505,7 +505,7 @@ namespace Silence.Meta
                 : def.Type == CardType.Hangar ? UnitLibrary.Get(content.Faction.CraftUnit).Id + "_E"
                 : ArtLibrary.Instance.Sprite(ship + "_E128") != null ? ship + "_E128" : ship + "_E";
             // on the field a card plays as an ability or order: show that, with its cost in actions or command
-            var field = run.Field ? Silence.Core.Run.FieldBattle.Version(def) : null;
+            var field = run.Field ? Silence.Core.Run.FieldBattle.Version(run, card) : null;
             var view = field != null ? CardView.Create(parent, def, source, art, field.Cost, field.Text, normalCost: field.Cost) : CardView.Create(parent, def, source, art, def.Cost);
             view.Rect.anchoredPosition = new Vector2(Mathf.Round(centreX), -Mathf.Round(bottomY));
             return view;

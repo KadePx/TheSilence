@@ -156,6 +156,7 @@ namespace Silence.Core.Run
                     if (order != null) { orders.Add(order); continue; }
                     var a = Ability(def);
                     if (a == null || !given.Add(a.Name)) continue;
+                    Upgrade(a, r, card);
                     if (s.Flagship && a.Weapon != null) a.Weapon.Damage += fit.Sum(o => o.WeaponBonus);
                     if (a.Kind == OpenKind.Repair) a.Amount += fit.Sum(o => o.RepairBonus);
                     b.Grant(s, a);
@@ -346,6 +347,50 @@ namespace Silence.Core.Run
 
         /// <summary>A card as it plays on the field: the ship's ability or fleet order it becomes; null when it has no field version yet.</summary>
         public static OpenCard Version(CardDef d) => d == null ? null : Ability(d) ?? Order(d);
+
+        /// <summary>A card in a run's deck as it plays on the field, with the upgrades the run has given it (or without, to see what it started as).</summary>
+        public static OpenCard Version(RunState r, DeckCard card, bool upgraded = true)
+        {
+            var v = Version(Card(card.Card));
+            if (v != null && upgraded) Upgrade(v, r, card);
+            return v;
+        }
+
+        /// <summary>Apply the run's upgrades to a ship's weapon, and say what it does now.</summary>
+        static void Upgrade(OpenCard a, RunState r, DeckCard card)
+        {
+            if (a.Weapon == null || a.Kind != OpenKind.Fire) return;
+            bool any = false;
+            foreach (var u in r.Upgrades)
+            {
+                if (u.Ship != card.Ship || u.Card != card.Card || !RunRules.UpgradeFits(a, u.Kind)) continue;
+                any = true;
+                switch (u.Kind)
+                {
+                    case "damage": a.Weapon.Damage += 1; break;
+                    case "range": a.Weapon.Range += 2 * OpenMath.Span; break;
+                    case "cool": a.Heat = Math.Max(0, a.Heat - 1); break;
+                    case "stacks": a.Weapon.Stacks += 1; break;
+                }
+            }
+            if (any) a.Text = GunText(a);
+        }
+
+        /// <summary>What a weapon does, written from its numbers (so an upgraded gun says what it does now).</summary>
+        public static string GunText(OpenCard a)
+        {
+            var w = a.Weapon;
+            string text = w.Type == OpenDamage.Ion ? $"No hull damage: takes {w.Damage * 2} shields off the side it hits" : $"{w.Damage} dmg";
+            text += w.Missile ? $", any arc, range {w.Range / 1000}." : $", {w.ArcText}, range {Spans(w.Range)}.";
+            if (w.Type == OpenDamage.Ion && w.Stacks > 0) text += $" The target is Ionised {w.Stacks}.";
+            if (w.Type == OpenDamage.Plasma && w.Stacks > 0) text += $" Past its shields, the target is Burning {w.Stacks}.";
+            if (w.Type == OpenDamage.Lance) text += " Ignores armor.";
+            if (w.Missile) text += $" Flies {w.Speed / 1000} a turn; wrecks stop it.";
+            if (a.Heat > 0) text += $" +{a.Heat} Heat.";
+            if (a.Cooldown > 0) text += a.Cooldown == 1 ? " Rests a turn." : $" Rests {a.Cooldown} turns.";
+            if (a.ExpendCost > 0) text += $" Expend {a.ExpendCost} Ordinals: +{a.ExpendBonus}{(a.ExpendIgnoresShields ? " and ignore shields" : "")}.";
+            return text;
+        }
 
         /// <summary>Whether a card does anything on the field (so a field run may offer it).</summary>
         public static bool Works(string cardId) => Version(Card(cardId)) != null;

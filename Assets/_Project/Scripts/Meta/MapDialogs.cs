@@ -132,8 +132,26 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 Ui.Art(d, ArtOr(relic.Icon, "icon_relic"), 40, 150, 1f);
                 Ui.Body(d, $"<color=#ffc46a>{(relic.Trophy ? "Trophy" : "Relic")}: {relic.Name}.</color> {relic.Text}", 16, 100, 156, 900, 40);
             }
-            Ui.Label(d, "TAKE ONE CARD FOR THE DECK, OR PATCH THE FLEET UP", Skin.Stencil, 12, Skin.Dim, 40, 162 + top, 800, 14, TextAlignmentOptions.Left);
+            Ui.Label(d, run.Field ? "TAKE ONE, OR PATCH THE FLEET UP" : "TAKE ONE CARD FOR THE DECK, OR PATCH THE FLEET UP", Skin.Stencil, 12, Skin.Dim, 40, 162 + top, 800, 14, TextAlignmentOptions.Left);
 
+            if (run.Field)
+            {
+                // a refit, an upgrade or an order: one plate each, said in words
+                int picks = offer.Picks.Count;
+                float pw = picks >= 4 ? 232 : 300, gap = 16, px = Mathf.Round((1040 - (picks * pw + (picks - 1) * gap)) / 2f);
+                for (int i = 0; i < picks; i++)
+                {
+                    int index = i;
+                    var p = offer.Picks[i];
+                    var (title, where, text) = RunRules.Describe(run, content, p);
+                    var b = Ui.Btn(d, "", px + i * (pw + gap), 190 + top, pw, 380, () => PickReward(index));
+                    Color tone = p.Kind == "module" ? Skin.Brass : p.Kind == "upgrade" ? Skin.Good : Skin.Cyan;
+                    Ui.Stamp(b.transform, p.Kind == "module" ? "Refit" : p.Kind == "upgrade" ? "Upgrade" : "New", 12, 18, 18, pw - 36, 14, TextAlignmentOptions.Left, tone).raycastTarget = false;
+                    Ui.Heading(b.transform, title, 16, 18, 44, pw - 36, 40).raycastTarget = false;
+                    Ui.Label(b.transform, where.ToUpperInvariant(), Skin.Stencil, 12, Skin.Dim, 18, 96, pw - 36, 30, TextAlignmentOptions.TopLeft).raycastTarget = false;
+                    Ui.Body(b.transform, text, 16, 18, 138, pw - 36, 230, TextAlignmentOptions.TopLeft, Skin.Text).raycastTarget = false;
+                }
+            }
             int n = offer.Cards.Count;
             float step = CardView.W + 28, x0 = (1040 - (step * (n - 1) + CardView.W)) / 2f + CardView.W / 2f;
             for (int i = 0; i < n; i++)

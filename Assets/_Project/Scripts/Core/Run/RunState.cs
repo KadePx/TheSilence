@@ -56,6 +56,30 @@ namespace Silence.Core.Run
         public bool Visited;
     }
 
+    /// <summary>One thing a won field battle offers: a module refit, an upgrade to a ship's weapon, or a card (an order or a new ability).</summary>
+    [Serializable]
+    public sealed class RewardPick
+    {
+        /// <summary>"module", "upgrade" or "card".</summary>
+        public string Kind = "";
+        /// <summary>The module id, or the card id.</summary>
+        public string Id = "";
+        /// <summary>The ship the card belongs to (an upgrade, a card).</summary>
+        public int Ship;
+        /// <summary>For an upgrade: "damage", "range", "cool" or "stacks".</summary>
+        public string Upgrade = "";
+    }
+
+    /// <summary>An upgrade a ship's weapon carries for the rest of the run (field battles).</summary>
+    [Serializable]
+    public sealed class AbilityUpgrade
+    {
+        public int Ship;
+        public string Card = "";
+        /// <summary>"damage" (+1), "range" (+2 spans), "cool" (1 less Heat) or "stacks" (+1 Burning or Ionised).</summary>
+        public string Kind = "";
+    }
+
     /// <summary>What a won battle offers: scrap (already banked) and one card out of a few.</summary>
     [Serializable]
     public sealed class RewardOffer
@@ -64,6 +88,8 @@ namespace Silence.Core.Run
         public int Scrap;
         public int Ordinals;
         public List<DeckCard> Cards = new List<DeckCard>();
+        /// <summary>On a field run, in place of <see cref="Cards"/>: take one.</summary>
+        public List<RewardPick> Picks = new List<RewardPick>();
         public string Note = "";
         /// <summary>A relic that came with the victory (already in <see cref="RunState.Relics"/>), or empty.</summary>
         public string Relic = "";
@@ -194,6 +220,8 @@ namespace Silence.Core.Run
         public NemesisState Nemesis = new NemesisState();
         /// <summary>Relic ids held. Their effects are numbers in the relic definitions.</summary>
         public List<string> Relics = new List<string>();
+        /// <summary>Weapon upgrades taken as rewards on a field run.</summary>
+        public List<AbilityUpgrade> Upgrades = new List<AbilityUpgrade>();
         /// <summary>The reply given to the commander's hail, applied to the pending battle.</summary>
         public string PendingHail = "";
         /// <summary>What the last jump cost or ran into (mines, a rough lane), for the map to show once.</summary>

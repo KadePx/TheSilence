@@ -89,6 +89,16 @@ namespace Silence.Core.Run
                         RunRules.TakeFieldRepair(r, c);
                         break;
                     }
+                    if (r.Field)
+                    {
+                        // on the field: more damage first, then any upgrade, then an order; it leaves the refits alone
+                        var picks = r.Reward.Picks;
+                        int take = picks.FindIndex(p => p.Kind == "upgrade" && p.Upgrade == "damage");
+                        if (take < 0) take = picks.FindIndex(p => p.Kind == "upgrade");
+                        if (take < 0) take = picks.FindIndex(p => p.Kind == "card");
+                        RunRules.TakeFieldReward(r, c, take);
+                        break;
+                    }
                     int pick = -1, best = int.MaxValue;
                     for (int i = 0; i < r.Reward.Cards.Count; i++)
                     {

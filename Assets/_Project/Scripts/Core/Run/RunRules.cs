@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Silence.Core.Battle;
 using Silence.Core.Hex;
+using Silence.Core.Open;
 using Silence.Core.Random;
 
 namespace Silence.Core.Run
@@ -1014,7 +1015,10 @@ namespace Silence.Core.Run
             r.Reward.Active = true;
             r.Reward.Scrap = scrap;
             r.Reward.Ordinals = Math.Max(0, ordinals);
-            r.Reward.Cards = PickCards(r, c, rng, cfg.RewardCards + (enc.Tier == 2 || killed ? 1 : 0)).Select(x => new DeckCard(x.Card, x.Ship)).ToList();
+            int offered = cfg.RewardCards + (enc.Tier == 2 || killed ? 1 : 0);
+            // on the field a second copy of a card is nothing: the fleet is offered refits and upgrades instead
+            r.Reward.Cards = r.Field ? new List<DeckCard>() : PickCards(r, c, rng, offered).Select(x => new DeckCard(x.Card, x.Ship)).ToList();
+            r.Reward.Picks = r.Field ? FieldPicks(r, c, rng, offered) : new List<RewardPick>();
             r.Reward.Note = nemesisFight && !killed ? $"{enc.Name} got away. Their escorts did not."
                 : killed ? $"{enc.Name} is dead. {c.Nemesis(r.Nemesis.Id).Epitaph}".Trim() : $"{enc.Name} won in {b.Turns} turns. {enc.Aftermath}".Trim();
             r.Journal.Add($"{enc.Name}: won in {b.Turns} turns.");
@@ -1074,6 +1078,133 @@ namespace Silence.Core.Run
             return string.IsNullOrEmpty(x.RequiresModule) || r.Modules.Contains(x.RequiresModule);
         }
 
+        // ---------------------------------------------------------------- rewards on a field run
+
+        public static readonly string[] UpgradeKinds = { "damage", "range", "cool", "stacks" };
+
+        /// <summary>Can this ability take that upgrade at all: only weapons are upgraded; a salvo has no range to add, a cold gun no Heat to lose.</summary>
+        public static bool UpgradeFits(OpenCard a, string kind)
+        {
+            if (a == null || a.Kind != OpenKind.Fire || a.Weapon == null) return false;
+            switch (kind)
+            {
+                case "damage": return true;
+                case "range": return !a.Weapon.Missile;
+                case "cool": return a.Heat > 0;
+                case "stacks": return a.Weapon.Stacks > 0;
+                default: return false;
+            }
+        }
+
+        /// <summary>Every upgrade the fleet could still take: one of each kind for each weapon a living ship carries.</summary>
+        public static List<RewardPick> UpgradeOptions(RunState r)
+        {
+            var list = new List<RewardPick>();
+            var seen = new HashSet<(string, int)>();
+            foreach (var d in r.Deck)
+            {
+                if (d.Ship < 0 || d.Ship >= r.Ships.Count || !r.Ships[d.Ship].Alive || !seen.Add((d.Card, d.Ship))) continue;
+                var a = FieldBattle.Version(r, d, false);
+                foreach (string kind in UpgradeKinds)
+                    if (UpgradeFits(a, kind) && !r.Upgrades.Any(u => u.Ship == d.Ship && u.Card == d.Card && u.Kind == kind))
+                        list.Add(new RewardPick { Kind = "upgrade", Id = d.Card, Ship = d.Ship, Upgrade = kind });
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// What a won field battle offers: a refit (a module for a flagship slot, free), an order or an ability no ship
+        /// has yet from the reward pool, and upgrades to the weapons the fleet carries for the rest.
+        /// </summary>
+        static List<RewardPick> FieldPicks(RunState r, RunContent c, Pcg32 rng, int count)
+        {
+            var picks = new List<RewardPick>();
+            var modules = new List<ModuleDef>();
+            for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
+                modules.AddRange(c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot]));
+            if (modules.Count > 0 && r.Flagship.Alive) picks.Add(new RewardPick { Kind = "module", Id = rng.Pick(modules).Id, Ship = FlagshipIndex });
+            var card = PickCards(r, c, rng, c.Rewards.Count).FirstOrDefault(x =>
+            {
+                var def = PaperCards.Get(x.Card);
+                return FieldBattle.Order(def) != null || !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship);
+            });
+            if (card != null) picks.Add(new RewardPick { Kind = "card", Id = card.Card, Ship = card.Ship });
+            var upgrades = UpgradeOptions(r);
+            rng.Shuffle(upgrades);
+            // one upgrade to a weapon at a time, so the choice is between guns
+            foreach (var u in upgrades)
+            {
+                if (picks.Count >= count) break;
+                if (!picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship)) picks.Add(u);
+            }
+            return picks;
+        }
+
+        /// <summary>A pick's name, where it goes, and what it does, for the reward screen.</summary>
+        public static (string title, string where, string text) Describe(RunState r, RunContent c, RewardPick p)
+        {
+            string ship = p.Ship >= 0 && p.Ship < r.Ships.Count ? r.Ships[p.Ship].Name : "The fleet";
+            switch (p.Kind)
+            {
+                case "module":
+                {
+                    var m = c.Module(p.Id);
+                    int slot = c.Config.Slots.IndexOf(m.Slot);
+                    string old = slot >= 0 && slot < r.Modules.Count ? c.Module(r.Modules[slot]).Name : "";
+                    return (m.Name, $"{m.Slot} refit, in place of {old}", m.Text);
+                }
+                case "upgrade":
+                {
+                    var def = PaperCards.Get(p.Id);
+                    var now = FieldBattle.Version(r, new DeckCard(p.Id, p.Ship));
+                    string what = p.Upgrade == "damage" ? (now.Weapon.Type == OpenDamage.Ion ? "Strips 2 more shields" : "+1 damage")
+                        : p.Upgrade == "range" ? "+2 range" : p.Upgrade == "cool" ? "1 less Heat" : now.Weapon.Type == OpenDamage.Ion ? "+1 Ionised" : "+1 Burning";
+                    return (now.Name ?? def.Name, ship, $"{what}, for the rest of the run. Now: {now.Text}");
+                }
+                default:
+                {
+                    var def = PaperCards.Get(p.Id);
+                    var v = FieldBattle.Version(def);
+                    bool order = FieldBattle.Order(def) != null;
+                    return (v.Name, order ? "A fleet order" : $"New ability: {ship}", v.Text);
+                }
+            }
+        }
+
+        /// <summary>Take one of the picks a won field battle offers, or -1 for none.</summary>
+        public static string TakeFieldReward(RunState r, RunContent c, int index)
+        {
+            if (r.Phase != RunPhase.Reward || !r.Reward.Active) return "no reward is waiting";
+            if (r.Reward.RelicChoices.Count > 0) return "choose a relic first";
+            if (index >= r.Reward.Picks.Count) return "no such pick";
+            if (index >= 0)
+            {
+                var p = r.Reward.Picks[index];
+                switch (p.Kind)
+                {
+                    case "module":
+                    {
+                        var m = c.Module(p.Id);
+                        int slot = c.Config.Slots.IndexOf(m.Slot);
+                        if (slot < 0 || slot >= r.Modules.Count) return "no such slot";
+                        Refit(r, c, m, slot);
+                        break;
+                    }
+                    case "upgrade":
+                        r.Upgrades.Add(new AbilityUpgrade { Ship = p.Ship, Card = p.Id, Kind = p.Upgrade });
+                        r.Journal.Add($"Upgraded: {Describe(r, c, p).title}.");
+                        break;
+                    default:
+                        r.Deck.Add(new DeckCard(p.Id, p.Ship));
+                        break;
+                }
+            }
+            r.Reward.Picks.Clear();
+            r.Reward.Active = false;
+            r.Phase = RunPhase.Map;
+            return null;
+        }
+
         /// <summary>Take one of the relics an elite was carrying. It has to be done before the rest of the reward.</summary>
         public static string ChooseRelic(RunState r, RunContent c, int index)
         {
@@ -1096,6 +1227,7 @@ namespace Silence.Core.Run
             if (r.Reward.RelicChoices.Count > 0) return "choose a relic first";
             if (cardIndex >= r.Reward.Cards.Count) return "no such card";
             if (cardIndex >= 0) r.Deck.Add(r.Reward.Cards[cardIndex]);
+            r.Reward.Picks.Clear();
             r.Reward.Active = false;
             r.Phase = RunPhase.Map;
             return null;
@@ -1111,6 +1243,7 @@ namespace Silence.Core.Run
             int hull = FieldRepairAmount(r, c);
             foreach (var s in r.Ships)
                 if (s.Alive) s.Hull = Math.Min(s.MaxHull, s.Hull + hull);
+            r.Reward.Picks.Clear();
             r.Reward.Active = false;
             r.Phase = RunPhase.Map;
             return null;
@@ -1372,6 +1505,15 @@ namespace Silence.Core.Run
             string err = Pay(r, c.Config.ModuleCost);
             if (err != null) return err;
 
+            var old = Refit(r, c, m, slot);
+            r.Shop.Modules.Remove(moduleId);
+            r.Shop.Modules.Add(old.Id);
+            return null;
+        }
+
+        /// <summary>Put a module in a flagship slot: its cards replace the old module's, and the hull follows. Returns what came out.</summary>
+        static ModuleDef Refit(RunState r, RunContent c, ModuleDef m, int slot)
+        {
             var old = c.Module(r.Modules[slot]);
             foreach (string card in old.Cards)
             {
@@ -1382,11 +1524,9 @@ namespace Silence.Core.Run
             var flag = r.Flagship;
             flag.MaxHull += m.Hull - old.Hull;
             flag.Hull = Math.Max(1, Math.Min(flag.MaxHull, flag.Hull + Math.Max(0, m.Hull - old.Hull)));
-            r.Modules[slot] = moduleId;
-            r.Shop.Modules.Remove(moduleId);
-            r.Shop.Modules.Add(old.Id);
+            r.Modules[slot] = m.Id;
             r.Journal.Add($"Refit: {old.Name} replaced by {m.Name}.");
-            return null;
+            return old;
         }
 
         public static string RebuildEscort(RunState r, RunContent c)
