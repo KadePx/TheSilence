@@ -166,10 +166,12 @@ namespace Silence.Core.Open
                 foreach (var t in b.Ships)
                 {
                     if (w.Missile || !t.Alive || t.Side == ship.Side || (only >= 0 && t.Id != only) || b.Check(ship, w, t) != Shot.Clear) continue;
-                    int arc = (int)OpenMath.ArcOf(t.Pos, t.Heading, ship.Pos);
-                    int rest = Math.Max(0, w.Damage - t.ShieldArcs[arc]);
-                    int hull = Math.Max(0, rest - t.Armor[arc]);
-                    int score = hull * 4 + w.Damage + (t.Flagship ? 1 : 0);
+                    // by the rules' own sum (band, focus fire, armor), and what the shot would leave behind: a fire where
+                    // none burns as hard yet, or shields stripped from a ship that is not ionised yet
+                    var r = b.Resolve(ship.Pos, ship, w.Damage, t, w.Source, false, w);
+                    int score = r.Hull * 4 + w.Damage + (t.Flagship ? 1 : 0);
+                    if (w.Type == OpenDamage.Plasma && r.Past && t.Burning < w.Stacks) score += 10 + w.Stacks * 4;
+                    if (w.Type == OpenDamage.Ion) score += r.Absorbed + (t.Ionised == 0 ? 10 : 0);
                     if (score <= bestScore) continue;
                     bestScore = score;
                     bestWeapon = w;

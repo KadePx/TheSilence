@@ -113,7 +113,10 @@ namespace Silence.Core.Open
         /// then this drops by 1. More plasma adds to it. Vent Plasma and repairs put it out.
         /// </summary>
         public int Burning;
-        /// <summary>Its shields do not come back while this is above 0, and an enemy's guns do 1 less. Drops by 1 at the start of each of its turns.</summary>
+        /// <summary>
+        /// Its shields do not come back while this is above 0; an enemy's guns do 1 less, and a ship of yours has an
+        /// action fewer that turn (never less than 1). Drops by 1 at the start of each of its turns.
+        /// </summary>
         public int Ionised;
         /// <summary>Hits it has taken in the turn being played: every hit after the first does +1 (focus fire).</summary>
         public int HitsTaken;
@@ -911,6 +914,7 @@ namespace Silence.Core.Open
             {
                 // Shields come back on every arc; a Ring Shield's extra does not last.
                 Regen(s);
+                bool ionised = s.Ionised > 0;
                 Statuses(s);
                 if (!s.Alive) continue;
                 s.MovedThisTurn = 0;
@@ -920,7 +924,7 @@ namespace Silence.Core.Open
                 s.Speed = 0;
                 s.MoveLeft = MoveRange(s);
                 s.FaceBonus = 0;
-                s.AP = s.MaxAP;
+                s.AP = ionised ? Math.Max(1, s.MaxAP - 1) : s.MaxAP; // an ionised ship of yours has an action fewer
                 s.Guarding = false;
                 s.BraceArmor = 0;
                 foreach (var a in s.Abilities)

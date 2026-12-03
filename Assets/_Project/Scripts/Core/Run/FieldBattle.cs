@@ -113,6 +113,16 @@ namespace Silence.Core.Run
                 b.Add(s, at.X, at.Y, 180, Math.Max(1, Math.Min(s.MaxSpeed, u.Speed * 2)));
             }
 
+            // ---- an elite, a gate fight or a nemesis: the lead ship carries its fleet's signature weapon
+            var signature = Signature(r.Faction, enc.Tier, nemesisFight);
+            if (signature != null)
+            {
+                OpenShip lead = null;
+                foreach (var s in b.Ships)
+                    if (s.Side == OpenSide.Enemy && !s.IsCraft && (lead == null || s.IsCommander && !lead.IsCommander || s.IsCommander == lead.IsCommander && s.MaxHull > lead.MaxHull)) lead = s;
+                if (lead != null) lead.Weapons.Add(signature);
+            }
+
             // ---- the field: the encounter's rock and debris, scattered clear of every start
             int rocks = enc.Terrain.Count(t => t.asteroid) + enc.ScatterAsteroids + (hazard == "asteroid_field" ? 4 : 0);
             int wrecks = enc.Terrain.Count(t => !t.asteroid) + enc.ScatterDebris + (hazard == "asteroid_field" ? 2 : 0);
@@ -222,6 +232,21 @@ namespace Silence.Core.Run
                 }
             }
             return s;
+        }
+
+        /// <summary>
+        /// The weapon that sets a hard fight apart: only an elite's lead ship (tier 2), a gate's (tier 3) or a nemesis
+        /// commander carries one, so ordinary enemies never set your ships on fire or ionise them. The Concord's guns
+        /// (met on an Ascendancy run) throw plasma; the Ascendancy's lances (met on a Concord run) carry ion. A gate or
+        /// a nemesis leaves one more stack than an elite. Null for an ordinary fight.
+        /// </summary>
+        public static OpenWeapon Signature(string faction, int tier, bool nemesis)
+        {
+            if (!nemesis && tier != 2 && tier != 3) return null;
+            int stacks = nemesis || tier == 3 ? 3 : 2;
+            return faction == "concord"
+                ? new OpenWeapon { Name = "Ion lance", Fore = true, Range = 4 * RangeSpan, Damage = 3, Type = OpenDamage.Ion, Stacks = stacks, Source = "other" }
+                : new OpenWeapon { Name = "Plasma battery", Fore = true, Sides = true, Range = 3 * RangeSpan, Damage = 3, Type = OpenDamage.Plasma, Stacks = stacks, Source = "other" };
         }
 
         /// <summary>

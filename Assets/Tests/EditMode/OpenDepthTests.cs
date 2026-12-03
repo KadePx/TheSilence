@@ -259,5 +259,58 @@ namespace Silence.Tests
             Assert.AreEqual(30 - said.Hull, target.Hull);
             Assert.AreEqual(4, said.Hull, "5 + 2 point blank - 2 shields - 1 armor");
         }
+
+        [Test]
+        public void AnIonisedShipOfYoursHasAnActionFewerButNeverNone()
+        {
+            var b = Duel(out var flag, out var target);
+            b.Start();
+            flag.MaxAP = 3;
+            flag.Ionised = 2;
+            b.EndTurn();
+            Assert.AreEqual(2, flag.AP, "ionised as the turn began: 3 less 1");
+            Assert.AreEqual(1, flag.Ionised);
+            b.EndTurn();
+            Assert.AreEqual(2, flag.AP, "still ionised as this turn began");
+            Assert.AreEqual(0, flag.Ionised);
+            b.EndTurn();
+            Assert.AreEqual(3, flag.AP, "clear of it");
+            flag.MaxAP = 1;
+            flag.Ionised = 1;
+            b.EndTurn();
+            Assert.AreEqual(1, flag.AP, "never less than 1");
+        }
+
+        [Test]
+        public void OnlyHardFightsCarryASignatureWeapon()
+        {
+            Assert.IsNull(Silence.Core.Run.FieldBattle.Signature("ascendancy", 0, false));
+            Assert.IsNull(Silence.Core.Run.FieldBattle.Signature("concord", 1, false));
+            Assert.IsNull(Silence.Core.Run.FieldBattle.Signature("concord", 4, false), "a convoy is not an elite");
+            var elite = Silence.Core.Run.FieldBattle.Signature("ascendancy", 2, false);
+            Assert.AreEqual(OpenDamage.Plasma, elite.Type, "the Concord's guns throw plasma at an Ascendancy fleet");
+            Assert.AreEqual(2, elite.Stacks);
+            var gate = Silence.Core.Run.FieldBattle.Signature("concord", 3, false);
+            Assert.AreEqual(OpenDamage.Ion, gate.Type, "the Ascendancy's lances carry ion against a Concord fleet");
+            Assert.AreEqual(3, gate.Stacks, "a gate leaves one more than an elite");
+            Assert.AreEqual(3, Silence.Core.Run.FieldBattle.Signature("ascendancy", 1, true).Stacks, "a nemesis too, whatever the node");
+        }
+
+        [Test]
+        public void TheEnemyOpensWithIonOnFreshShieldsThenTurnsToItsGuns()
+        {
+            var b = new OpenBattle(1) { Momentum = false };
+            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            var foe = b.Add(Sitter(), 8000, 0, 180, 0);
+            foe.Weapons.Add(new OpenWeapon { Name = "Guns", Fore = true, Range = 12000, Damage = 4 });
+            foe.Weapons.Add(new OpenWeapon { Name = "Ion lance", Fore = true, Range = 12000, Damage = 3, Type = OpenDamage.Ion, Stacks = 2 });
+            b.Start();
+            StringAssert.StartsWith("Ion lance", foe.IntentText, "4 damage would all go into 4 shields: the ion is worth more");
+            b.EndTurn();
+            Assert.AreEqual(30, flag.Hull);
+            Assert.AreEqual(1, flag.Ionised, "2, less 1 as your turn began");
+            Assert.AreEqual(0, flag.ShieldArcs[(int)OpenArc.Fore], "and no shields came back");
+            StringAssert.StartsWith("Guns", foe.IntentText, "shields down and already ionised: now the guns");
+        }
     }
 }

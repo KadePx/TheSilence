@@ -100,7 +100,7 @@ namespace Silence.View
             new Term { Id = "burning", Colour = Heat, Title = "Burning", Pattern = @"Burning( \d+)?|BURNING( \d+)?|FIRE \d+", CaseSensitive = true,
                 Text = "On fire. At the start of each of its turns the ship loses that much hull, straight through shields and armor, and the fire burns 1 lower. More plasma adds to it. Vent Plasma or a repair puts it out." },
             new Term { Id = "ionised", Colour = Shield, Title = "Ionised", Pattern = @"Ionised( \d+)?|IONISED( \d+)?|ION \d+", CaseSensitive = true,
-                Text = "Its shields do not come back while it is ionised, and an ionised enemy's guns do 1 less. It fades by 1 at the start of each of its turns." },
+                Text = "Its shields do not come back while it is ionised. An ionised enemy's guns do 1 less; an ionised ship of yours has an action fewer that turn. It fades by 1 at the start of each of its turns. Only an elite's lead ship, a gate's or a nemesis carries ion or plasma against you." },
             new Term { Id = "band", Colour = Danger, Title = "Range bands", Pattern = @"point blank|POINT BLANK|long range|LONG RANGE", CaseSensitive = true,
                 Text = "A gun inside a third of its range is at point blank and does +2. Past two thirds it is at long range and does 1 less. Missiles and craft have no bands." },
             new Term { Id = "focus", Colour = Danger, Title = "Focus fire", Pattern = @"[Ff]ocus fire|FOCUS FIRE", CaseSensitive = true,
