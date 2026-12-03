@@ -33,6 +33,13 @@ namespace Silence.Data
             }
         }
 
+        /// <summary>Forget the name lookups, after the lists change (the editor keeps a loaded library between rebuilds).</summary>
+        public void Reindex()
+        {
+            spriteIndex = null;
+            clipIndex = null;
+        }
+
         public Sprite Sprite(string name)
         {
             if (spriteIndex == null)

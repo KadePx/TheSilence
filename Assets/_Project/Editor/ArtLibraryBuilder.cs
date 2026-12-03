@@ -44,6 +44,7 @@ namespace Silence.Editor
                 .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p)
                 .Select(AssetDatabase.LoadAssetAtPath<TMP_FontAsset>).ToList();
 
+            lib.Reindex();
             EditorUtility.SetDirty(lib);
             AssetDatabase.SaveAssets();
             Debug.Log($"[ArtLibrary] {lib.Sprites.Count} sprites, {lib.Fonts.Count} fonts, {lib.Clips.Count} clips");
