@@ -796,6 +796,16 @@ namespace Silence.View
                     continue;
                 }
                 Ring(under, sh.Pos, ship.Radius, i == hoverShip ? Color.white : col, 2f);
+                if (!busy && (ship.Burning > 0 || ship.Ionised > 0 || ship.Evading > 0))
+                {
+                    // what it is suffering, or enjoying, on the table beside it: fire orange, ion cyan, evading in its own colour
+                    var tag = P(sh.Pos) + new Vector2(0f, ship.Radius * U * KY * 1.414f + (ship.Side == OpenSide.Player ? 46f : 26f));
+                    var parts = new List<string>();
+                    if (ship.Burning > 0) parts.Add($"FIRE {ship.Burning}");
+                    if (ship.Ionised > 0) parts.Add($"ION {ship.Ionised}");
+                    if (ship.Evading > 0) parts.Add("EVADING");
+                    Callout(tag, string.Join("  ", parts), ship.Burning > 0 ? Skin.Warn : ship.Ionised > 0 ? Skin.Cyan : col);
+                }
                 if (ship.Side == OpenSide.Player && !busy)
                 {
                     // its name under the base, and a bright ring and beam when one of its cards is under the pointer
@@ -1012,10 +1022,13 @@ namespace Silence.View
         {
             var arc = OpenMath.ArcOf(target.Pos, target.Heading, from.Pos);
             bool past = expend && selected != null && selected.Weapon == w && selected.ExpendIgnoresShields;
-            int dmg = w.Damage + (expend && selected != null && selected.Weapon == w ? selected.ExpendBonus : 0);
-            int rest = Mathf.Max(0, dmg - (past ? 0 : target.ShieldArcs[(int)arc]));
-            int hull = Mathf.Max(0, rest - target.Armor[(int)arc]);
-            return hull > 0 ? $"{hull} HULL TO {ArcName(arc)}" + (hull >= OpenBattle.CritThreshold ? ", CRITICAL" : "") : "SHIELDS ONLY";
+            int dmg = w.Damage + from.Overcharge + (expend && selected != null && selected.Weapon == w ? selected.ExpendBonus : 0);
+            // the rules' own sum, so the number shown is the number dealt: band, focus fire, mark, shields, armor
+            var r = battle.Resolve(from.Pos, from, dmg, target, w.Source, past, w);
+            string band = r.Band > 0 ? "POINT BLANK  " : r.Band < 0 ? "LONG RANGE  " : "";
+            if (w.Type == OpenDamage.Ion) return $"{band}-{r.Absorbed} SHIELDS {ArcName(arc)}, IONISED {target.Ionised + w.Stacks}";
+            string after = w.Type == OpenDamage.Plasma && r.Past ? $", BURNING {target.Burning + w.Stacks}" : "";
+            return band + (r.Hull > 0 ? $"{r.Hull} HULL TO {ArcName(arc)}" + (r.Hull >= OpenBattle.CritThreshold ? ", CRITICAL" : "") : "SHIELDS ONLY") + after;
         }
 
         static string ArcName(OpenArc arc) => arc == OpenArc.Fore ? "FORE" : arc == OpenArc.Aft ? "AFT" : arc == OpenArc.Port ? "PORT" : "STARBOARD";
@@ -2331,6 +2344,8 @@ namespace Silence.View
                         Impact(e, target);
                         var at = Model(target.Pos);
                         if (e.Amount > 0) Floater(at + new Vector2(0, -70), "-" + e.Amount, Skin.Bad, 24);
+                        if (e.Band != 0) Floater(at + new Vector2(0, -100), e.Band > 0 ? "POINT BLANK" : "LONG RANGE", e.Band > 0 ? Lit : Muted, 12);
+                        if (e.Focus > 0) Floater(at + new Vector2(0, -116), "FOCUS FIRE", Lit, 12);
                         if (e.Absorbed > 0) Floater(at + new Vector2(0, 46), e.Amount > 0 ? $"SHIELDS TOOK {e.Absorbed}" : "SHIELDS HOLD", Skin.Cyan, 12);
                         else if (e.Amount == 0) Floater(at + new Vector2(0, 46), "ARMOR HOLDS", Muted, 12);
                         Flash($"{battle.Ships[e.ShipId].Name} hit {battle.Ships[e.TargetId].Name} to {ArcName(e.Arc).ToLowerInvariant()} with {e.Text}: -{e.Amount} hull" + (e.Absorbed > 0 ? $", shields took {e.Absorbed}" : "") + (e.Armored > 0 ? $", armor took {e.Armored}" : ""), 5f);
@@ -2354,6 +2369,17 @@ namespace Silence.View
                     case OpenEventKind.Boost:
                         Floater(P(sh.Pos) + new Vector2(0, -60), e.Text, PlayerCol, 12);
                         yield return new WaitForSeconds(0.2f);
+                        break;
+                    case OpenEventKind.Burned:
+                        // a fire takes its hull as the ship's turn begins
+                        sh.Hull -= e.Amount;
+                        Floater(Model(sh.Pos) + new Vector2(0, -70), $"FIRE  -{e.Amount}", Skin.Warn, 24);
+                        SparkBurst(sh.Pos, 8, Skin.Warn, 0.5f);
+                        Tint(e.ShipId, new Color(1f, 0.6f, 0.25f), 0.3f);
+                        Jolt(0.2f);
+                        Sfx.Play("sfx_hit");
+                        RebuildPanels();
+                        yield return new WaitForSeconds(0.35f);
                         break;
                     case OpenEventKind.Vented:
                         Floater(P(sh.Pos) + new Vector2(0, -60), $"-{e.Amount} HEAT", Skin.Warn, 12);
@@ -2616,7 +2642,8 @@ namespace Silence.View
                 "Guns need the target in arc, in range and in sight. Pick a weapon card and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it.\n\n" +
                 "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none.\n\n" +
                 "The enemy. When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do, then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
-                "Running into a wreck costs 3 hull, into an enemy 1, and stops the ship. Your own ships pass each other freely; one only holds short if a friend sits where it would end.";
+                "Range and focus. A gun inside a third of its range is point blank, +2; past two thirds it is at long range, -1. Every hit on a ship after the first in a turn does +1. A ship that has not moved reaches a span further; one that moved its whole ring is evading, +1 armor until its next turn.\n\n" +
+                "Fire and ion. Plasma past the shields leaves a ship Burning: it loses that much hull as each of its turns begins, 1 less each time; Vent Plasma or repairs put it out. Ion takes shields, not hull, and leaves a ship Ionised: no shields come back while it lasts. A lance ignores armor.";
             Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 500);
         }
     }

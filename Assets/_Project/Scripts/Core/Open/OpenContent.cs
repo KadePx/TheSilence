@@ -41,7 +41,7 @@ namespace Silence.Core.Open
             Weapons =
             {
                 new OpenWeapon { Name = "Broadside", Sides = true, Range = 14000, Damage = 6 },
-                new OpenWeapon { Name = "Prow lance", Fore = true, Range = 21000, Damage = 8 },
+                new OpenWeapon { Name = "Prow lance", Fore = true, Range = 21000, Damage = 8, Type = OpenDamage.Lance },
                 new OpenWeapon { Name = "Missile rack", Missile = true, Range = 34000, Damage = 3, Reload = 3, Speed = 10000 },
             },
         };
@@ -54,7 +54,7 @@ namespace Silence.Core.Open
             Weapons =
             {
                 new OpenWeapon { Name = "Broadside", Sides = true, Range = 16000, Damage = 7 },
-                new OpenWeapon { Name = "Great lance", Fore = true, Range = 26000, Damage = 10 },
+                new OpenWeapon { Name = "Great lance", Fore = true, Range = 26000, Damage = 10, Type = OpenDamage.Lance },
                 new OpenWeapon { Name = "Missile batteries", Missile = true, Range = 38000, Damage = 4, Reload = 2, Speed = 10000 },
             },
         };
@@ -117,6 +117,20 @@ namespace Silence.Core.Open
             Art = "mass_driver", Name = "Mass Driver", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 2, Heat = 2, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Mass Driver", Fore = true, Range = 21000, Damage = 8, Source = "lance" },
             Text = "8 dmg, fore arc, range 21, +2 Heat.",
+        };
+
+        public static OpenCard PlasmaProjector() => new OpenCard
+        {
+            Art = "vent_plasma", Name = "Plasma Projector", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 2, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Plasma Projector", Fore = true, Sides = true, Range = 10000, Damage = 3, Type = OpenDamage.Plasma, Stacks = 2 },
+            Text = "3 dmg, fore or side arcs, range 10. Past its shields, the target is Burning 2. +2 Heat.",
+        };
+
+        public static OpenCard IonCannon() => new OpenCard
+        {
+            Art = "ring_shield", Name = "Ion Cannon", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Ion Cannon", Fore = true, Sides = true, Range = 16000, Damage = 3, Type = OpenDamage.Ion, Stacks = 2 },
+            Text = "No hull damage: takes 6 shields off the side it hits, and the target is Ionised 2. Fore or side arcs, range 16. +1 Heat.",
         };
 
         public static OpenCard OutriderGuns() => new OpenCard
@@ -205,8 +219,8 @@ namespace Silence.Core.Open
             flag.MaxAP = 3;
             foreach (var a in new[] { MassDriver(), RingShield(), HardAbout() }) b.Grant(flag, a);
             foreach (var a in new[] { MissileSalvo(), DeckGuns() }) b.Grant(gunboat, a);
-            foreach (var a in new[] { PatchCrews(), DeckGuns(), VentPlasma() }) b.Grant(mender, a);
-            foreach (var a in new[] { OutriderGuns(), ComeAbout() }) b.Grant(outrider, a);
+            foreach (var a in new[] { PatchCrews(), DeckGuns(), IonCannon(), VentPlasma() }) b.Grant(mender, a);
+            foreach (var a in new[] { OutriderGuns(), PlasmaProjector(), ComeAbout() }) b.Grant(outrider, a);
             foreach (var s in new[] { flag, gunboat, mender, outrider })
                 foreach (var a in new[] { Burn(), Brace(), Guard() }) b.Grant(s, a);
 

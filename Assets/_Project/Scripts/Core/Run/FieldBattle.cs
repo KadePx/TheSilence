@@ -246,6 +246,7 @@ namespace Silence.Core.Run
                     Name = step.Label, Fore = (step.Arcs & Arc.Fore) != 0, Sides = (step.Arcs & (Arc.Port | Arc.Starboard)) != 0,
                     Aft = (step.Arcs & Arc.Aft) != 0, Range = Math.Max(2, step.Range) * RangeSpan,
                     Damage = Math.Max(2, (g.Sum(x => x.Amount) + len - 1) / len),
+                    Type = step.Label != null && step.Label.IndexOf("lance", StringComparison.OrdinalIgnoreCase) >= 0 ? OpenDamage.Lance : OpenDamage.Kinetic,
                 };
             }
             // torpedoes fly as missiles; launched craft are craft (see Ship)
@@ -353,6 +354,12 @@ namespace Silence.Core.Run
                     {
                         var gun = Gun(d, a.Damage, a.Arcs, a.Range, a.Heat, d.Id.Contains("torpedo"));
                         gun.Weapon.Source = a.IsLance || a.Heavy ? "lance" : "guns";
+                        if (a.IsLance)
+                        {
+                            // a beam: armor does nothing to it
+                            gun.Weapon.Type = OpenDamage.Lance;
+                            gun.Text += " Ignores armor.";
+                        }
                         if (d.ExpendCost > 0 && (a.ExpendBonus > 0 || a.ExpendIgnoresShields))
                         {
                             gun.ExpendCost = d.ExpendCost;

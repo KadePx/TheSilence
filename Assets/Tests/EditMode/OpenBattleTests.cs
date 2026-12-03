@@ -15,7 +15,7 @@ namespace Silence.Tests
 
         static OpenBattle Duel(out OpenShip flag, out OpenShip target, int tx, int ty, int theading = 180)
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             target = b.Add(Target(), tx, ty, theading, 0);
             return b;
@@ -115,7 +115,7 @@ namespace Silence.Tests
         [Test]
         public void ShipsOfOneNameAreNumbered()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var first = b.Add(OpenContent.Escort("Blade escort"), 0, 0, 0, 0);
             Assert.AreEqual("Blade escort", first.Name, "alone, a ship keeps its name");
             var second = b.Add(OpenContent.Escort("Blade escort"), 3000, 0, 0, 0);
@@ -280,7 +280,7 @@ namespace Silence.Tests
         [Test]
         public void EnemyFiresFromWhereItSatThenMoves()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             var escort = b.Add(OpenContent.Escort("Blade escort"), 3500, 0, 180, 1);
             b.Start();
@@ -304,7 +304,7 @@ namespace Silence.Tests
         [Test]
         public void MissilesFlyOverTurnsAndHitFromAnyArc()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             var t = SittingTarget(b, 15000, 0);
             b.Start();
@@ -325,7 +325,7 @@ namespace Silence.Tests
         [Test]
         public void MissilesNeedNoArcButWrecksStopThem()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             var behind = SittingTarget(b, -12000, 0);
             b.Rocks.Add(new OpenRock { Name = "Wreck", Pos = new Vec(-6000, 0), Radius = 900 });
@@ -343,7 +343,7 @@ namespace Silence.Tests
         [Test]
         public void EnemyCruisersLaunchOnAReload()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             var cruiser = b.Add(OpenContent.Cruiser(), 16000, 0, 180, 0);
             b.Start();
@@ -356,7 +356,7 @@ namespace Silence.Tests
         [Test]
         public void EnemyBehindAWreckCannotFire()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             var escort = b.Add(OpenContent.Escort("Blade escort"), 3900, 0, 180, 0);
             b.Rocks.Add(new OpenRock { Name = "Wreck", Pos = new Vec(2000, 100), Radius = 500 });
@@ -441,7 +441,7 @@ namespace Silence.Tests
         [Test]
         public void GuardFiresAtAnEnemyThatMovesIntoItsArc()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             Give(b, OpenContent.DeckGuns(), flag);
             var guard = Give(b, OpenContent.Guard(), flag);
@@ -461,7 +461,7 @@ namespace Silence.Tests
         [Test]
         public void GuardShootsDownASalvoAimedAtTheShip()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             var guard = Give(b, OpenContent.Guard(), flag);
             var cruiser = b.Add(OpenContent.Cruiser(), 16000, 0, 180, 0);
@@ -517,7 +517,7 @@ namespace Silence.Tests
         [Test]
         public void AnEnemyDeclaresWhereItWillMoveAndGoesThereWhateverYouDo()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             var escort = b.Add(OpenContent.Escort("Blade escort"), 30000, 0, 180, 0);
             b.Start();
@@ -534,7 +534,7 @@ namespace Silence.Tests
         [Test]
         public void AnEnemyBarredFromItsSpotPicksAnotherAndNeverRamsAnything()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             var escort = b.Add(OpenContent.Escort("Blade escort"), 30000, 0, 180, 0);
             b.Start();
@@ -574,7 +574,7 @@ namespace Silence.Tests
         [Test]
         public void AnEngineHitShrinksAnEnemysRing()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             var escort = b.Add(OpenContent.Escort("Blade escort"), 30000, 0, 180, 0);
             int ring = OpenBattle.MoveRange(escort);

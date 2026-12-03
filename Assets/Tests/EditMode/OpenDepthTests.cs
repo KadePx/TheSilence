@@ -1,0 +1,263 @@
+using System.Linq;
+using NUnit.Framework;
+using Silence.Core.Open;
+
+namespace Silence.Tests
+{
+    /// <summary>The field battle's depth: statuses that stack, weapon types, range bands, focus fire and momentum.</summary>
+    public class OpenDepthTests
+    {
+        static OpenShip Sitter(int hull = 30, int shields = 0, int armor = 0) => new OpenShip
+        {
+            Name = "Sitter", Art = "asc_escort", Side = OpenSide.Enemy, MaxSpeed = 0, Radius = 500, Hull = hull, MaxHull = hull,
+            Shields = shields, MaxShields = shields, Armor = new[] { armor, armor, armor, armor }, Agility = 0,
+        };
+
+        /// <summary>The flagship at the origin facing east and a sitting enemy dead ahead; every extra rule off unless the test turns it on.</summary>
+        static OpenBattle Duel(out OpenShip flag, out OpenShip target, int distance = 8000, int shields = 0, int armor = 0)
+        {
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
+            flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            flag.MaxAP = 6;
+            target = b.Add(Sitter(30, shields, armor), distance, 0, 180, 0);
+            return b;
+        }
+
+        static OpenCard Gun(OpenBattle b, OpenShip ship, int damage, int range, OpenDamage type = OpenDamage.Kinetic, int stacks = 0)
+            => b.Grant(ship, new OpenCard
+            {
+                Art = "deck_guns", Name = "Test gun", Kind = OpenKind.Fire, Cost = 1, Target = OpenTarget.Enemy,
+                Weapon = new OpenWeapon { Name = "Test gun", Fore = true, Sides = true, Range = range, Damage = damage, Type = type, Stacks = stacks },
+            });
+
+        [Test]
+        public void PointBlankHitsHarderAndLongRangeSofter()
+        {
+            var b = Duel(out var flag, out var target, 3500);
+            b.RangeBands = true;
+            var gun = Gun(b, flag, 5, 12000);
+            b.Start();
+            Assert.AreEqual(1, OpenBattle.BandOf(gun.Weapon, flag.Pos, target), "3000 to its edge is inside a third of 12000");
+            Assert.IsNull(b.Use(flag.Id, gun, OpenChoice.At(target.Id)));
+            Assert.AreEqual(23, target.Hull, "5 + 2 point blank");
+            target.Pos = new Vec(6500, 0);
+            gun.Wait = 0;
+            Assert.IsNull(b.Use(flag.Id, gun, OpenChoice.At(target.Id)));
+            Assert.AreEqual(18, target.Hull, "between a third and two thirds: 5");
+            target.Pos = new Vec(11500, 0);
+            gun.Wait = 0;
+            Assert.IsNull(b.Use(flag.Id, gun, OpenChoice.At(target.Id)));
+            Assert.AreEqual(14, target.Hull, "past two thirds: 5 - 1");
+            Assert.AreEqual(-1, b.Log.Last(e => e.Kind == OpenEventKind.Fired).Band, "the event says which band, for the view");
+        }
+
+        [Test]
+        public void MissilesHaveNoRangeBands()
+        {
+            var b = Duel(out var flag, out var target, 3500);
+            b.RangeBands = true;
+            var missile = new OpenWeapon { Name = "Rack", Missile = true, Range = 30000, Damage = 5 };
+            Assert.AreEqual(0, OpenBattle.BandOf(missile, flag.Pos, target));
+            Assert.AreEqual(5, b.Resolve(flag.Pos, flag, 5, target, "other", false, missile).Hull);
+        }
+
+        [Test]
+        public void EveryHitAfterTheFirstInATurnDoesOneMore()
+        {
+            var b = Duel(out var flag, out var target);
+            b.FocusFire = true;
+            var one = Gun(b, flag, 4, 12000);
+            var two = Gun(b, flag, 4, 12000);
+            var three = Gun(b, flag, 4, 12000);
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, one, OpenChoice.At(target.Id)));
+            Assert.AreEqual(26, target.Hull, "the first hit: 4");
+            Assert.IsNull(b.Use(flag.Id, two, OpenChoice.At(target.Id)));
+            Assert.AreEqual(21, target.Hull, "the second: 4 + 1");
+            Assert.IsNull(b.Use(flag.Id, three, OpenChoice.At(target.Id)));
+            Assert.AreEqual(16, target.Hull, "the third: still + 1, it does not grow");
+            Assert.AreEqual(1, b.Log.Last(e => e.Kind == OpenEventKind.Fired).Focus);
+            b.EndTurn();
+            Assert.AreEqual(0, target.HitsTaken, "a new turn starts afresh");
+        }
+
+        [Test]
+        public void ALanceIgnoresArmorAndAGunDoesNot()
+        {
+            var b = Duel(out var flag, out var target, armor: 3);
+            var gun = Gun(b, flag, 6, 12000);
+            var lance = Gun(b, flag, 6, 12000, OpenDamage.Lance);
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, gun, OpenChoice.At(target.Id)));
+            Assert.AreEqual(27, target.Hull, "6 - 3 armor");
+            Assert.IsNull(b.Use(flag.Id, lance, OpenChoice.At(target.Id)));
+            Assert.AreEqual(21, target.Hull, "the lance: all 6");
+        }
+
+        [Test]
+        public void PlasmaPastTheShieldsSetsAFireThatBurnsDownATurnAtATime()
+        {
+            var b = Duel(out var flag, out var target);
+            var plasma = Gun(b, flag, 3, 12000, OpenDamage.Plasma, 2);
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, plasma, OpenChoice.At(target.Id)));
+            Assert.AreEqual(27, target.Hull);
+            Assert.AreEqual(2, target.Burning);
+            plasma.Wait = 0;
+            Assert.IsNull(b.Use(flag.Id, plasma, OpenChoice.At(target.Id)));
+            Assert.AreEqual(4, target.Burning, "more plasma adds to the fire");
+            Assert.AreEqual(24, target.Hull);
+            b.EndTurn();
+            Assert.AreEqual(20, target.Hull, "4 hull as its turn begins");
+            Assert.AreEqual(3, target.Burning, "then it burns 1 lower");
+            Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.Burned && e.ShipId == target.Id && e.Amount == 4));
+            b.EndTurn();
+            Assert.AreEqual(17, target.Hull);
+            Assert.AreEqual(2, target.Burning);
+        }
+
+        [Test]
+        public void PlasmaStoppedByShieldsSetsNoFire()
+        {
+            var b = Duel(out var flag, out var target, shields: 5);
+            var plasma = Gun(b, flag, 3, 12000, OpenDamage.Plasma, 2);
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, plasma, OpenChoice.At(target.Id)));
+            Assert.AreEqual(0, target.Burning);
+            Assert.AreEqual(30, target.Hull);
+        }
+
+        [Test]
+        public void AFireBurnsThroughShieldsAndArmorAndCanKill()
+        {
+            var b = Duel(out var flag, out var target, shields: 4, armor: 3);
+            b.Start();
+            target.Burning = 5;
+            target.Hull = 4;
+            b.EndTurn();
+            Assert.IsFalse(target.Alive, "4 hull left and a fire of 5");
+            Assert.AreEqual(OpenOutcome.Victory, b.Outcome);
+        }
+
+        [Test]
+        public void VentingAndRepairsPutAFireOutOnYourShips()
+        {
+            var b = Duel(out var flag, out var target);
+            var vent = b.Grant(flag, OpenContent.VentPlasma());
+            var patch = b.Grant(flag, OpenContent.PatchCrews());
+            b.Start();
+            flag.Burning = 3;
+            Assert.IsNull(b.Use(flag.Id, vent, OpenChoice.None));
+            Assert.AreEqual(0, flag.Burning);
+            flag.Burning = 2;
+            Assert.IsNull(b.Use(flag.Id, patch, OpenChoice.None));
+            Assert.AreEqual(0, flag.Burning, "even at full hull the crews put it out");
+            flag.Burning = 2;
+            b.EndTurn();
+            Assert.AreEqual(28, flag.Hull, "left alone it burns your ship as your turn begins");
+            Assert.AreEqual(1, flag.Burning);
+        }
+
+        [Test]
+        public void IonStripsShieldsDoesNoHullDamageAndStopsThemComingBack()
+        {
+            var b = Duel(out var flag, out var target, shields: 5);
+            var ion = Gun(b, flag, 2, 12000, OpenDamage.Ion, 2);
+            b.Start();
+            int arc = (int)OpenMath.ArcOf(target.Pos, target.Heading, flag.Pos);
+            Assert.IsNull(b.Use(flag.Id, ion, OpenChoice.At(target.Id)));
+            Assert.AreEqual(30, target.Hull, "no hull damage");
+            Assert.AreEqual(1, target.ShieldArcs[arc], "twice its damage off the shields: 5 - 4");
+            Assert.AreEqual(2, target.Ionised);
+            ion.Wait = 0;
+            Assert.IsNull(b.Use(flag.Id, ion, OpenChoice.At(target.Id)));
+            Assert.AreEqual(0, target.ShieldArcs[arc]);
+            Assert.AreEqual(30, target.Hull, "nor does what is left over reach the hull");
+            Assert.AreEqual(4, target.Ionised);
+            b.EndTurn();
+            Assert.AreEqual(0, target.ShieldArcs[arc], "ionised: its shields do not come back");
+            Assert.AreEqual(3, target.Ionised, "and the ion fades by 1 a turn");
+            target.Ionised = 0;
+            b.EndTurn();
+            Assert.AreEqual(1, target.ShieldArcs[arc], "clear of it, they do");
+        }
+
+        [Test]
+        public void AnIonisedEnemysGunsDoOneLess()
+        {
+            var b = Duel(out var flag, out var target);
+            var gun = new OpenWeapon { Name = "Gun", Fore = true, Range = 12000, Damage = 6 };
+            int before = b.Resolve(target.Pos, target, 6, flag, "guns", true, gun).Hull;
+            target.Ionised = 2;
+            Assert.AreEqual(before - 1, b.Resolve(target.Pos, target, 6, flag, "guns", true, gun).Hull);
+        }
+
+        [Test]
+        public void AShipThatHasNotMovedReachesASpanFurther()
+        {
+            var b = Duel(out var flag, out var target, 13200);
+            b.Momentum = true;
+            var gun = Gun(b, flag, 5, 12000);
+            b.Start();
+            Assert.AreEqual(Shot.Clear, b.CheckNow(flag, gun.Weapon, target), "12700 to its edge: past 12000, inside 13000 while steady");
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(0, 1000)));
+            target.Pos = new Vec(13200, 1000);
+            Assert.AreEqual(Shot.OutOfRange, b.CheckNow(flag, gun.Weapon, target), "once it has moved, the gun is back to its own range");
+        }
+
+        [Test]
+        public void AShipThatMovedItsWholeRingIsHarderToHitUntilItsNextTurn()
+        {
+            var b = Duel(out var flag, out var target, 30000);
+            b.Momentum = true;
+            b.Start();
+            int ring = OpenBattle.MoveRange(flag);
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(ring, 0)));
+            var gun = new OpenWeapon { Name = "Gun", Fore = true, Range = 60000, Damage = 9 };
+            int hold = b.Resolve(target.Pos, target, 9, flag, "guns", true, gun).Hull;
+            b.EndTurn();
+            Assert.AreEqual(0, flag.Evading, "it lasts through the enemy's turn only");
+            // the same again, looked at while the enemy has the turn
+            var c = Duel(out var flag2, out var target2, 30000);
+            c.Momentum = true;
+            c.Start();
+            Assert.IsNull(c.MoveTo(flag2.Id, new Vec(ring / 2, 0)));
+            flag2.Evading = 0;
+            int plain = c.Resolve(target2.Pos, target2, 9, flag2, "guns", true, gun).Hull;
+            flag2.Evading = 1;
+            Assert.AreEqual(plain - 1, c.Resolve(target2.Pos, target2, 9, flag2, "guns", true, gun).Hull, "+1 armor on every side");
+            Assert.AreEqual(hold, plain, "before the turn ends there is no bonus yet");
+        }
+
+        [Test]
+        public void AnEnemyThatMovesItsWholeRingIsEvadingAndOneThatHoldsIsSteady()
+        {
+            var b = new OpenBattle(1);
+            b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            var escort = b.Add(OpenContent.Escort("Blade escort"), 34000, 0, 180, 0);
+            b.Start();
+            b.EndTurn();
+            Assert.AreEqual(OpenBattle.MoveRange(escort), escort.MovedThisTurn, "far out of reach, it closes by its whole ring");
+            Assert.AreEqual(1, escort.Evading);
+            Assert.AreEqual(0, b.Steady(escort));
+            escort.MaxSpeed = 0;
+            b.EndTurn();
+            Assert.AreEqual(0, escort.Evading, "held still");
+            Assert.AreEqual(OpenBattle.SteadyReach, b.Steady(escort));
+        }
+
+        [Test]
+        public void TheForecastIsWhatTheHitDoes()
+        {
+            var b = Duel(out var flag, out var target, 3500, shields: 2, armor: 1);
+            b.RangeBands = true;
+            b.FocusFire = true;
+            var gun = Gun(b, flag, 5, 12000);
+            b.Start();
+            var said = b.Resolve(flag.Pos, flag, 5, target, "guns", false, gun.Weapon);
+            Assert.IsNull(b.Use(flag.Id, gun, OpenChoice.At(target.Id)));
+            Assert.AreEqual(30 - said.Hull, target.Hull);
+            Assert.AreEqual(4, said.Hull, "5 + 2 point blank - 2 shields - 1 armor");
+        }
+    }
+}

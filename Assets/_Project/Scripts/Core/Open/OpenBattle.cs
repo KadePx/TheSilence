@@ -19,9 +19,31 @@ namespace Silence.Core.Open
     /// <summary>What stopped a ship that was moving. Held: nothing it hit, but a friend (or a craft) sits where it would have ended.</summary>
     public enum Stop { None, Edge, Wreck, Ship, Held }
 
+    /// <summary>
+    /// What a weapon's shot is made of. Kinetic: shields, then armor, then hull. Lance: armor does nothing to it.
+    /// Plasma: sets the ship Burning if it gets past the shields. Ion: no hull damage, but it takes twice its damage
+    /// off the shields of the side it hits and leaves the ship Ionised.
+    /// </summary>
+    public enum OpenDamage { Kinetic, Lance, Plasma, Ion }
+
+    /// <summary>What one hit would do, worked out without changing anything: the rules and the view's forecast share it.</summary>
+    public struct HitResult
+    {
+        public int Hull, Absorbed, Armored;
+        /// <summary>+1 point blank, -1 long range, 0 between or for a weapon without bands (missiles, craft).</summary>
+        public int Band;
+        /// <summary>The focus-fire bonus that was in the damage (the target had already been hit this turn).</summary>
+        public int Focus;
+        /// <summary>Something got past the shields (so plasma takes hold).</summary>
+        public bool Past;
+    }
+
     /// <summary>A gun: which arcs it bears on, how far it reaches (edge of the target's base), what it does.</summary>
     public sealed class OpenWeapon
     {
+        public OpenDamage Type;
+        /// <summary>Plasma: the Burning it adds. Ion: the Ionised it adds.</summary>
+        public int Stacks;
         public string Name;
         public bool Fore, Sides, Aft;
         public int Range;
@@ -86,6 +108,19 @@ namespace Silence.Core.Open
         /// </summary>
         public Vec IntentPos;
         public bool IntentMoves;
+        /// <summary>
+        /// On fire: at the start of each of its turns it loses this much hull, straight through shields and armor, and
+        /// then this drops by 1. More plasma adds to it. Vent Plasma and repairs put it out.
+        /// </summary>
+        public int Burning;
+        /// <summary>Its shields do not come back while this is above 0, and an enemy's guns do 1 less. Drops by 1 at the start of each of its turns.</summary>
+        public int Ionised;
+        /// <summary>Hits it has taken in the turn being played: every hit after the first does +1 (focus fire).</summary>
+        public int HitsTaken;
+        /// <summary>How far it has moved this turn (an enemy: in its last move). Not at all: its guns reach a span further.</summary>
+        public int MovedThisTurn;
+        /// <summary>It moved its whole ring: +1 armor on every side until it next moves.</summary>
+        public int Evading;
         /// <summary>The way its bow points right now: its guns bear from here.</summary>
         public int FacingNow => Heading;
         /// <summary>Enemy ships only: what they shoot with, and whether they want the target on their beam.</summary>
@@ -156,6 +191,8 @@ namespace Silence.Core.Open
         public int Damage, Speed;
         public string Name;
         public string Source = "other";
+        /// <summary>The launcher it came from, for what its warhead does (null: plain).</summary>
+        public OpenWeapon Weapon;
         public bool Alive = true;
     }
 
@@ -185,7 +222,7 @@ namespace Silence.Core.Open
         public bool ExpendIgnoresShields;
     }
 
-    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped, Spawned, Intent, Pivoted }
+    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped, Spawned, Intent, Pivoted, Burned }
 
     public struct OpenEvent
     {
@@ -200,6 +237,8 @@ namespace Silence.Core.Open
         public Vec[] Path;
         /// <summary>Fired: the hit was a missile arriving, not a gun.</summary>
         public bool Missile;
+        /// <summary>Fired: the range band it landed in (+1 point blank, -1 long) and the focus-fire bonus in it.</summary>
+        public int Band, Focus;
     }
 
     /// <summary>What the player picks when playing a card: a target ship, or nothing.</summary>
@@ -251,6 +290,13 @@ namespace Silence.Core.Open
         public int FirstTurnCommand;
         /// <summary>Ion storm: no ship's shields come back.</summary>
         public bool NoShieldRegen;
+        /// <summary>Range bands: a gun inside a third of its range does +2 (point blank), past two thirds -1 (long). Missiles and craft have none.</summary>
+        public bool RangeBands = true;
+        /// <summary>Focus fire: every hit on a ship after the first in one turn does +1.</summary>
+        public bool FocusFire = true;
+        /// <summary>Momentum: a ship that has not moved reaches a span further; one that moved its whole ring has +1 armor.</summary>
+        public bool Momentum = true;
+        public const int PointBlankBonus = 2, LongPenalty = 1, FocusBonus = 1, SteadyReach = OpenMath.Span;
         public readonly List<OpenCloud> Clouds = new List<OpenCloud>();
         /// <summary>How much less far a shot reaches from or into a cloud.</summary>
         public int CloudRangePenalty = 3000;
@@ -343,20 +389,31 @@ namespace Silence.Core.Open
         // ------------------------------------------------------------ questions the view and the AI ask
 
         /// <summary>Can this ship hit that one with this gun, and if not, why not.</summary>
-        public Shot Check(OpenShip from, OpenWeapon weapon, OpenShip target) => Check(from.Pos, from.Heading, weapon, target);
+        public Shot Check(OpenShip from, OpenWeapon weapon, OpenShip target) => Check(from.Pos, from.Heading, weapon, target, Steady(from));
+
+        /// <summary>Extra reach for a ship that has not moved this turn (an enemy: in its last move): steady guns.</summary>
+        public int Steady(OpenShip ship) => Momentum && ship.MovedThisTurn == 0 && !ship.IsCraft ? SteadyReach : 0;
+
+        /// <summary>Which band a shot falls in: +1 inside a third of the gun's range, -1 past two thirds, else 0.</summary>
+        public static int BandOf(OpenWeapon weapon, Vec from, OpenShip target)
+        {
+            if (weapon == null || weapon.Missile || weapon.Range <= 0) return 0;
+            long d = Math.Max(0, OpenMath.Dist(from, target.Pos) - target.Radius);
+            return d * 3 < weapon.Range ? 1 : d * 3 > weapon.Range * 2L ? -1 : 0;
+        }
 
         /// <summary>
         /// Can this ship hit that one now, in its own turn? A ship of yours fires from where it is, facing the way it
         /// began the turn: the course you set takes effect as it moves, so steering never changes what it can hit this turn.
         /// </summary>
         public Shot CheckNow(OpenShip from, OpenWeapon weapon, OpenShip target)
-            => Check(from.Pos, from.FacingNow, weapon, target);
+            => Check(from.Pos, from.FacingNow, weapon, target, Steady(from));
 
-        public Shot Check(Vec pos, int heading, OpenWeapon weapon, OpenShip target)
+        public Shot Check(Vec pos, int heading, OpenWeapon weapon, OpenShip target, int steady = 0)
         {
             if (weapon.Missile) return OpenMath.Dist(pos, target.Pos) - target.Radius > weapon.Range ? Shot.OutOfRange : Shot.Clear;
             if (!weapon.Bears(OpenMath.ArcOf(pos, heading, target.Pos))) return Shot.OutOfArc;
-            if (OpenMath.Dist(pos, target.Pos) - target.Radius > Reach(weapon, pos, target.Pos)) return Shot.OutOfRange;
+            if (OpenMath.Dist(pos, target.Pos) - target.Radius > Reach(weapon, pos, target.Pos) + steady) return Shot.OutOfRange;
             return Sight(pos, target.Pos) == null ? Shot.Clear : Shot.Blocked;
         }
 
@@ -524,6 +581,7 @@ namespace Silence.Core.Open
             var from = ship.Pos;
             ship.Pos = to;
             ship.MoveLeft -= dist;
+            ship.MovedThisTurn += dist;
             Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = to, Path = new[] { from, to } });
             ship.StartHeading = OpenMath.Bearing(from, to);
             SetHeading(ship, ship.StartHeading);
@@ -538,6 +596,9 @@ namespace Silence.Core.Open
         {
             var from = ship.Pos;
             ship.Speed = 0;
+            // momentum: holding still steadies its guns for its next shots; a whole ring makes it harder to hit
+            ship.MovedThisTurn = OpenMath.Dist(from, to);
+            ship.Evading = Momentum && ship.MovedThisTurn > 0 && ship.MovedThisTurn >= MoveRange(ship) - OpenMath.Span / 2 ? 1 : 0;
             if (to == from) return;
             ship.Pos = to;
             Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = to, Path = new[] { from, to } });
@@ -686,7 +747,7 @@ namespace Silence.Core.Open
                     int extra = src.Overcharge + (choice.Expend ? card.ExpendBonus : 0);
                     src.Overcharge = 0;
                     if (card.Weapon.Missile) Launch(src, card.Weapon, target, extra);
-                    else Hit(src.Pos, src.Id, card.Weapon.Damage + extra, card.Weapon.Name, target, false, card.Weapon.Source, choice.Expend && card.ExpendIgnoresShields);
+                    else Hit(src.Pos, src.Id, card.Weapon.Damage + extra, card.Weapon.Name, target, false, card.Weapon.Source, choice.Expend && card.ExpendIgnoresShields, card.Weapon);
                     break;
                 case OpenKind.Burn:
                     // more to move this turn: before moving or after, the ring grows by that much
@@ -708,6 +769,7 @@ namespace Silence.Core.Open
                 case OpenKind.Vent:
                     int vented = Math.Min(src.Heat, card.Amount);
                     src.Heat -= vented;
+                    src.Burning = 0; // venting puts a fire out
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Vented, ShipId = src.Id, TargetId = -1, Amount = vented });
                     break;
                 case OpenKind.Brace:
@@ -721,7 +783,9 @@ namespace Silence.Core.Open
                 case OpenKind.Repair:
                     foreach (var s in Ships)
                     {
-                        if (!s.Alive || s.Side != src.Side || OpenMath.Dist(s.Pos, src.Pos) > card.Reach || s.Hull >= s.MaxHull) continue;
+                        if (!s.Alive || s.Side != src.Side || OpenMath.Dist(s.Pos, src.Pos) > card.Reach) continue;
+                        s.Burning = 0; // repair crews put fires out
+                        if (s.Hull >= s.MaxHull) continue;
                         int mend = Math.Min(card.Amount, s.MaxHull - s.Hull);
                         s.Hull += mend;
                         Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = mend, Text = $"+{mend} HULL" });
@@ -778,7 +842,7 @@ namespace Silence.Core.Open
                         best = a.Weapon;
                 if (best == null) continue;
                 g.Guarding = false;
-                Hit(g.Pos, g.Id, best.Damage, "Guard: " + best.Name, mover, false, best.Source);
+                Hit(g.Pos, g.Id, best.Damage, "Guard: " + best.Name, mover, false, best.Source, false, best);
                 if (!mover.Alive) return;
             }
         }
@@ -797,13 +861,21 @@ namespace Silence.Core.Open
             FlyMissiles(OpenSide.Player);
             if (CheckOver()) return;
 
+            // the enemy's turn: focus fire starts afresh, and your ships that moved their whole ring are harder to hit
+            foreach (var s in Ships)
+            {
+                s.HitsTaken = 0;
+                if (s.Side == OpenSide.Player && !s.IsCraft) s.Evading = Momentum && s.MovedThisTurn > 0 && s.MovedThisTurn >= MoveRange(s) - OpenMath.Span / 2 ? 1 : 0;
+            }
             // by index: a carrier's launch adds ships to the list
             for (int i = 0, count = Ships.Count; i < count; i++)
             {
                 var s = Ships[i];
                 if (!s.Alive || s.Side != OpenSide.Enemy || s.IsCraft) continue;
                 Regen(s);
-                if (s.StunnedThroughTurn >= Turn) continue;
+                Statuses(s);
+                if (CheckOver()) return;
+                if (!s.Alive || s.StunnedThroughTurn >= Turn) continue;
                 OpenAi.Fire(this, s);
                 if (CheckOver()) return;
             }
@@ -839,6 +911,10 @@ namespace Silence.Core.Open
             {
                 // Shields come back on every arc; a Ring Shield's extra does not last.
                 Regen(s);
+                Statuses(s);
+                if (!s.Alive) continue;
+                s.MovedThisTurn = 0;
+                s.Evading = 0;
                 s.Heat = Math.Max(0, s.Heat - s.Vent);
                 s.StartHeading = s.Heading;
                 s.Speed = 0;
@@ -850,6 +926,8 @@ namespace Silence.Core.Open
                 foreach (var a in s.Abilities)
                     if (a.Wait > 0) a.Wait--;
             }
+            if (CheckOver()) return; // a fire can take the flagship as the turn begins
+            foreach (var s in Ships) s.HitsTaken = 0;
             MarkedId = -1;
             MarkBonus = 0;
             Sortie = false;
@@ -964,8 +1042,23 @@ namespace Silence.Core.Open
             for (int i = 0; i < 4; i++)
             {
                 if (s.ShieldArcs[i] > s.MaxShields) s.ShieldArcs[i] = s.MaxShields;
-                else if (!NoShieldRegen) s.ShieldArcs[i] = Math.Min(s.MaxShields, s.ShieldArcs[i] + s.ShieldRegen);
+                else if (!NoShieldRegen && s.Ionised == 0) s.ShieldArcs[i] = Math.Min(s.MaxShields, s.ShieldArcs[i] + s.ShieldRegen);
             }
+        }
+
+        /// <summary>
+        /// The start of a ship's turn, after its shields have (or have not) come back: the ion fades by 1, and a fire
+        /// takes its hull, straight through shields and armor, then burns 1 lower.
+        /// </summary>
+        void Statuses(OpenShip s)
+        {
+            if (s.Ionised > 0) s.Ionised--;
+            if (s.Burning <= 0 || !s.Alive) return;
+            int hull = Math.Min(s.Hull, s.Burning);
+            s.Hull -= hull;
+            s.Burning--;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Burned, ShipId = s.Id, TargetId = -1, Amount = hull, Absorbed = s.Burning });
+            if (!s.Alive) Destroy(s);
         }
 
         /// <summary>
@@ -1069,23 +1162,57 @@ namespace Silence.Core.Open
         }
 
         /// <summary>Resolve a hit: shields first, then the armor of the arc it comes in on, then hull.</summary>
-        public int Hit(OpenShip from, OpenWeapon weapon, OpenShip target) => Hit(from.Pos, from.Id, weapon.Damage, weapon.Name, target, false, weapon.Source);
+        public int Hit(OpenShip from, OpenWeapon weapon, OpenShip target) => Hit(from.Pos, from.Id, weapon.Damage, weapon.Name, target, false, weapon.Source, false, weapon);
+
+        /// <summary>
+        /// What a hit would do, changing nothing. In order: the range band (guns only), focus fire, a mark, an ionised
+        /// enemy's weaker guns, a lance ward; then the shields of the side it comes in on, that side's armor (not
+        /// against a lance), and hull. An ion shot stops at the shields and takes twice its damage off them.
+        /// </summary>
+        public HitResult Resolve(Vec fromPos, OpenShip shooter, int damage, OpenShip target, string source = "other", bool pastShields = false, OpenWeapon weapon = null)
+        {
+            var r = new HitResult();
+            int arc = (int)OpenMath.ArcOf(target.Pos, target.Heading, fromPos);
+            if (RangeBands && weapon != null)
+            {
+                r.Band = BandOf(weapon, fromPos, target);
+                damage += r.Band > 0 ? PointBlankBonus : r.Band < 0 ? -LongPenalty : 0;
+            }
+            if (FocusFire && target.HitsTaken > 0)
+            {
+                r.Focus = FocusBonus;
+                damage += FocusBonus;
+            }
+            if (target.Id == MarkedId) damage += MarkBonus;
+            if (shooter != null && shooter.Side == OpenSide.Enemy && shooter.Ionised > 0) damage -= 1;
+            if (source == "lance") damage -= target.LanceWard;
+            damage = Math.Max(0, damage);
+            if (weapon != null && weapon.Type == OpenDamage.Ion)
+            {
+                r.Absorbed = Math.Min(target.ShieldArcs[arc], damage * 2);
+                return r;
+            }
+            r.Absorbed = pastShields ? 0 : Math.Min(target.ShieldArcs[arc], damage);
+            int rest = damage - r.Absorbed;
+            r.Past = rest > 0;
+            bool lance = weapon != null && weapon.Type == OpenDamage.Lance;
+            r.Armored = lance ? 0 : Math.Min(rest, rest > 0 ? target.Armor[arc] + target.BraceArmor + target.Evading : 0);
+            r.Hull = Math.Min(target.Hull, rest - r.Armored);
+            return r;
+        }
 
         /// <summary>
         /// Shields of the arc it comes in on first (unless it goes past them), then that arc's armor, then hull.
         /// 5 or more hull is a critical. Damage to a commander is tallied by source.
         /// </summary>
-        int Hit(Vec fromPos, int fromId, int damage, string name, OpenShip target, bool missile, string source = "other", bool pastShields = false)
+        int Hit(Vec fromPos, int fromId, int damage, string name, OpenShip target, bool missile, string source = "other", bool pastShields = false, OpenWeapon weapon = null)
         {
             var arc = OpenMath.ArcOf(target.Pos, target.Heading, fromPos);
-            if (target.Id == MarkedId) damage += MarkBonus;
-            if (source == "lance") damage = Math.Max(0, damage - target.LanceWard);
-            int absorbed = pastShields ? 0 : Math.Min(target.ShieldArcs[(int)arc], damage);
+            var r = Resolve(fromPos, Get(fromId), damage, target, source, pastShields, weapon);
+            int absorbed = r.Absorbed, armored = r.Armored, hull = r.Hull;
             target.ShieldArcs[(int)arc] -= absorbed;
-            int rest = damage - absorbed;
-            int armored = Math.Min(rest, rest > 0 ? target.Armor[(int)arc] + target.BraceArmor : 0);
-            int hull = Math.Min(target.Hull, rest - armored);
             target.Hull -= hull;
+            target.HitsTaken++;
             if (target.IsCommander && hull > 0)
             {
                 CommanderDamage.TryGetValue(source, out int sofar);
@@ -1094,8 +1221,22 @@ namespace Silence.Core.Open
             Log.Add(new OpenEvent
             {
                 Kind = OpenEventKind.Fired, ShipId = fromId, TargetId = target.Id, From = fromPos, To = target.Pos,
-                Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile,
+                Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile, Band = r.Band, Focus = r.Focus,
             });
+            if (target.Alive && weapon != null && weapon.Stacks > 0)
+            {
+                // what the shot leaves behind: plasma that got past the shields sets a fire, ion always takes hold
+                if (weapon.Type == OpenDamage.Plasma && r.Past)
+                {
+                    target.Burning += weapon.Stacks;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Burning, Text = $"BURNING {target.Burning}" });
+                }
+                if (weapon.Type == OpenDamage.Ion)
+                {
+                    target.Ionised += weapon.Stacks;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Ionised, Text = $"IONISED {target.Ionised}" });
+                }
+            }
             if (!target.Alive) Destroy(target);
             else if (hull >= CritThreshold) Critical(target);
             return hull;
@@ -1107,7 +1248,7 @@ namespace Silence.Core.Open
             var m = new OpenMissile
             {
                 Id = nextMissile++, Side = from.Side, SourceId = from.Id, TargetId = target.Id, Pos = from.Pos,
-                Damage = weapon.Damage + extra, Speed = weapon.Speed, Name = weapon.Name, Source = weapon.Source,
+                Damage = weapon.Damage + extra, Speed = weapon.Speed, Name = weapon.Name, Source = weapon.Source, Weapon = weapon,
             };
             Missiles.Add(m);
             Log.Add(new OpenEvent { Kind = OpenEventKind.Launched, ShipId = from.Id, TargetId = target.Id, Amount = m.Id, From = from.Pos, To = target.Pos, Text = weapon.Name });
@@ -1168,7 +1309,7 @@ namespace Silence.Core.Open
                     Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = end, To = end, Text = "shot down by " + t.Name });
                     continue;
                 }
-                Hit(from, m.SourceId, m.Damage, m.Name, t, true, m.Source);
+                Hit(from, m.SourceId, m.Damage, m.Name, t, true, m.Source, false, m.Weapon);
                 if (Outcome == OpenOutcome.Ongoing && CheckOver()) break;
             }
             Missiles.RemoveAll(x => !x.Alive);

@@ -21,7 +21,7 @@ namespace Silence.Tests
 
         static OpenBattle Duel(out OpenShip flag, out OpenShip target, int hull = 30, int shields = 0)
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             target = b.Add(Sitter(hull, shields), 4000, 0, 180, 0);
             return b;
@@ -260,7 +260,7 @@ namespace Silence.Tests
         [Test]
         public void ACarrierLaunchesCraftWhenItsDecksAreReady()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var flag = b.Add(OpenContent.Flagship(), -15000, 0, 0, 0);
             var carrier = b.Add(Sitter(), 15000, 0, 180, 0);
             carrier.Launches = 2;
@@ -277,7 +277,7 @@ namespace Silence.Tests
         [Test]
         public void EnemiesDeclareTheirAimAndKeepToIt()
         {
-            var b = new OpenBattle(1);
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
             var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
             var frigate = b.Add(OpenContent.Frigate("Near"), 2000, 4000, 0, 0);
             var cruiser = b.Add(OpenContent.Cruiser(), 4500, 0, 90, 0); // broadside toward the flagship
