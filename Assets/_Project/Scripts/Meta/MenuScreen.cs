@@ -64,13 +64,8 @@ namespace Silence.Meta
             y += 72;
             message = Ui.Body(panel.transform, Game.HasSave ? "A run is in progress." : "", 15, 50, y, 400, 40, TextAlignmentOptions.Top, Skin.Dim);
 
-            // The old game, kept apart while the field takes over (it is also saved as the grid-final tag).
-            var lab = Ui.Plate(root, "Lab", 1250, 386, 420, 310);
-            Ui.Stamp(lab.transform, "The hex board", 12, 30, 24, 300, 14, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Btn(lab.transform, "Run on the hex board", 30, 46, 360, 60, OnHexRun, 26);
-            Ui.Btn(lab.transform, "Hex tutorial", 30, 114, 360, 60, () => { PlayerPrefs.SetInt(TutorialSeenKey, 1); BattleLauncher.Clear(); BattleLauncher.Tutorial = true; SceneManager.LoadScene(Game.BattleScene); }, 26);
-            Ui.Btn(lab.transform, "Hex skirmish", 30, 182, 360, 60, () => { BattleLauncher.Clear(); SceneManager.LoadScene(Game.BattleScene); }, 26);
-            Ui.Body(lab.transform, "The game as it was on the grid, until the field has everything.", 16, 30, 254, 360, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
+            // The hex board is no longer on the menu. Its code stays (Core/Battle, BattleScreen, the hex tutorial), and
+            // the game as it was on the grid is also saved as the grid-final tag. A run saved on the hex board still continues there.
 
             Ui.Stamp(root, "Alpha build - milestone M3", 12, 20, Ui.RefH - 30, 600, 18, TextAlignmentOptions.Left, Skin.Faint);
             seed = Game.RandomSeed().ToString();
@@ -120,30 +115,17 @@ namespace Silence.Meta
                 return;
             }
             if (!long.TryParse(seed, out long value) || seed.Length == 0) value = Game.RandomSeed();
-            ShowFactionPicker(value, true);
-        }
-
-        /// <summary>A whole run on the old hex board, with the deck of cards.</summary>
-        void OnHexRun()
-        {
-            if (Game.HasSave && !confirmedOverwrite)
-            {
-                confirmedOverwrite = true;
-                message.text = "<color=#f0a040>A run is in progress. Press again to abandon it and start over.</color>";
-                return;
-            }
-            if (!long.TryParse(seed, out long value) || seed.Length == 0) value = Game.RandomSeed();
-            ShowFactionPicker(value, false);
+            ShowFactionPicker(value);
         }
 
         /// <summary>Which fleet to take out: one large button per playable faction, with its flagship and what sets it apart.</summary>
-        void ShowFactionPicker(long seedValue, bool field = false)
+        void ShowFactionPicker(long seedValue)
         {
             var shade = Ui.Fill(root, "PickerShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.8f));
             shade.raycastTarget = true;
             const float w = 1240, h = 800;
             var d = Ui.Plate(shade.transform, "Picker", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
-            Ui.Stamp(d, $"New run{(field ? "" : " on the hex board")} - seed {seedValue}", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Stamp(d, $"New run - seed {seedValue}", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Heading(d, "Choose your fleet", 32, 38, 48, 800, 36);
             Ui.Btn(d, "Back", w - 190, 30, 150, 48, () => Destroy(shade.gameObject), 16);
             float x = 40;
@@ -152,7 +134,7 @@ namespace Silence.Meta
                 var content = ContentLoader.Load(id);
                 var f = content.Faction;
                 string faction = id;
-                var b = Ui.Btn(d, "", x, 120, 570, 640, () => { Game.AbandonRun(); Game.NewRun(seedValue, faction, field); });
+                var b = Ui.Btn(d, "", x, 120, 570, 640, () => { Game.AbandonRun(); Game.NewRun(seedValue, faction); });
                 var flag = Silence.Core.Battle.UnitLibrary.Get(f.FlagshipUnit);
                 var escort = Silence.Core.Battle.UnitLibrary.Get(f.EscortUnit);
                 // The flagship at twice size, on the same kind of well the battle screen puts ships in.

@@ -41,8 +41,8 @@ namespace Silence.Meta
 
         public static long RandomSeed() => Math.Abs(DateTime.UtcNow.Ticks % 1000000);
 
-        /// <param name="field">Fight this run's battles on the open field (the gridless pivot) instead of the hex board.</param>
-        public static void NewRun(long seed, string faction = ContentLoader.Ascendancy, bool field = false)
+        /// <param name="field">Fight this run's battles on the open field. False is the old hex board, which nothing in the game asks for any more.</param>
+        public static void NewRun(long seed, string faction = ContentLoader.Ascendancy, bool field = true)
         {
             Run = RunRules.NewRun(seed, ContentLoader.Load(faction));
             Run.Field = field;
