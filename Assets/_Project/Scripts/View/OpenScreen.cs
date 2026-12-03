@@ -124,6 +124,7 @@ namespace Silence.View
         /// <summary>Whether an ability's tooltip is up (the hint line hides under it), and where each slot sits.</summary>
         bool tooltipShown;
         readonly Dictionary<OpenCard, float> slotX = new Dictionary<OpenCard, float>();
+        readonly Dictionary<OpenCard, float> slotW = new Dictionary<OpenCard, float>();
 
         // ---------------------------------------------------------------- build
 
@@ -736,7 +737,7 @@ namespace Silence.View
 
             foreach (var r in battle.Rocks)
                 Ring(under, new Vector2(r.Pos.X, r.Pos.Y), r.Radius, new Color(Hazard.r, Hazard.g, Hazard.b, 0.8f), 2f, 2);
-            // nebula clouds: a soft violet pool with a dashed rim; shots from or into one reach a span less
+            // nebula clouds: a soft violet pool with a dashed rim; shots from or into one reach three spans less
             foreach (var cl in battle.Clouds)
             {
                 var c0 = new Vector2(cl.Pos.X, cl.Pos.Y);
@@ -764,6 +765,15 @@ namespace Silence.View
                         Callout(top, $"{en.IntentText.ToUpperInvariant()} AT {battle.Get(en.IntentTargetId).Name.ToUpperInvariant()}", EnemyCol);
                     }
                     else if (en.IntentText != "" && en.IntentText != "CLOSING") Callout(top, en.IntentText, EnemyCol);
+                    // where it has declared it will move once it has fired: a dotted track to a ring its own size
+                    if (en.IntentMoves)
+                    {
+                        bool hot = en.Id == hoverShip;
+                        var track = new Color(EnemyCol.r, EnemyCol.g, EnemyCol.b, hot ? 0.85f : 0.35f);
+                        var dest = new Vector2(en.IntentPos.X, en.IntentPos.Y);
+                        under.Dashed(P(shown[en.Id].Pos), P(dest), hot ? 2f : 1f, track, 3f, 7f);
+                        Ring(under, dest, en.Radius, track, hot ? 2f : 1f, 2);
+                    }
                 }
 
             for (int i = 0; i < shown.Count; i++)
@@ -1145,7 +1155,8 @@ namespace Silence.View
                     x0 = 104f;
                 }
                 float tw = w - x0 - 12f, row = sel && sh.Alive ? 40f : 0f;
-                var name = Ui.Label(p, (sh.Alive ? s.Name : s.Name + " - lost").ToUpperInvariant(), Skin.Heading, 16, !sh.Alive ? Muted : sel ? Skin.Text : NameCol, x0, 8, tw - s.MaxAP * 18 - 4, 18);
+                var guns = s.Abilities.Where(a => a.Kind == OpenKind.Fire).ToList();
+                var name = Ui.Label(p, (sh.Alive ? s.Name : s.Name + " - lost").ToUpperInvariant(), Skin.Heading, 16, !sh.Alive ? Muted : sel ? Skin.Text : NameCol, x0, 8, tw - s.MaxAP * 18 - (sel ? 0 : guns.Count * 10 + 6) - 4, 18);
                 name.textWrappingMode = TextWrappingModes.NoWrap;
                 if (!sh.Alive) { y += h + 8; continue; }
                 if (sel)
@@ -1156,6 +1167,13 @@ namespace Silence.View
                 for (int k = 0; k < s.MaxAP; k++)
                     Ui.Img(p, "AP", Skin.Pip, w - 24 - k * 18, sel ? 50 : 9, 14, 14, k < s.AP ? ActionCol : PipOff);
                 if (sel) Ui.Label(p, "ACTIONS", Skin.Stencil, 12, ActionCol, x0, 50, 80, 14);
+                // its guns: a red square each, dark once fired, so who still has shots reads from the corner of the eye
+                for (int k = 0; k < guns.Count; k++)
+                {
+                    var pip = Ui.Fill(p, "Gun", w - 20 - s.MaxAP * 18 - 8 - k * 10, sel ? 53 : 12, 8, 8, guns[guns.Count - 1 - k].Wait == 0 ? Skin.Bad : PipOff);
+                    pip.raycastTarget = true;
+                    Tip.On(pip, "Guns", "A red square for each weapon this ship has not fired this turn; dark once it has fired or while it rests.");
+                }
                 ThinBar(p, x0, 30 + row, tw - 78, 6, sh.Hull / (float)s.MaxHull, Skin.Good);
                 ThinBar(p, x0, 38 + row, tw - 78, 3, s.Heat / (float)s.HeatCap, Skin.Warn);
                 Ui.Label(p, $"{sh.Hull}/{s.MaxHull}", Skin.Mono, 12, Skin.Good, w - 74, 27 + row, 62, 14, TextAlignmentOptions.Right);
@@ -1222,7 +1240,7 @@ namespace Silence.View
         {
             var sh = shown[s.Id];
             return $"{Hu}Hull {sh.Hull}/{s.MaxHull}{E}\n{Sh}Shields fore {sh.Arcs[0]}, starboard {sh.Arcs[1]}, aft {sh.Arcs[2]}, port {sh.Arcs[3]}{E}\n"
-                + $"{Ar}Armor fore {s.Armor[0]}, starboard {s.Armor[1]}, aft {s.Armor[2]}, port {s.Armor[3]}{E}\n{Sh}Speed {s.Speed}{E}\n"
+                + $"{Ar}Armor fore {s.Armor[0]}, starboard {s.Armor[1]}, aft {s.Armor[2]}, port {s.Armor[3]}{E}\n{Sh}Moves {s.MaxSpeed} spans a turn{E}\n"
                 + string.Join("\n", s.Weapons.Select(w => $"{w.Name}: {Dm}{w.Damage} dmg{E}, {w.ArcText}, range {w.Range / 1000f:0.#}"))
                 + (s.IntentText != "" ? $"\n{Dm}{s.IntentText}{E}" : "");
         }
@@ -1259,52 +1277,90 @@ namespace Silence.View
             handViews.Clear();
             handOrder.Clear();
             slotX.Clear();
+            slotW.Clear();
             bool live = mode != Mode.Busy && mode != Mode.Over;
 
             // ---- the steered ship: its card, then its abilities
             var ship = helm >= 0 ? battle.Ships[helm] : null;
-            int slots = ship != null && ship.Alive ? ship.Abilities.Count : 0;
-            SlotStep = slots > 7 ? Mathf.Floor((OrderX - AbilityX - 30f) / slots) : 100f;
-            SlotSize = SlotStep - 12f;
+            barOrder.Clear();
+            if (ship != null && ship.Alive) barOrder.AddRange(ship.Abilities.OrderBy(GroupOf)); // a stable sort: the granted order inside a group
             // a hovered slot that is gone (another ship steered, the order played) explains nothing any more
-            if (focus != null && !battle.Hand.Contains(focus) && (ship == null || !ship.Abilities.Contains(focus))) { focus = null; MarkFocus(-1, -1); }
+            if (focus != null && !battle.Hand.Contains(focus) && !barOrder.Contains(focus)) { focus = null; MarkFocus(-1, -1); }
+            SlotStep = 100f;
+            SlotSize = 88f;
             if (ship != null && ship.Alive)
             {
                 ShipCard(ship, live);
-                Ui.Label(handRoot, $"ABILITIES   <color=#b4bac8>KEYS 1-{ship.Abilities.Count}</color>", Skin.Stencil, 12, Holo, AbilityX, ConsoleY + 6, 600, 14);
-                for (int i = 0; i < ship.Abilities.Count; i++)
+                // The abilities, grouped by what they are for: weapons first, then movement, defence and systems, each
+                // under its own heading in its own colour. Slots shrink to fit; past ten the groups wrap to a second row.
+                const float GroupGap = 14f, Room = OrderX - AbilityX - 20f;
+                int n = barOrder.Count, groups = barOrder.Select(GroupOf).Distinct().Count();
+                SlotStep = n == 0 ? 100f : Mathf.Min(100f, Mathf.Floor((Room - GroupGap * (groups - 1)) / n));
+                bool twoRows = SlotStep < 68f;
+                if (twoRows) SlotStep = 68f;
+                SlotSize = SlotStep >= 100f ? 88f : SlotStep - 4f;
+                float x = AbilityX;
+                int row = 0, key = 0;
+                for (int g = 0; g < GroupNames.Length; g++)
                 {
-                    var a = ship.Abilities[i];
-                    float x = AbilityX + i * SlotStep, y = SlotY;
-                    string why = AbilityWhyNot(ship, a);
-                    var well = Slot(a, x, y, why == null && live);
-                    Ui.Fill(well.transform, "Key", 4, 4, 16, 18, ChipBg);
-                    Ui.Label(well.transform, (i + 1).ToString(), Skin.Stencil, 12, Skin.Text, 4, 6, 16, 14, TextAlignmentOptions.Center);
-                    if (a.Kind == OpenKind.Guard) Ui.Label(well.transform, "ALL AP", Skin.Stencil, 12, ActionCol, SlotSize - 54, 5, 48, 14, TextAlignmentOptions.Right);
-                    else
-                        for (int k = 0; k < a.Cost; k++)
-                            Ui.Img(well.transform, "AP", Skin.Pip, SlotSize - 20 - k * 16, 5, 14, 14, ActionCol);
-                    Effect(well.transform, a);
-                    if (a.Heat > 0) { Ui.Fill(well.transform, "Heat", 4, 24, 24, 16, ChipBg); Ui.Label(well.transform, $"+{a.Heat}", Skin.Stencil, 12, Skin.Warn, 4, 25, 24, 14, TextAlignmentOptions.Center); }
-                    if (why != null)
+                    var members = barOrder.Where(a => GroupOf(a) == g).ToList();
+                    if (members.Count == 0) continue;
+                    float width = members.Count * SlotStep - (SlotStep - SlotSize);
+                    if (twoRows && row == 0 && x > AbilityX && x + width > AbilityX + Room) { row = 1; x = AbilityX; }
+                    float headY = ConsoleY + (twoRows ? 4f + row * 86f : 6f), y = twoRows ? headY + 14f : SlotY;
+                    var col = GroupCols[g];
+                    // the heading: for weapons, how many have not fired yet, so what is left to shoot with reads at a glance
+                    string head = GroupNames[g];
+                    if (g == 0)
                     {
-                        // not usable now: dim the slot and say why in a word, in the colour of the cause
-                        Ui.Fill(well.transform, "Off", 4, 4, SlotSize - 8, SlotSize - 8, new Color(0f, 0f, 0f, 0.45f));
-                        Chip(well.transform, Short(ship, a), a.Wait > 0 ? NameCol : a.Heat > 0 && ship.Heat + a.Heat > ship.HeatCap ? Skin.Warn : ship.AP < System.Math.Max(1, a.Cost) ? ActionCol : Muted);
+                        int left = members.Count(a => a.Wait == 0);
+                        head += width >= 150f ? $"   <color=#ffffff>{left} OF {members.Count} LEFT</color>" : $" <color=#ffffff>{left}/{members.Count}</color>";
                     }
-                    else if (a.Kind == OpenKind.Fire)
+                    var title = Ui.Label(handRoot, head, Skin.Stencil, 12, col, x, headY, Mathf.Max(width, 150f), 14);
+                    title.textWrappingMode = TextWrappingModes.NoWrap;
+                    Ui.Fill(handRoot, "Group", x, y - 3f, width, 1f, WithA(col, 0.55f));
+                    foreach (var a in members)
                     {
-                        // how many enemies this weapon can hit from here, right now
-                        int targets = TargetList(ship, a).Count;
-                        Chip(well.transform, targets == 0 ? "NO TARGET" : $"{targets} IN {(a.Weapon.Missile ? "RANGE" : "ARC")}", targets == 0 ? Muted : Skin.Good);
+                        string why = AbilityWhyNot(ship, a);
+                        bool fired = a.Kind == OpenKind.Fire && a.Wait > 0;
+                        int targets = a.Kind == OpenKind.Fire && why == null ? TargetList(ship, a).Count : 0;
+                        bool lit = why == null && live && (a.Kind != OpenKind.Fire || targets > 0);
+                        var well = Slot(a, x, y, why == null && live, WithA(col, lit ? 0.85f : why == null ? 0.4f : 0.2f));
+                        Ui.Fill(well.transform, "Key", 4, 4, 16, 18, ChipBg);
+                        Ui.Label(well.transform, key < 10 ? ((key + 1) % 10).ToString() : "-", Skin.Stencil, 12, key < 10 ? Skin.Text : Muted, 4, 6, 16, 14, TextAlignmentOptions.Center);
+                        key++;
+                        if (a.Kind == OpenKind.Guard) Ui.Label(well.transform, "ALL AP", Skin.Stencil, 12, ActionCol, SlotSize - 54, 5, 48, 14, TextAlignmentOptions.Right);
+                        else
+                            for (int k = 0; k < a.Cost; k++)
+                                Ui.Img(well.transform, "AP", Skin.Pip, SlotSize - 20 - k * 16, 5, 14, 14, ActionCol);
+                        Effect(well.transform, a);
+                        if (a.Heat > 0) { Ui.Fill(well.transform, "Heat", 4, 24, 24, 16, ChipBg); Ui.Label(well.transform, $"+{a.Heat}", Skin.Stencil, 12, Skin.Warn, 4, 25, 24, 14, TextAlignmentOptions.Center); }
+                        if (why != null)
+                        {
+                            // not usable now: dim the slot and say why in a word, in the colour of the cause; a spent gun is struck through
+                            Ui.Fill(well.transform, "Off", 4, 4, SlotSize - 8, SlotSize - 8, new Color(0f, 0f, 0f, fired ? 0.6f : 0.45f));
+                            if (fired) Ui.Fill(well.transform, "Struck", 6, Mathf.Round(SlotSize / 2f) - 1, SlotSize - 12, 2, WithA(Skin.Bad, 0.8f));
+                            Chip(well.transform, Short(ship, a), a.Wait > 0 ? NameCol : a.Heat > 0 && ship.Heat + a.Heat > ship.HeatCap ? Skin.Warn : ship.AP < System.Math.Max(1, a.Cost) ? ActionCol : Muted);
+                        }
+                        else if (a.Kind == OpenKind.Fire)
+                        {
+                            // how many enemies this weapon can hit from here, right now; none: ready, but dimmed
+                            if (targets == 0) Ui.Fill(well.transform, "Dim", 4, 4, SlotSize - 8, SlotSize - 8, new Color(0f, 0f, 0f, 0.3f));
+                            Chip(well.transform, targets == 0 ? "NO SHOT" : $"{targets} IN {(a.Weapon.Missile ? "RANGE" : "ARC")}", targets == 0 ? Muted : Skin.Good);
+                        }
+                        // names wrap onto two lines so neighbours never run together; two rows have no room for them (hover names it)
+                        if (!twoRows) Ui.Label(handRoot, a.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Muted, x - 2, y + SlotSize + 5, SlotSize + 4, 30, TextAlignmentOptions.Top);
+                        x += SlotStep;
                     }
-                    // names wrap onto two lines so neighbours never run together
-                    Ui.Label(handRoot, a.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Muted, x - 4, y + SlotSize + 5, SlotSize + 8, 30, TextAlignmentOptions.Top);
+                    x += GroupGap - (SlotStep - SlotSize);
                 }
             }
 
             // ---- the fleet's orders, as slots like the abilities, with the command that pays for them
+            SlotStep = 100f;
+            SlotSize = 88f;
             Ui.Label(handRoot, "FLEET ORDERS", Skin.Stencil, 12, CommandCol, OrderX, ConsoleY + 6, 120, 14);
+            Ui.Fill(handRoot, "Group", OrderX, SlotY - 3f, Mathf.Max(1, battle.Hand.Count) * 100f - 12f, 1f, WithA(CommandCol, 0.55f));
             for (int i = 0; i < battle.Hand.Count; i++)
             {
                 var c = battle.Hand[i];
@@ -1327,20 +1383,39 @@ namespace Silence.View
             DrawDescription();
         }
 
-        /// <summary>One ability or order slot: a well with the card's picture, the selection frame, click and hover.</summary>
-        Image Slot(OpenCard c, float x, float y, bool usable)
+        // The ability bar's groups, in the order they are shown and numbered. Each has the colour its rules words have.
+        static readonly string[] GroupNames = { "WEAPONS", "MOVEMENT", "DEFENCE", "SYSTEMS" };
+        static readonly Color[] GroupCols = { Skin.Bad, Skin.Hex("7fb2ff"), Skin.Cyan, Skin.Warn };
+        /// <summary>The steered ship's abilities in the order the bar shows them; the number keys follow it.</summary>
+        readonly List<OpenCard> barOrder = new List<OpenCard>();
+
+        static int GroupOf(OpenCard a)
         {
-            var edge = c.IsOrder ? WithA(CommandCol, usable ? 0.6f : 0.22f) : HoloA(usable ? 0.6f : 0.2f);
+            switch (a.Kind)
+            {
+                case OpenKind.Fire: return 0;
+                case OpenKind.Burn: case OpenKind.Brake: case OpenKind.Turn: return 1;
+                case OpenKind.Shields: case OpenKind.Brace: case OpenKind.Guard: case OpenKind.Repair: return 2;
+                default: return 3;
+            }
+        }
+
+        /// <summary>One ability or order slot: a well with the card's picture, the selection frame, click and hover.</summary>
+        Image Slot(OpenCard c, float x, float y, bool usable, Color? rim = null)
+        {
+            var edge = rim ?? (c.IsOrder ? WithA(CommandCol, usable ? 0.6f : 0.22f) : HoloA(usable ? 0.6f : 0.2f));
             var well = Glass(handRoot, c.Name, x, y, SlotSize, SlotSize, edge, 0.85f);
             well.raycastTarget = true;
             slotX[c] = x;
+            float size = SlotSize; // the bar's slots and the orders' differ in size
+            slotW[c] = size;
             var icon = ArtLibrary.Instance.Sprite("card_" + c.Art);
             if (icon != null)
                 Ui.Img(well.transform, "Icon", icon, Mathf.Round((SlotSize - icon.rect.width) / 2f), Mathf.Round((SlotSize - icon.rect.height) / 2f), icon.rect.width, icon.rect.height, usable ? Color.white : new Color(0.45f, 0.45f, 0.5f));
             if (c == selected) Ui.Img(handRoot, "Selected", Skin.Frame, x - 3, y - 3, SlotSize + 6, SlotSize + 6, Skin.BrassLight, true);
             var relay = well.gameObject.AddComponent<PointerRelay>();
             relay.Click = _ => OnCard(c);
-            relay.Enter = () => { focus = c; DrawDescription(); MarkFocus(x, y); };
+            relay.Enter = () => { focus = c; DrawDescription(); MarkFocus(x, y, size); };
             relay.Exit = () => { if (focus == c) { focus = null; DrawDescription(); MarkFocus(-1, -1); } };
             return well;
         }
@@ -1378,7 +1453,7 @@ namespace Silence.View
         {
             if (a.Wait > 0) return a.Cooldown == 0 ? "FIRED" : $"REST {a.Wait}";
             if (a.Kind == OpenKind.Guard && s.Guarding) return "ON GUARD";
-            if (s.AP < System.Math.Max(1, a.Cost)) return "NO ACTIONS";
+            if (s.AP < System.Math.Max(1, a.Cost)) return SlotSize < 80f ? "NO AP" : "NO ACTIONS";
             if (a.Heat > 0 && s.Heat + a.Heat > s.HeatCap) return "TOO HOT";
             if (a.Kind == OpenKind.Burn) return "NO ROOM";
             if (a.Kind == OpenKind.Launch) return battle.Hangar <= 0 ? "EMPTY" : "MAX OUT";
@@ -1388,11 +1463,11 @@ namespace Silence.View
         Image focusFrame;
 
         /// <summary>A light frame round the hovered slot, without rebuilding the bar.</summary>
-        void MarkFocus(float x, float y)
+        void MarkFocus(float x, float y, float size = 88f)
         {
             if (focusFrame == null) focusFrame = Ui.Img(descRoot, "Hover", Skin.Frame, 0, 0, SlotSize + 6, SlotSize + 6, new Color(1f, 1f, 1f, 0.55f), true);
             focusFrame.gameObject.SetActive(x >= 0);
-            if (x >= 0) Ui.Place(focusFrame.rectTransform, x - 3, y - 3, SlotSize + 6, SlotSize + 6);
+            if (x >= 0) Ui.Place(focusFrame.rectTransform, x - 3, y - 3, size + 6, size + 6);
         }
 
         /// <summary>The steered ship, large: its picture, hull, heat, shields, actions, where it stands, and the buttons to finish with it.</summary>
@@ -1516,7 +1591,7 @@ namespace Silence.View
             float sx = slotX.TryGetValue(c, out var at) ? at : AbilityX;
             float x = Mathf.Round(Mathf.Clamp(sx - 20f, 20f, Ui.RefW - DescW - 20f)), y = ConsoleY - DescH - 12f;
             var edge = order ? WithA(CommandCol, 0.8f) : HoloA(0.8f);
-            Ui.Fill(descRoot, "Stem", Mathf.Round(sx + SlotSize / 2f) - 1, y + DescH, 2, SlotY - y - DescH, WithA(edge, 0.5f)).transform.SetAsFirstSibling();
+            Ui.Fill(descRoot, "Stem", Mathf.Round(sx + (slotW.TryGetValue(c, out var sw) ? sw : SlotSize) / 2f) - 1, y + DescH, 2, SlotY - y - DescH, WithA(edge, 0.5f)).transform.SetAsFirstSibling();
             var well = Glass(descRoot, "Description", x, y, DescW, DescH, edge, 0.94f).transform;
             well.SetAsFirstSibling();
             const float W = DescW - 28f;
@@ -1588,7 +1663,7 @@ namespace Silence.View
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
-                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}.")) + "  It fires first, then turns and drifts.";
+                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}.")) + "  It fires first, then moves to the ring it shows.";
             }
             else if (Time.unscaledTime < flashUntil) hint.text = flash;
             else if (helm >= 0 && battle.Ships[helm].Alive) hint.text = ShipAdvice(battle.Ships[helm]);
@@ -1628,8 +1703,9 @@ namespace Silence.View
                 if (kb.tabKey.wasPressedThisFrame) NextHelm();
                 if (kb.fKey.wasPressedThisFrame) DoneWithShip();
             }
-            for (int i = 0; i < 9; i++)
-                if (kb[Key.Digit1 + i].wasPressedThisFrame && helm >= 0 && i < battle.Ships[helm].Abilities.Count) OnCard(battle.Ships[helm].Abilities[i]);
+            // 1 to 9 and then 0: the abilities as the bar shows them, weapons first
+            for (int i = 0; i < 10; i++)
+                if (kb[Key.Digit1 + i].wasPressedThisFrame && helm >= 0 && i < barOrder.Count) OnCard(barOrder[i]);
             if (flashUntil > 0 && Time.unscaledTime >= flashUntil)
             {
                 flashUntil = 0;
@@ -2030,9 +2106,19 @@ namespace Silence.View
                         break;
                     case OpenEventKind.Pivoted:
                     case OpenEventKind.Turned:
-                        // the model swings round through its facings rather than snapping
-                        yield return TurnShown(new List<(int, int)> { (e.ShipId, e.Absorbed) });
+                    {
+                        // the model swings round through its facings rather than snapping; ships that turn one after
+                        // another (the enemy fleet coming round to face) swing together
+                        var swing = new List<(int, int)> { (e.ShipId, e.Absorbed) };
+                        while (logCursor < battle.Log.Count && battle.Log[logCursor].Kind == OpenEventKind.Turned)
+                        {
+                            var next = battle.Log[logCursor++];
+                            swing.RemoveAll(x => x.Item1 == next.ShipId);
+                            swing.Add((next.ShipId, next.Absorbed));
+                        }
+                        yield return TurnShown(swing);
                         break;
+                    }
                     case OpenEventKind.Speed:
                         if (battle.Ships[e.ShipId].Side == OpenSide.Enemy) Floater(Model(sh.Pos) + new Vector2(0, -40), "SPEED " + e.Amount, Skin.Cyan, 12);
                         yield return new WaitForSeconds(0.02f);
@@ -2307,7 +2393,7 @@ namespace Silence.View
                 "Missiles. A salvo can be launched at anything in range, whatever the arc, and flies 10 spans each time your turn ends until it hits. Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks.\n\n" +
                 "Guns need the target in arc, in range and in sight. Pick a weapon card and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it.\n\n" +
                 "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none.\n\n" +
-                "The enemy. When you end the turn each enemy fires once from where it sits, then turns, changes speed and drifts. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
+                "The enemy. When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do, then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
                 "Running into a wreck costs 3 hull, into an enemy 1, and stops the ship. Your own ships pass each other freely; one only holds short if a friend sits where it would end.";
             Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 500);
         }
