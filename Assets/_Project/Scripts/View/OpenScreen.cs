@@ -769,10 +769,10 @@ namespace Silence.View
                     if (en.IntentMoves)
                     {
                         bool hot = en.Id == hoverShip;
-                        var track = new Color(EnemyCol.r, EnemyCol.g, EnemyCol.b, hot ? 0.85f : 0.35f);
+                        var track = new Color(EnemyCol.r, EnemyCol.g, EnemyCol.b, hot ? 0.95f : 0.6f);
                         var dest = new Vector2(en.IntentPos.X, en.IntentPos.Y);
-                        under.Dashed(P(shown[en.Id].Pos), P(dest), hot ? 2f : 1f, track, 3f, 7f);
-                        Ring(under, dest, en.Radius, track, hot ? 2f : 1f, 2);
+                        under.Dashed(P(shown[en.Id].Pos), P(dest), 2f, track, 4f, 6f);
+                        Ring(under, dest, en.Radius, track, 2f, 2);
                     }
                 }
 
