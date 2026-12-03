@@ -144,7 +144,10 @@ namespace Silence.View
             spriteRoot = Ui.Box(root, "Sprites", 0, 0, Ui.RefW, Ui.RefH);
             stage = (UseStage ? PixelStage.Create(transform, spriteRoot, floor.transform) : null);
             over = ShapeGraphic.Create(root, "Over");
+            fx = ShapeGraphic.Create(root, "Fx");
             labelRoot = Ui.Box(root, "Labels", 0, 0, Ui.RefW, Ui.RefH);
+            shaken = new[] { floor.rectTransform, under.rectTransform, spriteRoot, over.rectTransform, fx.rectTransform, labelRoot };
+            shakenHome = shaken.Select(r => r.anchoredPosition).ToArray();
             var scan = Ui.Img(root, "Scanlines", Scanlines(), 0, TopH, Ui.RefW, ConsoleY - TopH);
             scan.type = Image.Type.Tiled;
             scanRoot = scan.rectTransform;
@@ -281,6 +284,10 @@ namespace Silence.View
             selected = null;
             focus = null;
             hoverShip = -1;
+            bursts.Clear();
+            thrusting.Clear();
+            flashed.Clear();
+            trauma = 0f;
             Ui.Clear(spriteRoot);
             Ui.Clear(overlayRoot);
             if (stage != null)
@@ -1673,8 +1680,149 @@ namespace Silence.View
 
         // ---------------------------------------------------------------- input
 
+        // ---------------------------------------------------------------- feel: shake, flashes, sparks, engine light
+        // Feedback only: none of it touches the battle, and all of it returns to rest. Three sizes keep a fight in
+        // proportion: small (a shield tick, armor holding), medium (a hit, by its damage), large (a kill, a critical).
+
+        /// <summary>A short-lived effect on the table: a ring spreading on the surface, or sparks thrown from a model.</summary>
+        sealed class Burst
+        {
+            public Vector2 Plane;
+            public float Born, Life, Radius;
+            public Color Col;
+            public bool Sparks;
+            public int Count;
+        }
+
+        ShapeGraphic fx;
+        RectTransform[] shaken;
+        Vector2[] shakenHome;
+        Vector2 shakeNow;
+        float trauma, shakeClock;
+        bool fxDrawn;
+        readonly List<Burst> bursts = new List<Burst>();
+        /// <summary>Ships under way right now: their engines are lit.</summary>
+        readonly HashSet<int> thrusting = new HashSet<int>();
+        /// <summary>Ships tinted by a hit: until when, how long, and in what colour.</summary>
+        readonly Dictionary<int, (float Until, float Life, Color Col)> flashed = new Dictionary<int, (float, float, Color)>();
+
+        const string ShakeKey = "silence_shake", FlashKey = "silence_flash";
+        static bool ShakeOn => PlayerPrefs.GetInt(ShakeKey, 1) == 1;
+        static bool FlashOn => PlayerPrefs.GetInt(FlashKey, 1) == 1;
+
+        /// <summary>Shake the table: hits add to it, it dies away by itself, and big hits shake far more than small ones.</summary>
+        void Jolt(float amount) => trauma = Mathf.Clamp01(trauma + amount);
+
+        void RingBurst(Vector2 plane, float radius, Color col, float life = 0.4f, float delay = 0f)
+            => bursts.Add(new Burst { Plane = plane, Radius = radius, Col = col, Life = life, Born = Time.unscaledTime + delay });
+
+        void SparkBurst(Vector2 plane, int count, Color col, float life = 0.35f, float delay = 0f)
+            => bursts.Add(new Burst { Plane = plane, Radius = 30f + count * 2f, Col = col, Life = life, Born = Time.unscaledTime + delay, Sparks = true, Count = count });
+
+        void Tint(int ship, Color col, float life = 0.2f)
+        {
+            if (FlashOn) flashed[ship] = (Time.unscaledTime + life, life, col);
+        }
+
+        static bool IsBeam(string weapon)
+            => weapon != null && (weapon.IndexOf("lance", System.StringComparison.OrdinalIgnoreCase) >= 0 || weapon.IndexOf("driver", System.StringComparison.OrdinalIgnoreCase) >= 0 || weapon.IndexOf("beam", System.StringComparison.OrdinalIgnoreCase) >= 0);
+
+        /// <summary>What a shot does where it lands: shields ripple on the table, hull throws sparks and tints the ship, and the table shakes by the damage.</summary>
+        void Impact(OpenEvent e, Shown target)
+        {
+            var ship = battle.Ships[e.TargetId];
+            if (e.Absorbed > 0)
+            {
+                RingBurst(target.Pos, ship.Radius + 900f, Skin.Cyan, 0.35f);
+                RingBurst(target.Pos, ship.Radius + 500f, WithA(Skin.Cyan, 0.7f), 0.3f, 0.06f);
+            }
+            if (e.Missile) RingBurst(target.Pos, ship.Radius + 1400f, Skin.Hex("ffc46a"), 0.45f);
+            if (e.Amount > 0)
+            {
+                SparkBurst(target.Pos, Mathf.Min(16, 5 + e.Amount), Skin.Hex("ffc46a"));
+                Tint(e.TargetId, new Color(1f, 0.35f, 0.3f));
+                Jolt(Mathf.Min(0.7f, 0.22f + 0.05f * e.Amount));
+                Sfx.Play("sfx_hit");
+            }
+            else
+            {
+                if (e.Absorbed == 0) SparkBurst(target.Pos, 4, Muted, 0.25f);
+                Jolt(0.12f);
+                Sfx.Play(e.Absorbed > 0 ? "sfx_shield" : "sfx_pop");
+            }
+        }
+
+        /// <summary>Every frame: let the shake die away, fade the tints, and draw what is still burning.</summary>
+        void TickFeel()
+        {
+            if (fx == null || battle == null) return;
+            float now = Time.unscaledTime;
+            var off = Vector2.zero;
+            if (trauma > 0f)
+            {
+                trauma = Mathf.Max(0f, trauma - 1.6f * Time.unscaledDeltaTime);
+                float k = ShakeOn ? trauma * trauma : 0f; // squared: a tick barely moves the table, a kill punches it
+                shakeClock += Time.unscaledDeltaTime * 34f;
+                off = new Vector2(Mathf.Round(9f * k * Mathf.Sin(shakeClock * 1.7f)), Mathf.Round(6f * k * Mathf.Sin(shakeClock * 2.3f)));
+            }
+            if (off != shakeNow)
+            {
+                shakeNow = off;
+                for (int i = 0; i < shaken.Length; i++) shaken[i].anchoredPosition = shakenHome[i] + off;
+            }
+            if (flashed.Count > 0)
+                foreach (int id in flashed.Keys.ToList())
+                {
+                    var f = flashed[id];
+                    bool done = now >= f.Until || id >= shown.Count || !shown[id].Alive;
+                    if (id < shown.Count && shown[id].Alive) shown[id].Img.color = done ? Color.white : Color.Lerp(Color.white, f.Col, (f.Until - now) / f.Life);
+                    if (done) flashed.Remove(id);
+                }
+            bursts.RemoveAll(b => now >= b.Born + b.Life);
+            if (bursts.Count == 0 && thrusting.Count == 0)
+            {
+                if (fxDrawn) { fx.Clear(); fxDrawn = false; }
+                return;
+            }
+            fx.Clear();
+            fxDrawn = true;
+            foreach (var b in bursts)
+            {
+                if (now < b.Born) continue;
+                float t = (now - b.Born) / b.Life, ease = 1f - (1f - t) * (1f - t);
+                var col = WithA(b.Col, b.Col.a * (1f - t));
+                if (!b.Sparks)
+                {
+                    Ring(fx, b.Plane, b.Radius * (0.35f + 0.65f * ease), col, t < 0.5f ? 3f : 2f);
+                    continue;
+                }
+                var at = Model(b.Plane);
+                for (int i = 0; i < b.Count; i++)
+                {
+                    // thrown every way, each its own length, the same every frame
+                    var dir = Dir(i * 137.5f + b.Born * 90f);
+                    float reach = b.Radius * (0.6f + 0.4f * ((i * 7) % 5) / 4f) * ease * scale;
+                    fx.Line(at + dir * reach * 0.55f, at + dir * reach, 2f, col);
+                }
+            }
+            foreach (int id in thrusting)
+            {
+                if (id >= shown.Count || !shown[id].Alive) continue;
+                var sh = shown[id];
+                var ship = battle.Ships[id];
+                var stern = Iso(Dir(sh.Heading) * ship.Radius * 0.85f);
+                if (stern.sqrMagnitude < 0.01f) continue;
+                Vector2 back = -stern.normalized, side = new Vector2(-back.y, back.x), from = Model(sh.Pos) - stern;
+                float flick = 0.75f + 0.25f * Mathf.Sin(now * 47f + id * 1.3f), len = (10f + ship.Radius * 0.012f) * scale * flick, wide = (2f + ship.Radius * 0.002f) * scale;
+                var glow = ship.Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Cyan;
+                fx.Quad(from - side * wide, from + side * wide, from + back * len, from + back * len, WithA(glow, 0.85f), WithA(glow, 0.85f), WithA(glow, 0f), WithA(glow, 0f));
+                fx.Quad(from - side * wide * 0.4f, from + side * wide * 0.4f, from + back * len * 0.5f, from + back * len * 0.5f, Color.white, Color.white, WithA(Color.white, 0f), WithA(Color.white, 0f));
+            }
+        }
+
         void Update()
         {
+            TickFeel();
             var kb = Keyboard.current;
             if (kb == null || battle == null) return;
             if (kb.escapeKey.wasPressedThisFrame) Cancel();
@@ -2069,15 +2217,20 @@ namespace Silence.View
                         yield return TurnShown(turns);
                         float longest = 0f;
                         foreach (var g in group) longest = Mathf.Max(longest, PathLength(g));
-                        float seconds = Mathf.Clamp(longest / 14000f, 0.35f, 0.9f);
+                        float seconds = Mathf.Clamp(longest / 12000f, 0.4f, 1f);
+                        foreach (var g in group)
+                            if (g.Kind == OpenEventKind.Moved) thrusting.Add(g.ShipId);
                         for (float t = 0; t < seconds; t += Time.deltaTime)
                         {
-                            float f = t / seconds; // steady: ships under way do not ease to a halt
-                            foreach (var g in group) Follow(g, f);
+                            // away at once, then easing to a stop: nothing drifts on, so a move ends by settling
+                            float x = t / seconds, f = 1f - (1f - x) * (1f - x);
+                            if (x > 0.8f) thrusting.Clear(); // engines cut as it settles
+                            foreach (var g in group) Follow(g, g.Kind == OpenEventKind.Moved ? f : x);
                             PlaceShips();
                             Redraw();
                             yield return null;
                         }
+                        thrusting.Clear();
                         foreach (var g in group) Follow(g, 1f);
                         foreach (var c in held)
                         {
@@ -2127,17 +2280,55 @@ namespace Silence.View
                     {
                         var target = shown[e.TargetId];
                         var col = battle.Ships[e.ShipId].Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Cyan;
-                        Sfx.Play(e.Missile ? "sfx_explosion" : "sfx_lance");
-                        if (e.Missile) flying.Remove(flying.Keys.FirstOrDefault(k => flying[k].Target == e.TargetId && (flying[k].Pos - target.Pos).sqrMagnitude < 4e6f));
-                        for (float t = 0; t < (e.Missile ? 0f : 0.22f); t += Time.deltaTime)
+                        if (e.Missile)
                         {
-                            Redraw();
-                            over.Line(Model(sh.Pos), Model(target.Pos), 4f, col);
-                            over.Line(Model(sh.Pos), Model(target.Pos), 2f, Color.white);
-                            yield return null;
+                            Sfx.Play("sfx_explosion");
+                            flying.Remove(flying.Keys.FirstOrDefault(k => flying[k].Target == e.TargetId && (flying[k].Pos - target.Pos).sqrMagnitude < 4e6f));
+                        }
+                        else if (IsBeam(e.Text))
+                        {
+                            // a lance: light gathers at the bow, then the beam opens wide, holds a beat and thins out
+                            Sfx.Play("sfx_lance");
+                            for (float t = 0; t < 0.14f; t += Time.deltaTime)
+                            {
+                                Redraw();
+                                var bow = Model(sh.Pos);
+                                float r = (1f - t / 0.14f) * 16f * scale + 2f;
+                                for (int i = 0; i < 6; i++) over.Line(bow + Dir(i * 60f + t * 400f) * r, bow + Dir(i * 60f + t * 400f) * (r * 0.4f), 2f, col);
+                                yield return null;
+                            }
+                            for (float t = 0; t < 0.26f; t += Time.deltaTime)
+                            {
+                                float k = t / 0.26f, w = k < 0.25f ? Mathf.Lerp(2f, 7f, k / 0.25f) : Mathf.Lerp(7f, 1f, (k - 0.25f) / 0.75f);
+                                Redraw();
+                                over.Line(Model(sh.Pos), Model(target.Pos), w, col);
+                                over.Line(Model(sh.Pos), Model(target.Pos), Mathf.Max(1f, w - 3f), Color.white);
+                                yield return null;
+                            }
+                        }
+                        else
+                        {
+                            // guns: a flash at the muzzle and three tracers, one after another
+                            Sfx.Play("sfx_battery");
+                            SparkBurst(sh.Pos, 4, col, 0.15f);
+                            for (float t = 0; t < 0.26f; t += Time.deltaTime)
+                            {
+                                Redraw();
+                                Vector2 a = Model(sh.Pos), b = Model(target.Pos);
+                                for (int i = 0; i < 3; i++)
+                                {
+                                    float k = (t - i * 0.05f) / 0.14f;
+                                    if (k < 0f || k > 1f) continue;
+                                    Vector2 head = Vector2.Lerp(a, b, k), tail = Vector2.Lerp(a, b, Mathf.Max(0f, k - 0.16f));
+                                    over.Line(tail, head, 3f, col);
+                                    over.Line(Vector2.Lerp(tail, head, 0.5f), head, 1f, Color.white);
+                                }
+                                yield return null;
+                            }
                         }
                         target.Hull -= e.Amount;
                         target.Arcs[(int)e.Arc] = Mathf.Max(0, target.Arcs[(int)e.Arc] - e.Absorbed);
+                        Impact(e, target);
                         var at = Model(target.Pos);
                         if (e.Amount > 0) Floater(at + new Vector2(0, -70), "-" + e.Amount, Skin.Bad, 24);
                         if (e.Absorbed > 0) Floater(at + new Vector2(0, 46), e.Amount > 0 ? $"SHIELDS TOOK {e.Absorbed}" : "SHIELDS HOLD", Skin.Cyan, 12);
@@ -2146,12 +2337,18 @@ namespace Silence.View
                         hint.text = flash;
                         Redraw();
                         RebuildPanels();
-                        yield return new WaitForSeconds(0.45f);
+                        // the hit holds for a few frames before anything else happens: longer for a hard one
+                        if (e.Amount > 0) yield return new WaitForSecondsRealtime(e.Amount >= OpenBattle.CritThreshold ? 0.1f : 0.06f);
+                        yield return new WaitForSeconds(0.38f);
                         break;
                     }
                     case OpenEventKind.Shields:
                         for (int a = 0; a < 4; a++) sh.Arcs[a] += e.Amount;
                         Floater(P(sh.Pos) + new Vector2(0, -60), $"+{e.Amount} SHIELDS", Skin.Cyan, 12);
+                        // the shield comes up: rings closing in on the ship
+                        RingBurst(sh.Pos, battle.Ships[e.ShipId].Radius + 700f, Skin.Cyan, 0.4f);
+                        RingBurst(sh.Pos, battle.Ships[e.ShipId].Radius + 300f, Skin.Cyan, 0.4f, 0.1f);
+                        Sfx.Play("sfx_shield");
                         yield return new WaitForSeconds(0.2f);
                         break;
                     case OpenEventKind.Boost:
@@ -2178,6 +2375,9 @@ namespace Silence.View
                         break;
                     case OpenEventKind.Critical:
                         Floater(Model(sh.Pos) + new Vector2(0, -96), "CRITICAL  " + e.Text, Skin.Bad, 12);
+                        SparkBurst(sh.Pos, 14, Skin.Bad, 0.5f);
+                        Tint(e.ShipId, new Color(1f, 0.3f, 0.25f), 0.35f);
+                        Jolt(0.5f);
                         Flash($"Critical on {battle.Ships[e.ShipId].Name}: {e.Text.ToLowerInvariant()}" + (battle.Ships[e.ShipId].Side == OpenSide.Player && e.Amount < 6 ? ", a junk card in the fleet's deck." : "."), 5f);
                         hint.text = flash;
                         yield return new WaitForSeconds(0.35f);
@@ -2206,9 +2406,23 @@ namespace Silence.View
                     case OpenEventKind.Destroyed:
                         Floater(P(sh.Pos) + new Vector2(0, -40), "DESTROYED", Skin.Bad, 24);
                         Sfx.Play("sfx_explosion");
-                        for (float t = 0; t < 0.5f; t += Time.deltaTime)
+                        // it breaks up: the table jumps, blasts spread across it one after another, and the hull burns out
+                        flashed.Remove(e.ShipId);
+                        Jolt(battle.Ships[e.ShipId].IsCraft ? 0.3f : 0.9f);
                         {
-                            sh.Img.color = new Color(1f, 1f - t, 1f - t, 1f - t * 2f);
+                            float big = battle.Ships[e.ShipId].Radius;
+                            RingBurst(sh.Pos, big + 1200f, Skin.Hex("ffc46a"), 0.5f);
+                            RingBurst(sh.Pos, big + 2200f, Skin.Bad, 0.6f, 0.12f);
+                            RingBurst(sh.Pos, big + 3200f, WithA(Skin.Bad, 0.6f), 0.7f, 0.24f);
+                            SparkBurst(sh.Pos, 16, Skin.Hex("ffc46a"), 0.6f);
+                            SparkBurst(sh.Pos, 12, Color.white, 0.4f, 0.1f);
+                        }
+                        yield return new WaitForSecondsRealtime(0.08f);
+                        for (float t = 0; t < 0.55f; t += Time.deltaTime)
+                        {
+                            // flickers white and red as it goes
+                            bool hot = FlashOn && Mathf.FloorToInt(t * 24f) % 2 == 0 && t < 0.3f;
+                            sh.Img.color = hot ? new Color(1f, 0.85f, 0.6f, 1f) : new Color(1f, 1f - t * 1.6f, 1f - t * 1.6f, 1f - t / 0.55f);
                             yield return null;
                         }
                         sh.Alive = false;
@@ -2345,7 +2559,9 @@ namespace Silence.View
             for (float s = 0; s < 1.1f; s += Time.deltaTime)
             {
                 if (t == null) yield break;
-                t.rectTransform.anchoredPosition = new Vector2(Mathf.Round(at.x - 200), -Mathf.Round(at.y - size / 2f - s * 26f));
+                // it jumps up out of the hit and drops back before it drifts away (big numbers jump further)
+                float pop = s < 0.2f ? Mathf.Sin(s / 0.2f * Mathf.PI) * (size >= 24 ? 12f : 5f) : 0f;
+                t.rectTransform.anchoredPosition = new Vector2(Mathf.Round(at.x - 200), -Mathf.Round(at.y - size / 2f - s * 26f - pop));
                 t.alpha = s < 0.8f ? 1f : 1f - (s - 0.8f) / 0.3f;
                 yield return null;
             }
@@ -2384,6 +2600,12 @@ namespace Silence.View
             var d = Glass(shade, "Help", 460, 180, 1000, 620, HoloA(0.8f), 0.95f).transform;
             Ui.Heading(d, "Battle without a grid", 32, 40, 34, 700, 40);
             HoloBtn(d, "Close", 810, 30, 150, 40, () => Destroy(shade.gameObject), 16);
+            // comfort: the shake and the flashes can each be turned off, and stay off
+            Button shakeBtn = null, flashBtn = null;
+            shakeBtn = HoloBtn(d, ShakeOn ? "Shake: on" : "Shake: off", 470, 30, 160, 40, () => { PlayerPrefs.SetInt(ShakeKey, ShakeOn ? 0 : 1); Ui.SetButtonLabel(shakeBtn, ShakeOn ? "Shake: on" : "Shake: off"); }, 16);
+            flashBtn = HoloBtn(d, FlashOn ? "Flashes: on" : "Flashes: off", 640, 30, 160, 40, () => { PlayerPrefs.SetInt(FlashKey, FlashOn ? 0 : 1); Ui.SetButtonLabel(flashBtn, FlashOn ? "Flashes: on" : "Flashes: off"); }, 16);
+            Tip.On(shakeBtn.targetGraphic, "Screen shake", "The table shakes when a shot lands and when a ship is lost. Turn it off if it bothers you.");
+            Tip.On(flashBtn.targetGraphic, "Flashes", "Ships flash when they are hit and flicker as they break up. Turn it off to keep the picture steady.");
             string text =
                 "Ships stand on round bases anywhere on the field and face one of eight headings.\n\n" +
                 "Actions. Each ship has its own abilities, from its modules and hull, and 2 actions a turn (Long Promise 3). Abilities cost actions and heat; each weapon fires once a turn and some abilities must rest. Actions left at the end can go on Guard: the ship fires at the first enemy that moves into its arc, or shoots down a salvo aimed at it.\n\n" +
