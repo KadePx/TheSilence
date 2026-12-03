@@ -26,6 +26,32 @@ namespace Silence.Core.Open
     /// </summary>
     public enum OpenDamage { Kinetic, Lance, Plasma, Ion }
 
+    /// <summary>
+    /// What the player's relics change in a fight on the field. All whole numbers; zero changes nothing. They count
+    /// for your ships' guns and salvoes against the enemy, and never for the enemy.
+    /// </summary>
+    public sealed class OpenPerks
+    {
+        /// <summary>Your plasma leaves this many more Burning; your ion this many more Ionised.</summary>
+        public int PlasmaStacks, IonStacks;
+        /// <summary>Your hits on a Burning ship, and on an Ionised one, do this much more.</summary>
+        public int BurningBonus, IonisedBonus;
+        /// <summary>Added to your focus fire and to your point-blank bonus.</summary>
+        public int Focus, PointBlank;
+        /// <summary>Your lances lose nothing at long range.</summary>
+        public bool LanceNoLong;
+        /// <summary>A ship of yours that has not moved reaches this much further still (plane units).</summary>
+        public int SteadyReach;
+        /// <summary>More armor on a ship of yours that is evading.</summary>
+        public int Evading;
+        /// <summary>Every fire and every ion charge set on a ship of yours is this many stacks smaller.</summary>
+        public int StatusWard;
+        /// <summary>Your ion hits mark the target: every hit on it does this much more until your next turn.</summary>
+        public int IonMarks;
+        /// <summary>When a Burning enemy is destroyed, each enemy within 3 spans of it gains this much Burning.</summary>
+        public int BurnSpread;
+    }
+
     /// <summary>What one hit would do, worked out without changing anything: the rules and the view's forecast share it.</summary>
     public struct HitResult
     {
@@ -279,6 +305,8 @@ namespace Silence.Core.Open
         public int Turn, Command, MaxCommand = 3;
         /// <summary>The enemy marked by Concentrate Fire, and how much more every hit on it does, until your next turn.</summary>
         public int MarkedId = -1, MarkBonus;
+        /// <summary>What your fleet's relics change in this fight.</summary>
+        public readonly OpenPerks Perks = new OpenPerks();
         public OpenOutcome Outcome = OpenOutcome.Ongoing;
         /// <summary>Name shown over the table.</summary>
         public string Title = "";
@@ -299,6 +327,7 @@ namespace Silence.Core.Open
         public bool FocusFire = true;
         /// <summary>Momentum: a ship that has not moved reaches a span further; one that moved its whole ring has +1 armor.</summary>
         public bool Momentum = true;
+        public const int BurnSpreadReach = 3 * OpenMath.Span;
         public const int PointBlankBonus = 2, LongPenalty = 1, FocusBonus = 1, SteadyReach = OpenMath.Span;
         public readonly List<OpenCloud> Clouds = new List<OpenCloud>();
         /// <summary>How much less far a shot reaches from or into a cloud.</summary>
@@ -395,7 +424,7 @@ namespace Silence.Core.Open
         public Shot Check(OpenShip from, OpenWeapon weapon, OpenShip target) => Check(from.Pos, from.Heading, weapon, target, Steady(from));
 
         /// <summary>Extra reach for a ship that has not moved this turn (an enemy: in its last move): steady guns.</summary>
-        public int Steady(OpenShip ship) => Momentum && ship.MovedThisTurn == 0 && !ship.IsCraft ? SteadyReach : 0;
+        public int Steady(OpenShip ship) => Momentum && ship.MovedThisTurn == 0 && !ship.IsCraft ? SteadyReach + (ship.Side == OpenSide.Player ? Perks.SteadyReach : 0) : 0;
 
         /// <summary>Which band a shot falls in: +1 inside a third of the gun's range, -1 past two thirds, else 0.</summary>
         public static int BandOf(OpenWeapon weapon, Vec from, OpenShip target)
@@ -868,7 +897,7 @@ namespace Silence.Core.Open
             foreach (var s in Ships)
             {
                 s.HitsTaken = 0;
-                if (s.Side == OpenSide.Player && !s.IsCraft) s.Evading = Momentum && s.MovedThisTurn > 0 && s.MovedThisTurn >= MoveRange(s) - OpenMath.Span / 2 ? 1 : 0;
+                if (s.Side == OpenSide.Player && !s.IsCraft) s.Evading = Momentum && s.MovedThisTurn > 0 && s.MovedThisTurn >= MoveRange(s) - OpenMath.Span / 2 ? 1 + Perks.Evading : 0;
             }
             // by index: a carrier's launch adds ships to the list
             for (int i = 0, count = Ships.Count; i < count; i++)
@@ -1060,9 +1089,9 @@ namespace Silence.Core.Open
             if (s.Burning <= 0 || !s.Alive) return;
             int hull = Math.Min(s.Hull, s.Burning);
             s.Hull -= hull;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Burned, ShipId = s.Id, TargetId = -1, Amount = hull, Absorbed = s.Burning - 1 });
+            if (!s.Alive) Destroy(s); // still burning as it goes, so the fire can spread
             s.Burning--;
-            Log.Add(new OpenEvent { Kind = OpenEventKind.Burned, ShipId = s.Id, TargetId = -1, Amount = hull, Absorbed = s.Burning });
-            if (!s.Alive) Destroy(s);
         }
 
         /// <summary>
@@ -1177,17 +1206,22 @@ namespace Silence.Core.Open
         {
             var r = new HitResult();
             int arc = (int)OpenMath.ArcOf(target.Pos, target.Heading, fromPos);
+            // your relics count for your ships' guns and salvoes, never for craft
+            bool mine = shooter != null && shooter.Side == OpenSide.Player && !shooter.IsCraft && target.Side == OpenSide.Enemy;
             if (RangeBands && weapon != null)
             {
                 r.Band = BandOf(weapon, fromPos, target);
-                damage += r.Band > 0 ? PointBlankBonus : r.Band < 0 ? -LongPenalty : 0;
+                bool steadyLance = mine && Perks.LanceNoLong && weapon.Type == OpenDamage.Lance;
+                damage += r.Band > 0 ? PointBlankBonus + (mine ? Perks.PointBlank : 0) : r.Band < 0 && !steadyLance ? -LongPenalty : 0;
             }
             if (FocusFire && target.HitsTaken > 0)
             {
-                r.Focus = FocusBonus;
-                damage += FocusBonus;
+                r.Focus = FocusBonus + (mine ? Perks.Focus : 0);
+                damage += r.Focus;
             }
             if (target.Id == MarkedId) damage += MarkBonus;
+            if (mine && target.Burning > 0) damage += Perks.BurningBonus;
+            if (mine && target.Ionised > 0) damage += Perks.IonisedBonus;
             if (shooter != null && shooter.Side == OpenSide.Enemy && shooter.Ionised > 0) damage -= 1;
             if (source == "lance") damage -= target.LanceWard;
             damage = Math.Max(0, damage);
@@ -1229,16 +1263,29 @@ namespace Silence.Core.Open
             });
             if (target.Alive && weapon != null && weapon.Stacks > 0)
             {
-                // what the shot leaves behind: plasma that got past the shields sets a fire, ion always takes hold
+                // what the shot leaves behind: plasma that got past the shields sets a fire, ion always takes hold.
+                // Your relics add to what you leave on them and take from what they leave on you.
+                var shooter = Get(fromId);
+                bool mine = shooter != null && shooter.Side == OpenSide.Player && target.Side == OpenSide.Enemy;
+                int ward = target.Side == OpenSide.Player ? Perks.StatusWard : 0;
                 if (weapon.Type == OpenDamage.Plasma && r.Past)
                 {
-                    target.Burning += weapon.Stacks;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Burning, Text = $"BURNING {target.Burning}" });
+                    int stacks = Math.Max(0, weapon.Stacks + (mine ? Perks.PlasmaStacks : 0) - ward);
+                    target.Burning += stacks;
+                    if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Burning, Text = $"BURNING {target.Burning}" });
                 }
                 if (weapon.Type == OpenDamage.Ion)
                 {
-                    target.Ionised += weapon.Stacks;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Ionised, Text = $"IONISED {target.Ionised}" });
+                    int stacks = Math.Max(0, weapon.Stacks + (mine ? Perks.IonStacks : 0) - ward);
+                    target.Ionised += stacks;
+                    if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Ionised, Text = $"IONISED {target.Ionised}" });
+                    if (mine && Perks.IonMarks > 0)
+                    {
+                        // the ion shows the rest of the fleet where to aim: marked until your next turn
+                        MarkedId = target.Id;
+                        MarkBonus = Math.Max(MarkBonus, Perks.IonMarks);
+                        Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = MarkBonus, Text = "MARKED" });
+                    }
                 }
             }
             if (!target.Alive) Destroy(target);
@@ -1324,6 +1371,15 @@ namespace Silence.Core.Open
             Log.Add(new OpenEvent { Kind = OpenEventKind.Destroyed, ShipId = ship.Id, TargetId = -1 });
             // A ship's abilities go with it; fleet orders belong to the fleet and stay.
             ship.Guarding = false;
+            if (ship.Side == OpenSide.Enemy && !ship.IsCraft && ship.Burning > 0 && Perks.BurnSpread > 0)
+                foreach (var o in Ships)
+                {
+                    // a burning wreck sets fire to its neighbours
+                    if (o == ship || !o.Alive || o.IsCraft || o.Side != OpenSide.Enemy) continue;
+                    if (OpenMath.Dist(o.Pos, ship.Pos) - o.Radius - ship.Radius > BurnSpreadReach) continue;
+                    o.Burning += Perks.BurnSpread;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = o.Id, TargetId = -1, Amount = o.Burning, Text = $"BURNING {o.Burning}" });
+                }
         }
 
         bool CheckOver()

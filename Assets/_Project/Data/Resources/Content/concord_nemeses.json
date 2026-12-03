@@ -340,6 +340,90 @@
    "name": "Singing Shard",
    "text": "Flagship +4 maximum hull.",
    "flagshipHull": 4
+  },
+  {
+   "id": "slow_fuse",
+   "name": "Slow Fuse",
+   "text": "Your plasma leaves 1 more Burning.",
+   "fieldOnly": true,
+   "plasmaStacks": 1
+  },
+  {
+   "id": "grounding_rods",
+   "name": "Grounding Rods",
+   "text": "Your ion leaves 1 more Ionised.",
+   "fieldOnly": true,
+   "ionStacks": 1
+  },
+  {
+   "id": "ember_sights",
+   "name": "Ember Sights",
+   "text": "Your hits on a Burning ship do 1 more.",
+   "fieldOnly": true,
+   "burningBonus": 1
+  },
+  {
+   "id": "dead_circuit",
+   "name": "Dead Circuit",
+   "text": "Your hits on an Ionised ship do 1 more.",
+   "fieldOnly": true,
+   "ionisedBonus": 1
+  },
+  {
+   "id": "gunnery_tables",
+   "name": "Gunnery Tables",
+   "text": "Your focus fire does 1 more.",
+   "fieldOnly": true,
+   "focus": 1
+  },
+  {
+   "id": "boarding_sights",
+   "name": "Boarding Sights",
+   "text": "Your guns do 1 more at point blank.",
+   "fieldOnly": true,
+   "pointBlank": 1
+  },
+  {
+   "id": "long_glass",
+   "name": "The Long Glass",
+   "text": "Your lances lose nothing at long range.",
+   "fieldOnly": true,
+   "lanceNoLong": true
+  },
+  {
+   "id": "gyro_cradle",
+   "name": "Gyro Cradle",
+   "text": "A ship of yours that has not moved reaches 1 span further.",
+   "fieldOnly": true,
+   "steadyReach": 1
+  },
+  {
+   "id": "ghost_wake",
+   "name": "Ghost Wake",
+   "text": "Evading gives your ships 1 more armor.",
+   "fieldOnly": true,
+   "evading": 1
+  },
+  {
+   "id": "ash_seals",
+   "name": "Ash Seals",
+   "text": "Burning and Ionised set on your ships are 1 smaller.",
+   "fieldOnly": true,
+   "statusWard": 1
+  },
+  {
+   "id": "spotting_arc",
+   "name": "Spotting Arc",
+   "text": "Your ion hits mark the target: every hit on it does 1 more until your next turn.",
+   "fieldOnly": true,
+   "ionMarks": 1
+  },
+  {
+   "id": "pyre_charge",
+   "name": "Pyre Charge",
+   "text": "When a Burning enemy is destroyed, enemies within 3 spans are Burning 2.",
+   "fieldOnly": true,
+   "burnSpread": 2
   }
  ]
 }

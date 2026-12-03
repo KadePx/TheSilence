@@ -167,7 +167,7 @@ namespace Silence.Core.Run
                 }
                 if (e.RewardRelic)
                 {
-                    var pool = c.Relics.Where(x => !x.Trophy && !r.Relics.Contains(x.Id)).ToList();
+                    var pool = RelicPool(r, c);
                     if (pool.Count > 0) GainRelic(r, c, pool[(int)(((ulong)r.Seed + (ulong)r.Sector * 17UL + (ulong)r.Relics.Count) % (ulong)pool.Count)].Id);
                 }
                 r.Journal.Add($"The Edict was obeyed: {e.Name}. Lumen is pleased, in the way that it is.");
@@ -213,7 +213,7 @@ namespace Silence.Core.Run
             }
             r.Darts = r.MaxDarts;
             r.Ordinals = r.MaxOrdinals;
-            var pool = c.Relics.Where(x => !x.Trophy && !r.Relics.Contains(x.Id)).ToList();
+            var pool = RelicPool(r, c);
             rng.Shuffle(pool);
             r.SectorRelics = pool.Take(3).Select(x => x.Id).ToList();
             r.Reward.Active = false;
@@ -484,6 +484,10 @@ namespace Silence.Core.Run
                && !r.Relics.Any(id => c.Relic(id).MineProof);
 
         internal static int RelicSum(RunState r, RunContent c, Func<RelicDef, int> value) => r.Relics.Sum(id => value(c.Relic(id)));
+
+        /// <summary>Relics this run can still be offered: no commander's trophy, none already held, and one that only works on the open field only in a field run.</summary>
+        public static List<RelicDef> RelicPool(RunState r, RunContent c) =>
+            c.Relics.Where(x => !x.Trophy && !r.Relics.Contains(x.Id) && (r.Field || !x.FieldOnly)).ToList();
 
         /// <summary>Add a relic and apply what it changes at once (hull, hangar space).</summary>
         public static void GainRelic(RunState r, RunContent c, string id)
@@ -1003,7 +1007,7 @@ namespace Silence.Core.Run
             {
                 // An elite carries something worth taking: one relic from the pool, never a commander's trophy.
                 // Two are offered and one is taken, so two runs through the same elite need not come out the same.
-                var pool = c.Relics.Where(x => !x.Trophy && !r.Relics.Contains(x.Id)).ToList();
+                var pool = RelicPool(r, c);
                 rng.Shuffle(pool);
                 r.Reward.RelicChoices = pool.Take(2).Select(x => x.Id).ToList();
             }
@@ -1223,7 +1227,7 @@ namespace Silence.Core.Run
                         break;
                     case OutcomeKind.GainRelic:
                     {
-                        var pool = c.Relics.Where(x => !x.Trophy && !r.Relics.Contains(x.Id)).ToList();
+                        var pool = RelicPool(r, c);
                         if (pool.Count == 0) break;
                         var relic = pool[(int)(((ulong)r.Seed + (ulong)r.NodesVisited * 13UL + (ulong)r.Relics.Count * 5UL) % (ulong)pool.Count)];
                         GainRelic(r, c, relic.Id);
@@ -1279,7 +1283,7 @@ namespace Silence.Core.Run
             }
             for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
             {
-                var options = c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot]).ToList();
+                var options = c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot] && (r.Field || !m.FieldOnly)).ToList();
                 if (options.Count > 0) shop.Modules.Add(rng.Pick(options).Id);
             }
             r.Shop = shop;

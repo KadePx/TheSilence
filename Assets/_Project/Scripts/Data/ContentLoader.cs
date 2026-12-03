@@ -75,6 +75,7 @@ namespace Silence.Data
             public string id, slot, name, text;
             public string[] cards;
             public int hull, heatCap, maxSpeed, shields, armorFore;
+            public bool fieldOnly;
         }
 
         [Serializable] class OfficerDto { public string id, name, role, text; public int repairBonus, weaponBonus, craftBonus, firstTurnDraw, crewPerVictory, shieldBonus; }
@@ -177,7 +178,7 @@ namespace Silence.Data
                 content.Modules.Add(new ModuleDef
                 {
                     Id = m.id, Slot = m.slot, Name = m.name, Text = m.text, Cards = new List<string>(m.cards),
-                    Hull = m.hull, HeatCap = m.heatCap, MaxSpeed = m.maxSpeed, Shields = m.shields, ArmorFore = m.armorFore,
+                    Hull = m.hull, HeatCap = m.heatCap, MaxSpeed = m.maxSpeed, Shields = m.shields, ArmorFore = m.armorFore, FieldOnly = m.fieldOnly,
                 });
             foreach (var r in dto.rewards)
                 content.Rewards.Add(new RewardCard { Card = r.card, Ship = r.ship, RequiresModule = r.requiresModule ?? "", Weight = r.weight, Price = r.price });
@@ -241,6 +242,8 @@ namespace Silence.Data
             public string id, name, text, icon;
             public bool trophy, freeJumps, mineProof;
             public int firstTurnCommand, maxDarts, flagshipHull, heatCap, shields, rivalRate, scrapPercent, ordinalsPerVictory, fieldRepair;
+            public bool fieldOnly, lanceNoLong;
+            public int plasmaStacks, ionStacks, burningBonus, ionisedBonus, focus, pointBlank, steadyReach, evading, statusWard, ionMarks, burnSpread;
         }
 
         [Serializable] class NemesesDto { public ReplyDto[] hailReplies; public NemesisDto[] nemeses; public RelicDto[] relics; }
@@ -275,6 +278,9 @@ namespace Silence.Data
                     Icon = string.IsNullOrEmpty(x.icon) ? "relic_" + x.id : x.icon,
                     FirstTurnCommand = x.firstTurnCommand, MaxDarts = x.maxDarts, FlagshipHull = x.flagshipHull, HeatCap = x.heatCap, Shields = x.shields,
                     RivalRate = x.rivalRate, ScrapPercent = x.scrapPercent, OrdinalsPerVictory = x.ordinalsPerVictory, FieldRepair = x.fieldRepair,
+                    FieldOnly = x.fieldOnly, LanceNoLong = x.lanceNoLong, PlasmaStacks = x.plasmaStacks, IonStacks = x.ionStacks,
+                    BurningBonus = x.burningBonus, IonisedBonus = x.ionisedBonus, Focus = x.focus, PointBlank = x.pointBlank,
+                    SteadyReach = x.steadyReach, Evading = x.evading, StatusWard = x.statusWard, IonMarks = x.ionMarks, BurnSpread = x.burnSpread,
                 });
         }
 

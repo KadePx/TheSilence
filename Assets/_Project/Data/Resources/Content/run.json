@@ -305,6 +305,53 @@
    "maxSpeed": -1,
    "shields": 0,
    "armorFore": 0
+  },
+  {
+   "id": "ion_lance_mount",
+   "slot": "Prow",
+   "name": "Ion Lance",
+   "text": "A lance that kills shields, not hull, with one true lance beside it. Ion Lance and a Lance Volley.",
+   "cards": [
+    "ion_lance",
+    "lance_volley"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "plasma_batteries",
+   "slot": "Broadside",
+   "name": "Plasma Batteries",
+   "text": "Guns that set what they hit on fire. Plasma Battery and a Broadside Battery.",
+   "cards": [
+    "plasma_battery",
+    "broadside_battery"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "storm_coil_mount",
+   "slot": "Dorsal",
+   "name": "Storm Coil",
+   "text": "A short ion arc in every direction, and the fins to pay for it. Heat cap +1, Storm Coil.",
+   "cards": [
+    "storm_coil"
+   ],
+   "hull": 0,
+   "heatCap": 1,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
   }
  ],
  "rewards": [

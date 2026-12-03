@@ -289,6 +289,53 @@
    "maxSpeed": -1,
    "shields": 0,
    "armorFore": 0
+  },
+  {
+   "id": "plasma_thrower",
+   "slot": "Bow",
+   "name": "Plasma Thrower",
+   "text": "Sets them burning. Short reach",
+   "cards": [
+    "plasma_projector",
+    "deck_guns"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "ion_projector",
+   "slot": "Drum",
+   "name": "Ion Projector",
+   "text": "Strips shields, slows repairs",
+   "cards": [
+    "ion_cannon"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "incendiary_racks",
+   "slot": "Outriggers",
+   "name": "Incendiary Racks",
+   "text": "Missiles that start fires",
+   "cards": [
+    "fire_salvo",
+    "ripple_salvo"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
   }
  ],
  "rewards": [

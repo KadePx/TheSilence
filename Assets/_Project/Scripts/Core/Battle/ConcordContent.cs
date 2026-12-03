@@ -350,10 +350,33 @@ namespace Silence.Core.Battle
             Effects = new Effect[] { new AttackEffect { Damage = 8, Arcs = Arc.Fore, Range = 3, Heat = 2 } },
         };
 
+        // ---- cards of the field-only modules. On the hex board they are plain guns; FieldBattle gives them their ion and plasma.
+
+        public static readonly CardDef PlasmaProjector = new CardDef
+        {
+            Id = "plasma_projector", Name = "Plasma Projector", Cost = 1, Type = CardType.Weapon, Tags = "Weapon · Heat", Module = "Bow",
+            Text = "4 dmg, fore, port or starboard arc, range 2, +2 Heat.", Target = TargetKind.Enemy,
+            Effects = new Effect[] { new AttackEffect { Damage = 4, Arcs = Arc.Fore | Sides, Range = 2, Heat = 2 } },
+        };
+
+        public static readonly CardDef IonCannon = new CardDef
+        {
+            Id = "ion_cannon", Name = "Ion Cannon", Cost = 1, Type = CardType.Weapon, Tags = "Weapon", Module = "Drum",
+            Text = "3 dmg, fore, port or starboard arc, range 4, +1 Heat.", Target = TargetKind.Enemy,
+            Effects = new Effect[] { new AttackEffect { Damage = 3, Arcs = Arc.Fore | Sides, Range = 4, Heat = 1 } },
+        };
+
+        public static readonly CardDef FireSalvo = new CardDef
+        {
+            Id = "fire_salvo", Name = "Fire Salvo", Cost = 1, Type = CardType.Weapon, Tags = "Weapon", Module = "Outriggers",
+            Text = "3 dmg, any arc, range 5, +1 Heat.", Target = TargetKind.Enemy,
+            Effects = new Effect[] { new AttackEffect { Damage = 3, Arcs = AllArcs, Range = 5, Heat = 1 } },
+        };
+
         public static readonly CardDef[] Everything =
         {
             MassDriver, DeckGuns, PatchJob, CouncilVote, RingShield, RingBarrage, LaunchWing, CombatPatrol, RippleSalvo,
-            PatchCrews, CuttingBeam, LongScan, SpotterData, OutriderGuns, OutriderTorpedo,
+            PatchCrews, CuttingBeam, LongScan, SpotterData, OutriderGuns, OutriderTorpedo, PlasmaProjector, IonCannon, FireSalvo,
         };
     }
 

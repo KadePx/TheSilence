@@ -80,6 +80,8 @@ namespace Silence.Core.Run
         public string Text = "";
         public List<string> Cards = new List<string>();
         public int Hull, HeatCap, MaxSpeed, Shields, ArmorFore;
+        /// <summary>Its cards only do what they say on the open field, so only a field run's shipyard sells it.</summary>
+        public bool FieldOnly;
     }
 
     public sealed class RewardCard
@@ -139,6 +141,10 @@ namespace Silence.Core.Run
         public bool MineProof;
         /// <summary>Sprite name of its icon.</summary>
         public string Icon = "";
+        /// <summary>Works only in battles on the open field, so only a field run is offered it. The numbers below are <see cref="Open.OpenPerks"/>.</summary>
+        public bool FieldOnly;
+        public int PlasmaStacks, IonStacks, BurningBonus, IonisedBonus, Focus, PointBlank, SteadyReach, Evading, StatusWard, IonMarks, BurnSpread;
+        public bool LanceNoLong;
     }
 
     /// <summary>One way to answer a commander's hail. The effect is code, keyed by <see cref="Id"/>.</summary>

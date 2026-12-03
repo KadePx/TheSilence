@@ -395,6 +395,29 @@ namespace Silence.Core.Battle
             foreach (var (c, _) in Rewards) yield return c;
         }
 
+        // ---- cards of the field-only modules. On the hex board they are plain guns; FieldBattle gives them their ion and plasma.
+
+        public static readonly CardDef IonLance = new CardDef
+        {
+            Id = "ion_lance", Name = "Ion Lance", Cost = 1, Type = CardType.Weapon, Tags = "Weapon · Lance", Module = "Fore lance",
+            Text = "4 dmg, fore arc, range 5, +2 Heat.", Target = TargetKind.Enemy,
+            Effects = new Effect[] { new AttackEffect { Damage = 4, Arcs = Arc.Fore, Range = 5, Heat = 2, IsLance = true } },
+        };
+
+        public static readonly CardDef PlasmaBattery = new CardDef
+        {
+            Id = "plasma_battery", Name = "Plasma Battery", Cost = 1, Type = CardType.Weapon, Tags = "Weapon · Heat", Module = "Broadside",
+            Text = "4 dmg, port or starboard arc, range 3, +2 Heat.", Target = TargetKind.Enemy,
+            Effects = new Effect[] { new AttackEffect { Damage = 4, Arcs = Arc.Port | Arc.Starboard, Range = 3, Heat = 2 } },
+        };
+
+        public static readonly CardDef StormCoil = new CardDef
+        {
+            Id = "storm_coil", Name = "Storm Coil", Cost = 1, Type = CardType.Weapon, Tags = "Weapon", Module = "Dorsal",
+            Text = "3 dmg, any arc, range 3, +1 Heat.", Target = TargetKind.Enemy,
+            Effects = new Effect[] { new AttackEffect { Damage = 3, Arcs = Arc.Fore | Arc.Aft | Arc.Port | Arc.Starboard, Range = 3, Heat = 1 } },
+        };
+
         /// <summary>Every card in the game, including junk.</summary>
         public static readonly CardDef[] Everything =
         {
@@ -402,7 +425,7 @@ namespace Silence.Core.Battle
             OverchargeLances, DecimationOrder, SacrificialRam, BoardingAction, WaymindTargeting, PrecisionEdict,
             ColdDiscipline, ScreeningManeuver, DartSortie, FlakLattice,
             ComeAbout, ShortLance, RakingBeam, PurgeTheirDecks, HoldTheLine, ScryTheVoid, SealTheDecks,
-            Redline, ThermalPurge,
+            Redline, ThermalPurge, IonLance, PlasmaBattery, StormCoil,
             HullBreach, FireOnDeck, JammedMount, InquisitorAboard,
         };
 

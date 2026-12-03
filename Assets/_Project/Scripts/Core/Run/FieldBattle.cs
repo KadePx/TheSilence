@@ -33,6 +33,20 @@ namespace Silence.Core.Run
             if (Hazards.Name(hazard) != "") b.Title = $"{enc.Name} - {Hazards.Name(hazard)}";
             b.NoShieldRegen = hazard == "ion_storm";
             b.FirstTurnCommand = RunRules.RelicSum(r, c, x => x.FirstTurnCommand);
+            // what the relics change in the fight itself
+            var perks = b.Perks;
+            perks.PlasmaStacks = RunRules.RelicSum(r, c, x => x.PlasmaStacks);
+            perks.IonStacks = RunRules.RelicSum(r, c, x => x.IonStacks);
+            perks.BurningBonus = RunRules.RelicSum(r, c, x => x.BurningBonus);
+            perks.IonisedBonus = RunRules.RelicSum(r, c, x => x.IonisedBonus);
+            perks.Focus = RunRules.RelicSum(r, c, x => x.Focus);
+            perks.PointBlank = RunRules.RelicSum(r, c, x => x.PointBlank);
+            perks.SteadyReach = RunRules.RelicSum(r, c, x => x.SteadyReach) * OpenMath.Span;
+            perks.Evading = RunRules.RelicSum(r, c, x => x.Evading);
+            perks.StatusWard = RunRules.RelicSum(r, c, x => x.StatusWard);
+            perks.IonMarks = RunRules.RelicSum(r, c, x => x.IonMarks);
+            perks.BurnSpread = RunRules.RelicSum(r, c, x => x.BurnSpread);
+            perks.LanceNoLong = r.Relics.Any(id => c.Relic(id).LanceNoLong);
             // craft: what is in your hangar, and what each side launches
             b.Hangar = r.Darts;
             b.PlayerCraft = Ship(UnitLibrary.Get(c.Faction.CraftUnit), OpenSide.Player);
@@ -370,6 +384,12 @@ namespace Silence.Core.Run
                 case "deck_guns": return OpenContent.DeckGuns();
                 case "outrider_guns": return OpenContent.OutriderGuns();
                 case "vent_plasma": return OpenContent.VentPlasma();
+                case "plasma_projector": return OpenContent.PlasmaProjector();
+                case "ion_cannon": return OpenContent.IonCannon();
+                case "ion_lance": return OpenContent.IonLance();
+                case "plasma_battery": return OpenContent.PlasmaBattery();
+                case "storm_coil": return OpenContent.StormCoil();
+                case "fire_salvo": return OpenContent.FireSalvo();
             }
             foreach (var e in d.Effects)
             {

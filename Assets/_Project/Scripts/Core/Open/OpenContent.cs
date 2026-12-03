@@ -133,6 +133,34 @@ namespace Silence.Core.Open
             Text = "No hull damage: takes 6 shields off the side it hits, and the target is Ionised 2. Fore or side arcs, range 16. +1 Heat.",
         };
 
+        public static OpenCard IonLance() => new OpenCard
+        {
+            Art = "lance_volley", Name = "Ion Lance", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 2, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Ion Lance", Fore = true, Range = 21000, Damage = 3, Type = OpenDamage.Ion, Stacks = 2 },
+            Text = "No hull damage: takes 6 shields off the side it hits, and the target is Ionised 2. Fore arc, range 21. +2 Heat.",
+        };
+
+        public static OpenCard PlasmaBattery() => new OpenCard
+        {
+            Art = "broadside_battery", Name = "Plasma Battery", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 2, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Plasma Battery", Sides = true, Range = 12000, Damage = 3, Type = OpenDamage.Plasma, Stacks = 2 },
+            Text = "3 dmg, side arcs, range 12. Past its shields, the target is Burning 2. +2 Heat.",
+        };
+
+        public static OpenCard StormCoil() => new OpenCard
+        {
+            Art = "waymind_targeting", Name = "Storm Coil", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Storm Coil", Fore = true, Sides = true, Aft = true, Range = 12000, Damage = 2, Type = OpenDamage.Ion, Stacks = 1 },
+            Text = "No hull damage: takes 4 shields off the side it hits, and the target is Ionised 1. Any arc, range 12. +1 Heat.",
+        };
+
+        public static OpenCard FireSalvo() => new OpenCard
+        {
+            Art = "ripple_salvo", Name = "Fire Salvo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 1, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Fire Salvo", Missile = true, Range = 38000, Damage = 3, Speed = 10000, Source = "other", Type = OpenDamage.Plasma, Stacks = 2 },
+            Text = "3 dmg, any arc, range 38. Past its shields, the target is Burning 2. Flies 10 a turn; wrecks stop it. +1 Heat. Rests a turn.",
+        };
+
         public static OpenCard OutriderGuns() => new OpenCard
         {
             Art = "outrider_guns", Name = "Outrider Guns", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
