@@ -94,7 +94,7 @@ namespace Silence.Tests
                 b.Start();
                 b.Hit(foe, new OpenWeapon { Name = "Test", Fore = true, Sides = true, Range = 9000, Damage = 20 }, flag);
                 var crit = b.Log.Last(e => e.Kind == OpenEventKind.Critical);
-                if (crit.Amount == 6) Assert.AreEqual(1, flag.Speed, "an engine hit costs a speed");
+                if (crit.Amount == 6) Assert.AreEqual(5, flag.MaxSpeed, "an engine hit costs a span of its move for the rest of the fight");
                 else Assert.AreEqual(1, b.Junk.Count, "anything else is a junk card");
             }
         }

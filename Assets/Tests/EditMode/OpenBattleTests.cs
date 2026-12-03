@@ -111,124 +111,7 @@ namespace Silence.Tests
             Assert.AreEqual(2, b.Log.Last(x => x.Kind == OpenEventKind.Fired).Absorbed);
         }
 
-        [Test]
-        public void ShipsDriftAtTheEndOfTheTurn()
-        {
-            var b = Duel(out var flag, out var target, 0, -5000);
-            flag.Speed = 2;
-            b.Start();
-            b.EndTurn();
-            Assert.AreEqual(new Vec(2000, 0), flag.Pos);
-            Assert.AreEqual(2, flag.Speed, "speed is kept");
-        }
-
-        [Test]
-        public void BurnAddsSpeedAndMovesNow()
-        {
-            var b = Duel(out var flag, out _, 0, -5000);
-            b.Start();
-            var burn = Give(b, OpenContent.Burn(), flag);
-            Assert.IsNull(b.Use(flag.Id, burn, OpenChoice.None));
-            Assert.AreEqual(1, flag.Speed);
-            Assert.AreEqual(new Vec(2000, 0), flag.Pos, "Burn moves 2 spans");
-            Assert.AreEqual(1, flag.Heat);
-        }
-
-        [Test]
-        public void RunningIntoAWreckStopsTheShipAndCostsHull()
-        {
-            var b = Duel(out var flag, out _, 0, -5000);
-            b.Rocks.Add(new OpenRock { Name = "Wreck", Pos = new Vec(3000, 0), Radius = 800 });
-            flag.Speed = 3;
-            b.Start();
-            b.EndTurn();
-            Assert.AreEqual(new Vec(900, 0), flag.Pos, "stops where the bases touch: 3000 - 800 - 1300");
-            Assert.AreEqual(0, flag.Speed);
-            Assert.AreEqual(27, flag.Hull);
-            Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.Collision));
-        }
-
         /// <summary>Kade's turn 12: two friends touching, each in the way of every course the other could take.</summary>
-        [Test]
-        public void TouchingFriendsDoNotPinEachOther()
-        {
-            var b = new OpenBattle(1);
-            var frigate = b.Add(OpenContent.Flagship(), 10824, -8345, 90, 5);
-            var outrider = b.Add(OpenContent.Outrider("Open Hand"), 9146, -7440, 45, 5);
-            frigate.Radius = 1100;
-            outrider.Radius = 800;
-            b.Add(Target(), -20000, 0, 0, 0);
-            b.Start();
-            foreach (var s in new[] { frigate, outrider })
-            {
-                var at = s.Pos;
-                var end = b.DriftEnd(s, out var stop);
-                Assert.AreEqual(Stop.None, stop, s.Name);
-                Assert.Greater(OpenMath.Dist(at, end), 4000, s.Name + " moves");
-                Assert.IsNull(b.WhyNot(s, Give(b, OpenContent.Burn(), s)), "and has room to burn past");
-            }
-        }
-
-        [Test]
-        public void AShipHoldsShortOfAFriendWhereItWouldEndAndKeepsItsSpeed()
-        {
-            var b = new OpenBattle(1);
-            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 3);
-            var friend = b.Add(OpenContent.Flagship(), 3000, 0, 0, 0);
-            b.Add(Target(), -20000, 0, 0, 0);
-            b.Start();
-            var plan = b.DriftEnd(flag, out var stop);
-            Assert.AreEqual(Stop.Held, stop);
-            int hull = flag.Hull;
-            b.EndTurn();
-            Assert.AreEqual(plan, flag.Pos, "it goes where the plan said");
-            Assert.GreaterOrEqual(OpenMath.Dist(flag.Pos, friend.Pos), flag.Radius + friend.Radius);
-            Assert.AreEqual(3, flag.Speed);
-            Assert.AreEqual(hull, flag.Hull);
-        }
-
-        [Test]
-        public void TheCourseCountsFriendsWhereTheyWillHaveGone()
-        {
-            var b = new OpenBattle(1);
-            var lead = b.Add(OpenContent.Flagship(), 3000, 0, 0, 3);
-            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 3);
-            b.Add(Target(), -20000, 0, 0, 0);
-            b.Start();
-            Assert.AreEqual(new Vec(3000, 0), b.DriftEnd(flag, out var stop));
-            Assert.AreEqual(Stop.None, stop, "the leader moves out of the way first");
-            b.EndTurn();
-            Assert.AreEqual(new Vec(6000, 0), lead.Pos);
-            Assert.AreEqual(new Vec(3000, 0), flag.Pos);
-        }
-
-        [Test]
-        public void AShipStoppedAgainstAWreckBacksOutInOneTurn()
-        {
-            var b = Duel(out var flag, out _, 0, -15000);
-            b.Rocks.Add(new OpenRock { Name = "Wreck", Pos = new Vec(3000, 0), Radius = 800 });
-            flag.Speed = 3;
-            b.Start();
-            b.EndTurn();
-            Assert.AreEqual(0, flag.Speed, "it hit the wreck");
-            var at = flag.Pos;
-            Assert.IsNull(b.Helm(flag.Id, 180, 2));
-            Assert.AreEqual(new Vec(at.X - 2000, at.Y), b.DriftEnd(flag, out var stop));
-            Assert.AreEqual(Stop.None, stop);
-            b.EndTurn();
-            Assert.AreEqual(new Vec(at.X - 2000, at.Y), flag.Pos);
-        }
-
-        [Test]
-        public void AnEnemyStillBarsTheCourse()
-        {
-            var b = Duel(out var flag, out _, 3000, 0);
-            flag.Speed = 3;
-            b.Start();
-            b.DriftEnd(flag, out var stop);
-            Assert.AreEqual(Stop.Ship, stop);
-        }
-
         [Test]
         public void ShipsOfOneNameAreNumbered()
         {
@@ -244,129 +127,106 @@ namespace Silence.Tests
             Assert.AreEqual("Verdict cruiser", other.Name);
         }
 
-        [Test]
-        public void TheHelmTurnsWithinAgilityAndTurningBackIsFree()
-        {
-            var b = Duel(out var flag, out _, 0, -5000);
-            flag.Speed = 1;
-            b.Start(); // flagship: agility 90, Speed 1 of 6
-            Assert.IsNull(b.Helm(flag.Id, 90, 1));
-            Assert.AreEqual(90, flag.Heading);
-            StringAssert.Contains("can turn 90", b.Helm(flag.Id, 135, 1));
-            Assert.AreEqual(90, flag.Heading, "a refused helm changes nothing");
-            Assert.IsNull(b.Helm(flag.Id, 270, 1), "measured from where the turn began, so turning back is free");
-            Assert.AreEqual(flag.MaxAP, flag.AP, "the helm costs no actions");
-        }
+        // ------------------------------------------------------------ moving your ships: a ring, click to move, then face
 
         [Test]
-        public void AStoppedShipPivotsToAnyHeading()
+        public void AShipMovesNowToAPointInItsRingAndFacesTheWayItWent()
         {
-            var b = Duel(out var flag, out _, 0, -5000);
-            b.Start(); // Speed 0
-            Assert.IsNull(b.Helm(flag.Id, 180, 0), "stopped: any heading");
-            Assert.IsNull(b.Helm(flag.Id, 180, 1), "and sets off on it at once");
-        }
-
-        [Test]
-        public void TheHelmChangesSpeedByUpToTwoSteps()
-        {
-            var b = Duel(out var flag, out _, 0, -5000);
-            flag.Speed = 2;
+            var b = Duel(out var flag, out _, 0, -9000);
             b.Start();
-            Assert.IsNotNull(b.Helm(flag.Id, 0, 5));
-            Assert.IsNull(b.Helm(flag.Id, 0, 4));
-            Assert.IsNull(b.Helm(flag.Id, 0, 0));
-            Assert.AreEqual(0, flag.Speed);
+            Assert.AreEqual(6000, flag.MoveLeft, "a span for each point of speed (6)");
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(3000, 3000)));
+            Assert.AreEqual(new Vec(3000, 3000), flag.Pos, "it moves at once");
+            Assert.AreEqual(6000 - 4242, flag.MoveLeft);
+            Assert.AreEqual(45, flag.Heading, "facing the way it went");
+            Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.Moved && e.ShipId == flag.Id));
         }
 
         [Test]
-        public void AtTopSpeedTheHelmTurnsOnePointLess()
+        public void ItMovesNoFurtherThanItsRingButMayMoveAgainWithWhatIsLeft()
         {
-            var b = Duel(out var flag, out _, 0, -5000);
-            flag.Speed = 5;
+            var b = Duel(out var flag, out _, 0, -9000);
             b.Start();
-            Assert.IsNotNull(b.Helm(flag.Id, 90, 6), "agility 90 is 45 at top speed (6)");
-            Assert.IsNull(b.Helm(flag.Id, 45, 6));
-            Give(b, OpenContent.HardAbout(), flag);
-            Assert.IsNull(b.Helm(flag.Id, 135, 6), "Hard About adds 90 for this turn");
+            StringAssert.Contains("can move 6", b.MoveTo(flag.Id, new Vec(7000, 0)));
+            Assert.AreEqual(new Vec(0, 0), flag.Pos, "a refused move changes nothing");
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(4000, 0)));
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(6000, 0)), "2 spans left");
+            StringAssert.Contains("as far as it can", b.MoveTo(flag.Id, new Vec(6500, 0)));
         }
 
         [Test]
-        public void HardAboutIsSpentOnlyWhileTheCourseNeedsIt()
+        public void WrecksEnemiesAndTheEdgeBarTheWayAndFriendsArePassedButNotLandedOn()
         {
-            var b = Duel(out var flag, out _, 0, -5000);
-            flag.Speed = 2;
-            var hard = Give(b, OpenContent.HardAbout(), flag);
-            flag.MaxAP = 3;
-            b.Start(); // agility 90, 3 actions
-            Assert.IsNotNull(b.Use(flag.Id, hard, OpenChoice.None), "it is not used outright, so it can never be wasted");
-            Assert.AreEqual(3, flag.AP);
-            Assert.IsNull(b.Helm(flag.Id, 90, 2), "within agility: free");
-            Assert.AreEqual(3, flag.AP);
-            Assert.IsNull(b.Helm(flag.Id, 180, 2), "past it: the helm draws on Hard About");
-            Assert.AreEqual(2, flag.AP);
-            Assert.AreSame(hard, flag.HelmBoost);
-            Assert.IsNull(b.Helm(flag.Id, 135, 2), "still needs it: paid once");
-            Assert.AreEqual(2, flag.AP);
-            Assert.IsNull(b.Helm(flag.Id, 45, 2), "back within agility: the action comes back");
-            Assert.AreEqual(3, flag.AP);
-            Assert.IsNull(flag.HelmBoost);
-        }
-
-        [Test]
-        public void TheHelmCannotDrawOnHardAboutWithoutAnAction()
-        {
-            var b = Duel(out var flag, out _, 0, -5000);
-            flag.Speed = 2;
-            Give(b, OpenContent.HardAbout(), flag);
+            var b = Duel(out var flag, out _, 0, 4000);
+            var friend = b.Add(OpenContent.Flagship(), -3000, 0, 0, 0);
+            b.Rocks.Add(new OpenRock { Name = "Wreck", Pos = new Vec(3000, 0), Radius = 800 });
             b.Start();
-            flag.AP = 0;
-            StringAssert.Contains("can turn 90", b.Helm(flag.Id, 180, 2));
-            Assert.AreEqual(0, flag.Heading);
-            Assert.AreEqual(90, b.HelmTurn(flag, 2));
-            flag.AP = 1;
-            Assert.AreEqual(180, b.HelmReach(flag, 2), "the fan you may steer into counts what it could draw on");
-            Assert.AreEqual(90, b.HelmTurn(flag, 2), "but nothing is spent until you steer there");
+            StringAssert.Contains("Wreckage", b.MoveTo(flag.Id, new Vec(5000, 0)));
+            StringAssert.Contains("enemy", b.MoveTo(flag.Id, new Vec(0, 6000)));
+            StringAssert.Contains("your ships", b.MoveTo(flag.Id, new Vec(-3000, 0)), "it may not end on a friend");
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(-6000, 0)), "but passes one by");
+            flag.Pos = new Vec(b.HalfWidth - 2000, 0);
+            flag.MoveLeft = 6000;
+            StringAssert.Contains("off the field", b.MoveTo(flag.Id, new Vec(b.HalfWidth + 500, 0)));
         }
 
         [Test]
-        public void TheHelmPicksTheCheapestTurnThatIsEnough()
+        public void ItTurnsWithinItsAgilityOfTheWayItWentAndItsGunsBearAtOnce()
         {
-            var b = Duel(out var flag, out _, 0, -5000);
-            flag.Speed = 2;
+            var b = Duel(out var flag, out var target, 0, 9000);
+            b.Start(); // agility 90
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(3000, 0)));
+            Assert.AreEqual(OpenArc.Starboard, OpenMath.ArcOf(flag.Pos, flag.FacingNow, target.Pos));
+            Assert.IsNull(b.Face(flag.Id, 90));
+            Assert.AreEqual(OpenArc.Fore, OpenMath.ArcOf(flag.Pos, flag.FacingNow, target.Pos), "the enemy is on its bow this turn");
+            StringAssert.Contains("can turn 90", b.Face(flag.Id, 135));
+            Assert.IsNull(b.Face(flag.Id, 270), "90 the other way");
+            Assert.IsNull(b.Face(flag.Id, 0), "and back, free");
+        }
+
+        [Test]
+        public void HardAboutAndComeAboutTurnFurtherOnceATurn()
+        {
+            var b = Duel(out var flag, out _, 0, -9000);
             var hard = Give(b, OpenContent.HardAbout(), flag);
             var come = Give(b, OpenContent.ComeAbout(), flag);
             flag.MaxAP = 3;
             b.Start();
-            Assert.IsNull(b.Helm(flag.Id, 135, 2));
-            Assert.AreSame(come, flag.HelmBoost, "45 more is enough: the smaller turn");
-            Assert.IsNull(b.Helm(flag.Id, 180, 2));
-            Assert.AreSame(hard, flag.HelmBoost, "for 90 more it swaps to Hard About");
-            Assert.AreEqual(2, flag.AP, "and only one action is spent");
-        }
-
-        [Test]
-        public void TheHelmResetsEachTurnAndIsOnlyForYourShips()
-        {
-            var b = Duel(out var flag, out var target, 0, -9000);
-            b.Start();
-            Assert.IsNull(b.Helm(flag.Id, 90, 1));
+            Assert.IsNotNull(b.Face(flag.Id, 135));
+            Assert.IsNull(b.Use(flag.Id, come, OpenChoice.None));
+            Assert.IsNull(b.Face(flag.Id, 135), "Come About: 45 more");
+            Assert.IsNotNull(b.Use(flag.Id, come, OpenChoice.None), "once a turn");
+            Assert.IsNull(b.Use(flag.Id, hard, OpenChoice.None));
+            Assert.IsNull(b.Face(flag.Id, 180), "and Hard About: any way");
             b.EndTurn();
-            Assert.IsNull(b.Helm(flag.Id, 180, 1), "next turn it is measured from 90");
-            Assert.IsNotNull(b.Helm(target.Id, 0, 0));
+            Assert.AreEqual(0, flag.FaceBonus, "the extra turn lasts the one turn");
         }
 
         [Test]
-        public void BurnPushesPastTheHelmsSpeedStep()
+        public void BurnGrowsTheRingBeforeOrAfterMoving()
         {
-            var b = Duel(out var flag, out _, 0, -5000);
+            var b = Duel(out var flag, out _, 0, -9000);
             b.Start();
-            Assert.IsNull(b.Helm(flag.Id, 0, 1));
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(6000, 0)));
+            Assert.AreEqual(0, flag.MoveLeft);
             var burn = Give(b, OpenContent.Burn(), flag);
             Assert.IsNull(b.Use(flag.Id, burn, OpenChoice.None));
-            Assert.AreEqual(2, flag.Speed);
-            Assert.AreEqual(new Vec(2000, 0), flag.Pos, "and it moves 2 spans now");
-            Assert.IsNull(b.Helm(flag.Id, 0, 3), "the band moved up with it: 1 + 2");
+            Assert.AreEqual(2000, flag.MoveLeft);
+            Assert.AreEqual(1, flag.Heat);
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(8000, 0)));
+        }
+
+        [Test]
+        public void NothingOfYoursDriftsAndTheRingComesBackEachTurn()
+        {
+            var b = Duel(out var flag, out var target, 0, -20000);
+            b.Start();
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(2000, 0)));
+            b.EndTurn();
+            Assert.AreEqual(new Vec(2000, 0), flag.Pos, "it stays where you left it");
+            Assert.AreEqual(6000, flag.MoveLeft);
+            StringAssert.Contains("Not your ship", b.MoveTo(target.Id, new Vec(0, -18000)));
+            StringAssert.Contains("Not your ship", b.Face(target.Id, 90));
         }
 
         [Test]
@@ -431,21 +291,6 @@ namespace Silence.Tests
             Assert.AreEqual(OpenEventKind.Fired, first.Kind, "it fires before it turns, changes speed or drifts");
             Assert.AreEqual(new Vec(3500, 0), first.From, "from where it sat");
             Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.Moved && e.ShipId == escort.Id) || escort.Speed == 0, "then drifts");
-        }
-
-        [Test]
-        public void ATurnedShipSweepsOntoItsNewHeadingInAnArc()
-        {
-            var b = Duel(out var flag, out _, 0, -9000);
-            flag.Speed = 2;
-            b.Start();
-            Assert.IsNull(b.Helm(flag.Id, 90, 2)); // from heading 0 to 90 (toward the camera) at Speed 2
-            b.EndTurn();
-            Assert.AreEqual(90, flag.Heading);
-            Assert.That(flag.Pos.X, Is.InRange(1000, 1700), "it carried on ahead while it turned");
-            Assert.That(flag.Pos.Y, Is.InRange(800, 1400), "and came round");
-            var moved = b.Log.First(e => e.Kind == OpenEventKind.Moved && e.ShipId == flag.Id);
-            Assert.Greater(moved.Path.Length, 3, "the path is an arc, not a line");
         }
 
         static OpenShip SittingTarget(OpenBattle b, int x, int y)
@@ -651,20 +496,6 @@ namespace Silence.Tests
             Assert.IsNull(b.Play(hold.Id, OpenChoice.None));
             Assert.AreEqual(2, flag.BraceArmor);
             Assert.AreEqual(-1, b.MarkedId, "the mark lasted one round");
-        }
-
-        [Test]
-        public void SteeringDoesNotChangeWhatAShipCanHitThisTurn()
-        {
-            var b = Duel(out var flag, out var target, 0, 4000); // on the starboard beam
-            var guns = Give(b, OpenContent.DeckGuns(), flag);
-            var driver = Give(b, OpenContent.MassDriver(), flag);
-            b.Start();
-            Assert.IsNull(b.Helm(flag.Id, 90, 1)); // the bow now points at the target...
-            Assert.AreEqual(Shot.OutOfArc, b.CheckNow(flag, driver.Weapon, target), "...but it fires from the heading it began the turn on");
-            Assert.AreEqual(Shot.Clear, b.CheckNow(flag, guns.Weapon, target));
-            Assert.AreEqual("Not in arc.", b.Use(flag.Id, driver, OpenChoice.At(target.Id)));
-            Assert.IsNull(b.Use(flag.Id, guns, OpenChoice.At(target.Id)));
         }
 
         [Test]

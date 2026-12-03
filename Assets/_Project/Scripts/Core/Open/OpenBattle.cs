@@ -69,17 +69,19 @@ namespace Silence.Core.Open
         /// <summary>Armor by the arc the shot comes in on: fore, starboard, aft, port.</summary>
         public int[] Armor = new int[4];
         public int Heat, HeatCap, Vent;
-        /// <summary>How far the helm can turn the ship in one turn, in degrees (a multiple of 45). One point (45) less at top speed.</summary>
+        /// <summary>How far the ship can turn, in degrees (a multiple of 45): a ship of yours from the way it last moved.</summary>
         public int Agility;
-        /// <summary>Player ships: heading and speed when the turn began. The helm is measured from these, so turning back is free.</summary>
-        public int StartHeading, StartSpeed;
-        /// <summary>It began the turn at a standstill: it may turn any way and get under way on that heading at once.</summary>
-        public bool FromRest;
         /// <summary>
-        /// The turn ability the helm has drawn on this turn, because the course you set turns further than the ship
-        /// could without it (null: none). Paid for while the course needs it, given back as soon as it does not.
+        /// Player ships: the way it faced when the turn began, or the way it went on its last move this turn. It may
+        /// face anywhere within <see cref="OpenBattle.FaceLimit"/> of this. (Enemies: heading and speed as their turn began.)
         /// </summary>
-        public OpenCard HelmBoost;
+        public int StartHeading, StartSpeed;
+        /// <summary>Enemy ships: it began the turn at a standstill, so it may turn any way and get under way at once.</summary>
+        public bool FromRest;
+        /// <summary>Player ships: how far it may still move this turn (plane units), and how far past its agility it may turn (Hard About, Come About).</summary>
+        public int MoveLeft, FaceBonus;
+        /// <summary>The way its bow points right now: its guns bear from here.</summary>
+        public int FacingNow => Heading;
         /// <summary>Enemy ships only: what they shoot with, and whether they want the target on their beam.</summary>
         public List<OpenWeapon> Weapons = new List<OpenWeapon>();
         public bool Broadsider;
@@ -177,7 +179,7 @@ namespace Silence.Core.Open
         public bool ExpendIgnoresShields;
     }
 
-    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped, Spawned, Intent }
+    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped, Spawned, Intent, Pivoted }
 
     public struct OpenEvent
     {
@@ -342,7 +344,7 @@ namespace Silence.Core.Open
         /// began the turn: the course you set takes effect as it moves, so steering never changes what it can hit this turn.
         /// </summary>
         public Shot CheckNow(OpenShip from, OpenWeapon weapon, OpenShip target)
-            => Check(from.Pos, from.Side == OpenSide.Player ? from.StartHeading : from.Heading, weapon, target);
+            => Check(from.Pos, from.FacingNow, weapon, target);
 
         public Shot Check(Vec pos, int heading, OpenWeapon weapon, OpenShip target)
         {
@@ -474,42 +476,13 @@ namespace Silence.Core.Open
         }
 
         /// <summary>
-        /// How far from its starting heading the helm may turn a ship at a given speed: one point less at top
+        /// How far from the way it faces the helm may turn a ship at a given speed: one point less at top
         /// speed. A ship that began the turn stopped turns to any heading, and may get under way on it at once, so no
         /// ship is ever pinned against what stopped it.
         /// </summary>
-        public int HelmTurn(OpenShip ship, int speed) => HelmTurn(ship, speed, ship.HelmBoost);
-
-        /// <summary>As <see cref="HelmTurn(OpenShip, int)"/>, with a given turn ability drawn on (null: none).</summary>
-        public int HelmTurn(OpenShip ship, int speed, OpenCard boost)
+        public int HelmTurn(OpenShip ship, int speed)
             => ship.FromRest || ship.StartSpeed == 0 && speed == 0 ? 180
-            : Math.Min(180, Math.Max(0, ship.Agility - (speed >= ship.MaxSpeed ? OpenMath.HeadingStep : 0)) + (boost?.Amount ?? 0));
-
-        /// <summary>
-        /// The furthest the helm can turn the ship at a speed, counting the turn abilities (Hard About, Come About) it
-        /// could still draw on: the whole fan you may steer into. Past <see cref="HelmTurn(OpenShip, int, OpenCard)"/> with no boost costs an action.
-        /// </summary>
-        public int HelmReach(OpenShip ship, int speed) => HelmTurn(ship, speed, BestBoost(ship, 180, speed));
-
-        /// <summary>
-        /// The cheapest turn ability that lets the ship turn <paramref name="turn"/> degrees at a speed (the one already
-        /// drawn on counts as free), or failing that the one that turns furthest; null when it has none it can pay for.
-        /// </summary>
-        public OpenCard BestBoost(OpenShip ship, int turn, int speed)
-        {
-            OpenCard best = null;
-            foreach (var a in ship.Abilities)
-            {
-                if (a.Kind != OpenKind.Turn) continue;
-                if (a != ship.HelmBoost && (a.Wait > 0 || ship.AP < a.Cost)) continue;
-                if (best == null) { best = a; continue; }
-                bool fits = HelmTurn(ship, speed, a) >= turn, bestFits = HelmTurn(ship, speed, best) >= turn;
-                int cost = a == ship.HelmBoost ? 0 : a.Cost, bestCost = best == ship.HelmBoost ? 0 : best.Cost;
-                if (fits && !bestFits || fits == bestFits && (fits ? cost < bestCost || cost == bestCost && a.Amount < best.Amount : a.Amount > best.Amount))
-                    best = a;
-            }
-            return best;
-        }
+            : Math.Min(180, Math.Max(0, ship.Agility - (speed >= ship.MaxSpeed ? OpenMath.HeadingStep : 0)));
 
         /// <summary>How far the helm may change speed in one turn, either way.</summary>
         public const int SpeedStep = 2;
@@ -518,47 +491,69 @@ namespace Silence.Core.Open
         public int HelmMin(OpenShip ship) => Math.Max(0, ship.StartSpeed - SpeedStep);
         public int HelmMax(OpenShip ship) => Math.Min(ship.MaxSpeed, ship.StartSpeed + SpeedStep);
 
+        /// <summary>How far a ship of yours may move in a turn: a span for each point of its speed.</summary>
+        public static int MoveRange(OpenShip ship) => ship.MaxSpeed * OpenMath.Span;
+
+        /// <summary>How far a ship of yours may turn from the way it last moved (or faced as the turn began).</summary>
+        public static int FaceLimit(OpenShip ship) => Math.Min(180, ship.Agility + ship.FaceBonus);
+
         /// <summary>
-        /// Set a player ship's heading and speed for this turn. Free, any number of times before the turn ends,
-        /// within <see cref="HelmTurn(OpenShip, int)"/> of the heading it began the turn on and one speed step of its starting speed.
-        /// A course that turns further than that draws on a turn ability (Hard About, Come About) the ship can pay
-        /// for, and pays its action; a later course that no longer needs it gives the action back.
+        /// Move a ship of yours now, in a straight line, to a point no further than it has left to move this turn
+        /// (it may move more than once, until that is spent). It ends facing the way it went, to the nearest of eight
+        /// headings, and may then turn within <see cref="FaceLimit"/> of that (<see cref="Face"/>).
         /// Returns null on success, otherwise why not (nothing changes).
         /// </summary>
-        public string Helm(int shipId, int heading, int speed)
+        public string MoveTo(int shipId, Vec to)
+        {
+            var ship = Get(shipId);
+            if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
+            if (ship == null || !ship.Alive || ship.Side != OpenSide.Player || ship.IsCraft) return "Not your ship.";
+            int dist = OpenMath.Dist(ship.Pos, to);
+            if (dist == 0) return "It is already there.";
+            if (dist > ship.MoveLeft)
+                return ship.MoveLeft <= 0 ? $"{ship.Name} has moved as far as it can this turn." : $"{ship.Name} can move {ship.MoveLeft / 1000.0:0.#} more spans this turn.";
+            var stop = PathTo(ship, ship.Pos, to);
+            if (stop != Stop.None)
+                return stop == Stop.Edge ? "That is off the field." : stop == Stop.Wreck ? "Wreckage is in the way." : stop == Stop.Ship ? "An enemy ship is in the way." : "Another of your ships is there.";
+            var from = ship.Pos;
+            ship.Pos = to;
+            ship.MoveLeft -= dist;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = to, Path = new[] { from, to } });
+            ship.StartHeading = OpenMath.Bearing(from, to);
+            SetHeading(ship, ship.StartHeading);
+            return null;
+        }
+
+        /// <summary>
+        /// Whether a straight move is clear: the edge, wrecks and enemy ships may not be crossed, and it may not end on a
+        /// ship of its own side (<see cref="Stop.Held"/>). Stop.None when it is clear.
+        /// </summary>
+        public Stop PathTo(OpenShip ship, Vec from, Vec to)
+        {
+            int dist = OpenMath.Dist(from, to);
+            for (int d = Math.Min(StepSize, dist); d > 0; d = d == dist ? 0 : Math.Min(d + StepSize, dist))
+            {
+                var stop = Blocked(ship, OpenMath.Toward(from, to, d));
+                if (stop != Stop.None) return stop;
+            }
+            return Crowded(ship, to, null) ? Stop.Held : Stop.None;
+        }
+
+        /// <summary>
+        /// Turn a ship of yours to face one of eight headings, now: free, as often as you like, within
+        /// <see cref="FaceLimit"/> of the way it last moved. Returns null on success, otherwise why not.
+        /// </summary>
+        public string Face(int shipId, int heading)
         {
             var ship = Get(shipId);
             if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
             if (ship == null || !ship.Alive || ship.Side != OpenSide.Player) return "Not your ship.";
             heading = OpenMath.Norm(heading);
             if (heading % OpenMath.HeadingStep != 0) return "Ships face one of eight headings.";
-            if (speed < HelmMin(ship) || speed > HelmMax(ship))
-                return $"{ship.Name} can only go from Speed {HelmMin(ship)} to {HelmMax(ship)} this turn.";
-            int turn = Math.Abs(OpenMath.Diff(ship.StartHeading, heading));
-            OpenCard boost = null;
-            if (turn > HelmTurn(ship, speed, null))
-            {
-                boost = BestBoost(ship, turn, speed);
-                int limit = HelmTurn(ship, speed, boost);
-                if (turn > limit)
-                    return limit == 0 ? $"{ship.Name} cannot turn at top speed." : $"{ship.Name} can turn {limit} deg this turn.";
-            }
-            if (boost != ship.HelmBoost)
-            {
-                if (ship.HelmBoost != null)
-                {
-                    ship.AP += ship.HelmBoost.Cost;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = ship.Id, TargetId = -1, Text = $"{ship.HelmBoost.Name.ToUpperInvariant()} STOOD DOWN" });
-                }
-                ship.HelmBoost = boost;
-                if (boost != null)
-                {
-                    ship.AP -= boost.Cost;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = ship.Id, TargetId = -1, Amount = boost.Amount, Text = boost.Name.ToUpperInvariant() });
-                }
-            }
+            int limit = FaceLimit(ship);
+            if (Math.Abs(OpenMath.Diff(ship.StartHeading, heading)) > limit)
+                return limit == 0 ? $"{ship.Name} cannot turn this turn." : $"{ship.Name} can turn {limit} deg from the way it went.";
             SetHeading(ship, heading);
-            SetSpeed(ship, speed);
             return null;
         }
 
@@ -576,12 +571,10 @@ namespace Silence.Core.Open
         {
             if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
             if (ship == null || !ship.Alive || ship.Side != OpenSide.Player || !ship.Abilities.Contains(ability)) return "Not that ship's.";
-            if (ability.Kind == OpenKind.Turn)
-                return ability == ship.HelmBoost ? $"The helm is using {ability.Name} this turn." : $"Steer past the edge of the fan: the helm uses {ability.Name} only when the course needs it.";
-            if (ability.Wait > 0) return ability.Wait == 1 && ability.Cooldown == 0 ? $"{ability.Name} has fired this turn." : $"{ability.Name} is ready in {ability.Wait} turn{(ability.Wait > 1 ? "s" : "")}.";
+            if (ability.Wait > 0)
+                return ability.Wait == 1 && ability.Cooldown == 0 ? $"{ability.Name} has {(ability.Kind == OpenKind.Fire ? "fired" : "been used")} this turn." : $"{ability.Name} is ready in {ability.Wait} turn{(ability.Wait > 1 ? "s" : "")}.";
             if (ship.AP < Math.Max(1, ability.Cost) && ability.Kind == OpenKind.Guard) return $"{ship.Name} has no actions left.";
             if (ship.AP < ability.Cost) return $"{ship.Name} needs {ability.Cost} actions, has {ship.AP}.";
-            if (ability.Kind == OpenKind.Burn && ship.NoRoomAhead(this, ability.Amount)) return "No room ahead.";
             if (ability.Kind == OpenKind.Guard && ship.Guarding) return "Already on guard.";
             if (ability.Kind == OpenKind.Launch)
             {
@@ -625,7 +618,7 @@ namespace Silence.Core.Open
             ship.AP -= ability.Kind == OpenKind.Guard ? ship.AP : ability.Cost;
             ship.Heat += ability.Heat;
             if (ability.Cooldown > 0) ability.Wait = ability.Cooldown + 1;
-            else if (ability.Kind == OpenKind.Fire) ability.Wait = 1; // each weapon fires once a turn
+            else if (ability.Kind == OpenKind.Fire || ability.Kind == OpenKind.Turn) ability.Wait = 1; // each weapon fires, and each turn ability turns, once a turn
             Apply(ability, ship, choice);
             CheckOver();
             return null;
@@ -658,7 +651,6 @@ namespace Silence.Core.Open
                     return null;
                 case OpenTarget.Ally:
                     if (target == null || !target.Alive || target.Side != OpenSide.Player) return "Pick one of your ships.";
-                    if (c.Kind == OpenKind.Burn && target.NoRoomAhead(this)) return "No room ahead.";
                     return null;
                 default:
                     return null;
@@ -678,10 +670,13 @@ namespace Silence.Core.Open
                     else Hit(src.Pos, src.Id, card.Weapon.Damage + extra, card.Weapon.Name, target, false, card.Weapon.Source, choice.Expend && card.ExpendIgnoresShields);
                     break;
                 case OpenKind.Burn:
-                    // Past the helm's step: the band of speeds this turn moves up with it.
-                    src.StartSpeed = Math.Min(src.MaxSpeed, src.StartSpeed + 1);
-                    SetSpeed(src, Math.Min(src.MaxSpeed, src.Speed + 1));
-                    Move(src, card.Amount * OpenMath.Span, src.Heading);
+                    // more to move this turn: before moving or after, the ring grows by that much
+                    src.MoveLeft += card.Amount * OpenMath.Span;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = card.Amount, Text = $"+{card.Amount} SPANS TO MOVE" });
+                    break;
+                case OpenKind.Turn:
+                    src.FaceBonus += card.Amount;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = card.Amount, Text = $"TURNS {Math.Min(180, FaceLimit(src))} DEG" });
                     break;
                 case OpenKind.Brake:
                     src.StartSpeed = Math.Max(0, src.StartSpeed - card.Amount);
@@ -777,8 +772,7 @@ namespace Silence.Core.Open
             Hand.Clear();
             CheckHeat();
             if (CheckOver()) return;
-            foreach (var s in Ships)
-                if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft) Move(s, s.Speed * OpenMath.Span, SweepFrom(s, s.Heading));
+            // your ships moved when you clicked; nothing of yours drifts
             FlyCraft(OpenSide.Player);
             if (CheckOver()) return;
             FlyMissiles(OpenSide.Player);
@@ -831,9 +825,9 @@ namespace Silence.Core.Open
                 Regen(s);
                 s.Heat = Math.Max(0, s.Heat - s.Vent);
                 s.StartHeading = s.Heading;
-                s.StartSpeed = s.Speed;
-                s.FromRest = s.Speed == 0;
-                s.HelmBoost = null;
+                s.Speed = 0;
+                s.MoveLeft = MoveRange(s);
+                s.FaceBonus = 0;
                 s.AP = s.MaxAP;
                 s.Guarding = false;
                 s.BraceArmor = 0;
@@ -997,7 +991,9 @@ namespace Silence.Core.Open
             string text;
             if (roll == 6)
             {
-                s.Speed = Math.Max(0, s.Speed - 1);
+                // a ship of yours moves a span less for the rest of the fight; an enemy loses a point of speed
+                if (s.Side == OpenSide.Player) s.MaxSpeed = Math.Max(1, s.MaxSpeed - 1);
+                else s.Speed = Math.Max(0, s.Speed - 1);
                 text = "ENGINE HIT";
             }
             else if (s.Side == OpenSide.Player)
@@ -1030,12 +1026,12 @@ namespace Silence.Core.Open
         /// Move a distance, sweeping from <paramref name="fromHeading"/> round to the ship's heading on the way.
         /// Running into a wreck costs hull; anything in the way kills the ship's speed.
         /// </summary>
-        public void Move(OpenShip ship, int distance, int fromHeading)
+        public void Move(OpenShip ship, int distance, int fromHeading, int? toHeading = null)
         {
             if (distance <= 0 || !ship.Alive) return;
             var from = ship.Pos;
             var path = new List<Vec>();
-            var to = Trace(ship, fromHeading, ship.Heading, distance, out var stop, path);
+            var to = Trace(ship, fromHeading, toHeading ?? ship.Heading, distance, out var stop, path);
             ship.Pos = to;
             if (to != from) Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = to, Path = path.ToArray() });
             if (stop == Stop.None) return;
@@ -1186,7 +1182,7 @@ namespace Silence.Core.Open
     {
         public static bool NoRoomAhead(this OpenShip ship, OpenBattle battle, int spans = 1)
         {
-            var end = battle.Trace(ship, ship.Heading, spans * OpenMath.Span, out _);
+            var end = battle.Trace(ship, ship.FacingNow, spans * OpenMath.Span, out _);
             return end == ship.Pos;
         }
     }

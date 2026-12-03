@@ -72,7 +72,7 @@ namespace Silence.Core.Open
         public static OpenCard Burn() => new OpenCard
         {
             Art = "burn", Name = "Burn", Kind = OpenKind.Burn, Type = CardType.Maneuver, Cost = 1, Heat = 1, Amount = 2,
-            Text = "Speed +1 past the helm's limit, and move 2 spans straight ahead now. +1 Heat.",
+            Text = "Move 2 spans further this turn. +1 Heat.",
         };
 
         public static OpenCard Retro() => new OpenCard
@@ -84,13 +84,13 @@ namespace Silence.Core.Open
         public static OpenCard HardAbout() => new OpenCard
         {
             Art = "hard_about", Name = "Hard About", Kind = OpenKind.Turn, Type = CardType.Maneuver, Cost = 1, Amount = 90,
-            Text = "Steer up to 90 deg past the fan's edge this turn. Spent only if the course needs it; steer back and the action returns.",
+            Text = "Turn up to 90 deg further this turn: with most hulls, face any way. Once a turn.",
         };
 
         public static OpenCard ComeAbout() => new OpenCard
         {
             Art = "come_about", Name = "Come About", Kind = OpenKind.Turn, Type = CardType.Maneuver, Cost = 1, Amount = 45,
-            Text = "Steer up to 45 deg past the fan's edge this turn. Spent only if the course needs it; steer back and the action returns.",
+            Text = "Turn up to 45 deg further this turn. Once a turn.",
         };
 
         public static OpenCard Brace() => new OpenCard
@@ -180,7 +180,7 @@ namespace Silence.Core.Open
         public static OpenCard EmergencyBurn() => new OpenCard
         {
             Art = "burn", Name = "Emergency Burn", Kind = OpenKind.Burn, Type = CardType.Order, Cost = 0, Amount = 2, Target = OpenTarget.Ally,
-            Text = "One ship of yours: Speed +1 past the helm and move 2 spans now.",
+            Text = "One ship of yours moves 2 spans further this turn.",
         };
 
         /// <summary>

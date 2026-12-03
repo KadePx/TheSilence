@@ -167,9 +167,9 @@ namespace Silence.Core.Open
     }
 
     /// <summary>
-    /// A plain player for tests and the F9 key. It sets each ship's helm to bring the most of its guns to bear
-    /// (and to end the drift at a fighting range, clear of rocks), plays fleet orders, uses each ship's abilities,
-    /// puts what is left on Guard and ends the turn.
+    /// A plain player for tests and the F9 key. It moves and turns each ship to bring the most of its guns to bear
+    /// at a fighting range, clear of rocks, plays fleet orders, uses each ship's abilities, puts what is left on
+    /// Guard and ends the turn.
     /// </summary>
     public static class OpenBot
     {
@@ -182,57 +182,55 @@ namespace Silence.Core.Open
             foreach (var s in b.Ships.ToArray()) // a launch adds craft to the list
                 for (int guard = 0; guard < 10 && s.Alive && s.Side == OpenSide.Player && b.Outcome == OpenOutcome.Ongoing; guard++)
                     if (!UseOne(b, s)) break;
-            // Abilities (a Burn) may have moved ships: set the helm again from where they are now.
+            // A Burn leaves more to move, and a turn ability more to turn: move and face again from where they are now.
             foreach (var s in b.Ships)
                 if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
             b.EndTurn();
         }
 
-        /// <summary>The bot's helm choice for one ship (also what the screen could suggest).</summary>
+        /// <summary>
+        /// The bot's move for one ship: a point within what it has left to move (or staying put) and a facing within
+        /// its turn, to bring the most guns to bear now, at a fighting range, clear of rocks and in sight of the enemy.
+        /// </summary>
         public static void Steer(OpenBattle b, OpenShip s)
         {
             var near = OpenAi.Nearest(b, s);
             if (near == null) return;
-            int bestHeading = s.Heading, bestSpeed = s.Speed;
-            long best = long.MinValue;
             int reach = 0;
             foreach (var a in s.Abilities)
                 if (a.Kind == OpenKind.Fire && !a.Weapon.Missile) reach = Math.Max(reach, a.Weapon.Range);
             int ideal = Math.Max(3500, reach * 6 / 10);
-            for (int speed = b.HelmMin(s); speed <= b.HelmMax(s); speed++)
+            var bestPos = s.Pos;
+            int bestFace = s.Heading;
+            long best = long.MinValue;
+            int limit = OpenBattle.FaceLimit(s);
+            // where it could go: rings of 16 points out to what it has left, and where it is
+            var spots = new List<Vec> { s.Pos };
+            for (int ring = 1; ring <= 3 && s.MoveLeft > 0; ring++)
+                for (int a = 0; a < 360; a += 22)
+                    spots.Add(OpenMath.Step(s.Pos, a, s.MoveLeft * ring / 3));
+            foreach (var at in spots)
             {
-                int limit = b.HelmTurn(s, speed);
+                bool stay = at == s.Pos;
+                if (!stay && b.PathTo(s, s.Pos, at) != Stop.None) continue;
+                int from = stay ? s.StartHeading : OpenMath.Bearing(s.Pos, at);
                 for (int off = -limit; off <= limit; off += OpenMath.HeadingStep)
                 {
-                    int h = OpenMath.Norm(s.StartHeading + off);
-                    var end = b.Course(s, h, speed, out var stop);
-                    // the course sets up next turn's shots (and Guard's): guns that will bear from where it ends up
-                    int guns = Guns(b, s, end, h);
+                    if (limit >= 180 && off == limit) break;
+                    int h = OpenMath.Norm(from + off);
+                    int guns = Guns(b, s, at, h);
                     long score = guns * 1000L;
-                    if (stop != Stop.None) score -= 20000; // never trade a crash for a shot
-                    else if (speed > 0)
-                    {
-                        // Keep room to stop: slowing as hard as the helm allows next turn must not run into anything.
-                        b.TraceFrom(s, end, h, h, Math.Max(0, speed - OpenBattle.SpeedStep) * OpenMath.Span, out var next);
-                        if (next == Stop.Wreck || next == Stop.Edge) score -= 6000;
-                    }
-                    score -= Math.Abs(OpenMath.Dist(end, near.Pos) - ideal) / 10;
-                    if (b.Sight(end, near.Pos) == null) score += 150;
-                    else if (guns == 0)
-                    {
-                        // Nothing to shoot and nothing in sight: do not sit behind a rock, and prefer open space
-                        // ahead, so a ship nosed into a pocket backs out of it.
-                        if (speed == 0) score -= 400;
-                        score += OpenMath.Dist(end, b.Trace(s, h, 3 * OpenMath.Span, out _)) / 10;
-                    }
+                    score -= Math.Abs(OpenMath.Dist(at, near.Pos) - ideal) / 10;
+                    if (b.Sight(at, near.Pos) == null) score += 150;
                     score -= Math.Abs(off) / OpenMath.HeadingStep;
                     if (score <= best) continue;
                     best = score;
-                    bestHeading = h;
-                    bestSpeed = speed;
+                    bestPos = at;
+                    bestFace = h;
                 }
             }
-            b.Helm(s.Id, bestHeading, bestSpeed);
+            if (bestPos != s.Pos) b.MoveTo(s.Id, bestPos);
+            b.Face(s.Id, bestFace);
         }
 
         /// <summary>One fleet order worth playing now, if any.</summary>
