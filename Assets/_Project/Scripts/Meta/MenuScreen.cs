@@ -37,7 +37,7 @@ namespace Silence.Meta
             Ui.Stamp(root, "It was broadcast to everyone at once", 24, 0, 300, Ui.RefW, 28, TextAlignmentOptions.Center, Skin.Brass);
 
             Music.Play("music_menu");
-            var panel = Ui.Plate(root, "Panel", 710, 386, 500, 660);
+            var panel = Ui.Plate(root, "Panel", 710, 386, 500, 600);
             float y = 34;
             var cont = Ui.Btn(panel.transform, "Continue run", 50, y, 400, 70, OnContinue, 34);
             cont.interactable = Game.HasSave;
@@ -56,9 +56,7 @@ namespace Silence.Meta
             Ui.Body(panel.transform, "The same seed gives the same map, fights and rewards. Click the box to type one.", 14, 54, y, 400, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
             y += 56;
 
-            Ui.Btn(panel.transform, "Tutorial", 50, y, 400, 60, () => { PlayerPrefs.SetInt(TutorialSeenKey, 1); BattleLauncher.Clear(); BattleLauncher.Tutorial = true; SceneManager.LoadScene(Game.BattleScene); }, 30);
-            y += 70;
-            Ui.Btn(panel.transform, "Skirmish", 50, y, 400, 60, () => { BattleLauncher.Clear(); SceneManager.LoadScene(Game.BattleScene); }, 30);
+            Ui.Btn(panel.transform, "Skirmish", 50, y, 400, 60, () => { BattleLauncher.Clear(); BattleLauncher.OpenPrototype = true; SceneManager.LoadScene(Game.BattleScene); }, 30);
             y += 70;
             Ui.Btn(panel.transform, "Settings", 50, y, 400, 60, ShowSettings, 30);
             y += 70;
@@ -66,12 +64,13 @@ namespace Silence.Meta
             y += 72;
             message = Ui.Body(panel.transform, Game.HasSave ? "A run is in progress." : "", 15, 50, y, 400, 40, TextAlignmentOptions.Top, Skin.Dim);
 
-            // An experiment, kept apart from the game proper: battle without a grid, seen at a tilt.
-            var lab = Ui.Plate(root, "Lab", 1250, 386, 420, 240);
-            Ui.Stamp(lab.transform, "Experiment", 12, 30, 24, 300, 14, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Btn(lab.transform, "Gridless battle", 30, 46, 360, 60, () => { BattleLauncher.Clear(); BattleLauncher.OpenPrototype = true; SceneManager.LoadScene(Game.BattleScene); }, 30);
-            Ui.Btn(lab.transform, "Run on the field", 30, 114, 360, 60, OnFieldRun, 30);
-            Ui.Body(lab.transform, "One fight, or a whole run, with no hexes.", 16, 30, 186, 360, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
+            // The old game, kept apart while the field takes over (it is also saved as the grid-final tag).
+            var lab = Ui.Plate(root, "Lab", 1250, 386, 420, 310);
+            Ui.Stamp(lab.transform, "The hex board", 12, 30, 24, 300, 14, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Btn(lab.transform, "Run on the hex board", 30, 46, 360, 60, OnHexRun, 26);
+            Ui.Btn(lab.transform, "Hex tutorial", 30, 114, 360, 60, () => { PlayerPrefs.SetInt(TutorialSeenKey, 1); BattleLauncher.Clear(); BattleLauncher.Tutorial = true; SceneManager.LoadScene(Game.BattleScene); }, 26);
+            Ui.Btn(lab.transform, "Hex skirmish", 30, 182, 360, 60, () => { BattleLauncher.Clear(); SceneManager.LoadScene(Game.BattleScene); }, 26);
+            Ui.Body(lab.transform, "The game as it was on the grid, until the field has everything.", 16, 30, 254, 360, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
 
             Ui.Stamp(root, "Alpha build - milestone M3", 12, 20, Ui.RefH - 30, 600, 18, TextAlignmentOptions.Left, Skin.Faint);
             seed = Game.RandomSeed().ToString();
@@ -120,19 +119,12 @@ namespace Silence.Meta
                 message.text = "<color=#f0a040>A run is in progress. Press New run again to abandon it and start over.</color>";
                 return;
             }
-            if (PlayerPrefs.GetInt(TutorialSeenKey, 0) == 0)
-            {
-                // First time only: point at the tutorial, but never stand in the way of a second click.
-                PlayerPrefs.SetInt(TutorialSeenKey, 1);
-                message.text = "<color=#e8c870>New here? The Tutorial takes five minutes. Press New run again to skip it.</color>";
-                return;
-            }
             if (!long.TryParse(seed, out long value) || seed.Length == 0) value = Game.RandomSeed();
-            ShowFactionPicker(value);
+            ShowFactionPicker(value, true);
         }
 
-        /// <summary>A whole run whose battles are fought on the open field, with abilities and fleet orders.</summary>
-        void OnFieldRun()
+        /// <summary>A whole run on the old hex board, with the deck of cards.</summary>
+        void OnHexRun()
         {
             if (Game.HasSave && !confirmedOverwrite)
             {
@@ -141,7 +133,7 @@ namespace Silence.Meta
                 return;
             }
             if (!long.TryParse(seed, out long value) || seed.Length == 0) value = Game.RandomSeed();
-            ShowFactionPicker(value, true);
+            ShowFactionPicker(value, false);
         }
 
         /// <summary>Which fleet to take out: one large button per playable faction, with its flagship and what sets it apart.</summary>
@@ -151,7 +143,7 @@ namespace Silence.Meta
             shade.raycastTarget = true;
             const float w = 1240, h = 800;
             var d = Ui.Plate(shade.transform, "Picker", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
-            Ui.Stamp(d, $"New run{(field ? " on the field" : "")} - seed {seedValue}", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Stamp(d, $"New run{(field ? "" : " on the hex board")} - seed {seedValue}", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Heading(d, "Choose your fleet", 32, 38, 48, 800, 36);
             Ui.Btn(d, "Back", w - 190, 30, 150, 48, () => Destroy(shade.gameObject), 16);
             float x = 40;

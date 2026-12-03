@@ -304,6 +304,12 @@ namespace Silence.Core.Run
             catch (ArgumentException) { return null; }
         }
 
+        /// <summary>A card as it plays on the field: the ship's ability or fleet order it becomes; null when it has no field version yet.</summary>
+        public static OpenCard Version(CardDef d) => d == null ? null : Ability(d) ?? Order(d);
+
+        /// <summary>Whether a card does anything on the field (so a field run may offer it).</summary>
+        public static bool Works(string cardId) => Version(Card(cardId)) != null;
+
         /// <summary>A card that works for the whole fleet becomes a fleet order; null when it is a ship's ability.</summary>
         public static OpenCard Order(CardDef d)
         {
@@ -330,7 +336,6 @@ namespace Silence.Core.Run
                 case "burn": return OpenContent.Burn();
                 case "hard_about": return OpenContent.HardAbout();
                 case "come_about": return OpenContent.ComeAbout();
-                case "screening_maneuver": return OpenContent.Retro();
                 case "brace": return OpenContent.Brace();
                 case "ring_shield": return OpenContent.RingShield();
                 case "patch_crews": return OpenContent.PatchCrews();

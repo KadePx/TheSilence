@@ -60,6 +60,22 @@ namespace Silence.Meta
                 return;
             }
 
+            var field = FindAnyObjectByType<OpenScreen>();
+            if (field != null && field.State != null)
+            {
+                if (field.IsOver)
+                {
+                    nextStep = Time.unscaledTime + 0.6f;
+                    field.Continue();
+                }
+                else if (field.IsIdle)
+                {
+                    nextStep = Time.unscaledTime + 0.15f;
+                    field.BotTurn();
+                }
+                return;
+            }
+
             var map = FindAnyObjectByType<MapScreen>();
             if (map == null || map.Run == null) return;
             var run = map.Run;
@@ -79,7 +95,7 @@ namespace Silence.Meta
                         long seed = run.Seed + 1;
                         Game.AbandonRun();
                         string faction = run.Faction;
-                        Game.NewRun(seed, faction);
+                        Game.NewRun(seed, faction, run.Field);
                     }
                     break;
                 default:

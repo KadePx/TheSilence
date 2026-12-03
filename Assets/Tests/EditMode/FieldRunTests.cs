@@ -78,6 +78,26 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void AFieldRunOnlyOffersCardsThatWorkOnTheField([Values("ascendancy", "concord")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            Assert.IsTrue(c.Rewards.Any(x => !FieldBattle.Works(x.Card)), "the pool still has hex-only cards, so this checks something");
+            for (long seed = 1; seed <= 12; seed++)
+            {
+                var r = AtFirstBattle(c, seed);
+                var b = FieldBattle.Build(r, c);
+                b.Start();
+                foreach (var e in b.Ships.Where(s => s.Side == OpenSide.Enemy)) e.Hull = 0;
+                b.EndTurn();
+                RunRules.FinishBattle(r, c, FieldBattle.Result(b, r));
+                Assert.AreEqual(RunPhase.Reward, r.Phase);
+                Assert.IsNotEmpty(r.Reward.Cards);
+                foreach (var card in r.Reward.Cards)
+                    Assert.IsTrue(FieldBattle.Works(card.Card), $"seed {seed} offers {card.Card}, which does nothing on the field");
+            }
+        }
+
+        [Test]
         public void TheResultCarriesHullAndLossesBackIntoTheRun()
         {
             var c = ContentLoader.Load();

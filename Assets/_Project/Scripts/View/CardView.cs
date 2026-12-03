@@ -26,13 +26,14 @@ namespace Silence.View
         TextMeshProUGUI costText;
         int baseCost;
 
-        public static CardView Create(Transform parent, CardDef def, string sourceName, string artSprite, int cost, string rulesText = null, bool tips = true)
+        public static CardView Create(Transform parent, CardDef def, string sourceName, string artSprite, int cost, string rulesText = null, bool tips = true, int? normalCost = null)
         {
             var rt = Ui.Box(parent, "Card " + def.Name, 0, 0, W, H);
             rt.pivot = new Vector2(0.5f, 0f);
             var view = rt.gameObject.AddComponent<CardView>();
             view.Def = def;
-            view.baseCost = def.Cost;
+            // the cost it normally has: a raised cost shows red (a field version has costs of its own, in actions or command)
+            view.baseCost = normalCost ?? def.Cost;
 
             bool junk = def.IsJunk;
             var tint = junk ? new Color(1f, 0.74f, 0.62f) : Color.white;
@@ -68,7 +69,7 @@ namespace Silence.View
 
             // Cost in the hexagonal badge, centred on (28,28).
             view.costText = Ui.Number(rt, def.Unplayable ? "X" : cost.ToString(), 24, 9, 17, 40, 24, TextAlignmentOptions.Center, Skin.BrassLight);
-            if (!def.Unplayable && cost > def.Cost) view.costText.color = Skin.Bad;
+            if (!def.Unplayable && cost > view.baseCost) view.costText.color = Skin.Bad;
 
             // Name plate: 147x25 at (60,16). One line.
             var name = Ui.Label(rt, def.Name.ToUpperInvariant(), Skin.Body, 16, junk ? Skin.Warn : Skin.Text, 65, 21, 140, 16, TextAlignmentOptions.Left);

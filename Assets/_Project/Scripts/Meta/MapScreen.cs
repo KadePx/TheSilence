@@ -149,10 +149,11 @@ namespace Silence.Meta
             x = Resource(x, "res_scrap", "Scrap", run.Scrap.ToString(), Skin.Brass);
             x = Resource(x, CrewIcon, f.CrewName, $"{run.Ordinals}/{run.MaxOrdinals}", Skin.Cyan);
             x = Resource(x, CraftIcon, Cap(f.CraftName), $"{run.Darts}/{run.MaxDarts}", Skin.Text);
-            x = Resource(x, "icon_junk", "Junk", run.JunkCount().ToString(), run.JunkCount() > 0 ? Skin.Warn : Skin.Dim);
+            // junk is not drawn on the field, so a field run has nothing to count
+            if (!run.Field) x = Resource(x, "icon_junk", "Junk", run.JunkCount().ToString(), run.JunkCount() > 0 ? Skin.Warn : Skin.Dim);
             if (f.HasCouncil) Resource(x, ArtOr("res_approval", "icon_relic"), "Approval", $"{run.Approval}/{f.MaxApproval}", Skin.Brass);
             else Ui.Stamp(topRoot, $"Seed {run.Seed}", 12, 1440, 20, 170, 14, TextAlignmentOptions.Right, Skin.Faint);
-            Ui.Btn(topRoot, "Deck", 1630, 8, 130, 37, ShowDeck, 16);
+            Ui.Btn(topRoot, run.Field ? "Fleet" : "Deck", 1630, 8, 130, 37, ShowDeck, 16);
             Ui.Btn(topRoot, "Menu", 1768, 8, 134, 37, () => { Game.Save(); Game.ToMenu(); }, 16);
         }
 
@@ -203,7 +204,7 @@ namespace Silence.Meta
             y = EdictPanel(y);
             y = OfficerPanel(y);
             y = RelicShelf(y);
-            Ui.Btn(fleetRoot, $"Deck - {run.Deck.Count} cards", 0, y, FleetW, 40, ShowDeck, 16);
+            Ui.Btn(fleetRoot, run.Field ? $"Abilities and orders - {FieldCards().Count}" : $"Deck - {run.Deck.Count} cards", 0, y, FleetW, 40, ShowDeck, 16);
             y += 50;
 
             // The journal: only the last few lines, and only once there is something to say.
@@ -503,19 +504,37 @@ namespace Silence.Meta
             string art = def.IsJunk ? (def.Id == "fire_on_deck" ? "status_fire" : "status_warning")
                 : def.Type == CardType.Hangar ? UnitLibrary.Get(content.Faction.CraftUnit).Id + "_E"
                 : ArtLibrary.Instance.Sprite(ship + "_E128") != null ? ship + "_E128" : ship + "_E";
-            var view = CardView.Create(parent, def, source, art, def.Cost);
+            // on the field a card plays as an ability or order: show that, with its cost in actions or command
+            var field = run.Field ? Silence.Core.Run.FieldBattle.Version(def) : null;
+            var view = field != null ? CardView.Create(parent, def, source, art, field.Cost, field.Text, normalCost: field.Cost) : CardView.Create(parent, def, source, art, def.Cost);
             view.Rect.anchoredPosition = new Vector2(Mathf.Round(centreX), -Mathf.Round(bottomY));
             return view;
         }
 
         /// <summary>The whole deck at full size (cards are never scaled). Rows close up when the deck outgrows three of them.</summary>
+        /// <summary>
+        /// A field run's deck as it plays: each ship's abilities and the fleet's orders, a card once however many copies,
+        /// without junk (not drawn on the field) or cards that have no field version.
+        /// </summary>
+        List<DeckCard> FieldCards() => run.Deck
+            .Where(c => { var def = PaperCards.Get(c.Card); return !def.IsJunk && Silence.Core.Run.FieldBattle.Version(def) != null; })
+            .GroupBy(c => (c.Card, c.Ship)).Select(g => g.First()).ToList();
+
         void ShowDeck()
         {
             var d = OpenDialog(1880, 1040, 0.8f);
-            Ui.Heading(d, $"Command deck - {run.Deck.Count} cards", 32, 36, 26, 1200, 36);
-            Ui.Body(d, "Every card comes from a ship. Lose the ship and its cards go with it.", 16, 38, 70, 1200, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+            if (run.Field)
+            {
+                Ui.Heading(d, $"Abilities and orders - {FieldCards().Count}", 32, 36, 26, 1200, 36);
+                Ui.Body(d, "Each ship's modules give it abilities, paid for with its actions; the rest are fleet orders, paid for with command. Two copies of a card are one ability. Lose a ship and its abilities go with it.", 16, 38, 70, 1500, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+            }
+            else
+            {
+                Ui.Heading(d, $"Command deck - {run.Deck.Count} cards", 32, 36, 26, 1200, 36);
+                Ui.Body(d, "Every card comes from a ship. Lose the ship and its cards go with it.", 16, 38, 70, 1200, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+            }
             Ui.Btn(d, "Close", 1690, 26, 150, 48, Refresh, 16);
-            var cards = run.Deck.OrderBy(c => c.Ship < 0 ? 2 : c.Ship).ThenBy(c => PaperCards.Get(c.Card).Type).ThenBy(c => c.Card).ToList();
+            var cards = (run.Field ? FieldCards() : run.Deck).OrderBy(c => c.Ship < 0 ? 2 : c.Ship).ThenBy(c => PaperCards.Get(c.Card).Type).ThenBy(c => c.Card).ToList();
             const int perRow = 8;
             int rows = Mathf.Max(1, (cards.Count + perRow - 1) / perRow);
             float cw = CardView.W + 6, top = 104, room = 1040 - top - 26 - CardView.H;

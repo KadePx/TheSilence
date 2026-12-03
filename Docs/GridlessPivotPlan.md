@@ -304,6 +304,20 @@ Delete `Core/Battle`, the hex board and the hex tests; update CLAUDE.md (hex con
 
 Merge to `main` when a whole run plays on the field for both factions and the sims look sane.
 
+### Where it stands (2026-12-02)
+
+- **The grid game is saved** as branch `grid-version` and tag `grid-final` (both at `main`, `ceba4d6`). The hex
+  game also stays playable from the menu's side panel ("Run on the hex board", "Hex tutorial", "Hex skirmish") until
+  step 8.
+- **New run is a field run.** The menu's main button starts the run on the field; Skirmish is a field battle.
+- **Turning and Burn** (Kade, 2026-12-02): Hard About and Come About turn the ship on the spot now, toward the course
+  you steer, up to 90 and 45 degrees, once a turn; its guns bear the new way at once and the helm's fan follows. Burn
+  thrusts 2 spans straight out of the bow, whatever the course. The screen previews both on hover.
+- **Ships** are drawn in 16 facings (the in-betweens are pixel-art turns of the drawn eight).
+- **Bot runs on the field** (40 seeds, after the turning change): Ascendancy won 25, Concord 16; 8.2 and 9.9 turns a
+  battle. Concord runs are lost at the Hand of the Prime and the Second Harvest. The bot never uses the turn
+  abilities.
+
 ## Order of work
 
 1. **Done:** the prototype (helm, field, holo table, abilities and orders) and the art pilot (Step A).

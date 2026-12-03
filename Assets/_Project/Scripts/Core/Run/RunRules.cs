@@ -1066,6 +1066,7 @@ namespace Silence.Core.Run
         static bool Available(RunState r, RewardCard x)
         {
             if (x.Ship >= 0 && x.Ship < r.Ships.Count && !r.Ships[x.Ship].Alive) return false;
+            if (r.Field && !FieldBattle.Works(x.Card)) return false; // a card with no field version would do nothing there
             return string.IsNullOrEmpty(x.RequiresModule) || r.Modules.Contains(x.RequiresModule);
         }
 
