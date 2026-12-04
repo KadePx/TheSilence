@@ -796,20 +796,9 @@ namespace Silence.View
                     continue;
                 }
                 Ring(under, sh.Pos, ship.Radius, i == hoverShip ? Color.white : col, 2f);
-                bool breached = ship.Breached[0] || ship.Breached[1] || ship.Breached[2] || ship.Breached[3];
-                if (!busy && (ship.Burning > 0 || ship.Ionised > 0 || ship.Evading > 0 || ship.Marked > 0 || breached))
-                {
-                    // what it is suffering, or enjoying, on the table beside it: fire orange, ion cyan, evading in its own colour
-                    var tag = P(sh.Pos) + new Vector2(0f, ship.Radius * U * KY * 1.414f + (ship.Side == OpenSide.Player ? 46f : 26f));
-                    var parts = new List<string>();
-                    if (ship.Burning > 0) parts.Add($"FIRE {ship.Burning}");
-                    if (ship.Ionised > 0) parts.Add($"ION {ship.Ionised}");
-                    if (ship.Evading > 0) parts.Add("EVADING");
-                    if (ship.Marked > 0) parts.Add($"MARKED {ship.Marked}");
-                    for (int a = 0; a < 4; a++)
-                        if (ship.Breached[a]) parts.Add("BREACHED " + ArcName((OpenArc)a));
-                    Callout(tag, string.Join("  ", parts), ship.Burning > 0 ? Skin.Warn : ship.Ionised > 0 ? Skin.Cyan : col);
-                }
+                // what it is suffering, or enjoying: a row of small chips under the ship, an icon and a number each.
+                // The words are in the hint line when the ship is hovered.
+                if (!busy) StatusChips(P(sh.Pos) + new Vector2(0f, ship.Radius * U * KY * 1.414f + (ship.Side == OpenSide.Player ? 46f : 26f)), ship);
                 if (ship.Side == OpenSide.Player && !busy)
                 {
                     // its name under the base, and a bright ring and beam when one of its cards is under the pointer
@@ -1062,6 +1051,64 @@ namespace Silence.View
                 }
                 Callout(Polar(at, s.StartHeading, s.Radius + 3000f), limit >= 180 ? "TURNS ANY WAY THIS TURN" : $"TURNS UP TO {limit} DEG THIS TURN", ActionCol);
             }
+        }
+
+        /// <summary>A ship's statuses as (icon, what the chip says, colour, the words for the hint line).</summary>
+        static List<(string icon, string text, Color col, string words)> Statuses(OpenShip ship)
+        {
+            var list = new List<(string, string, Color, string)>();
+            if (ship.Burning > 0) list.Add(("st_fire", ship.Burning.ToString(), Skin.Warn, $"Burning {ship.Burning}"));
+            if (ship.Ionised > 0) list.Add(("st_ion", ship.Ionised.ToString(), Skin.Cyan, $"Ionised {ship.Ionised}"));
+            if (ship.Marked > 0) list.Add(("st_mark", ship.Marked.ToString(), Skin.Bad, $"Marked {ship.Marked}"));
+            string sides = "", names = "";
+            for (int a = 0; a < 4; a++)
+            {
+                if (!ship.Breached[a]) continue;
+                sides += ArcName((OpenArc)a).Substring(0, 1);
+                names += (names == "" ? "" : ", ") + ArcName((OpenArc)a).ToLowerInvariant();
+            }
+            if (sides != "") list.Add(("st_breach", sides, ArmorCol, "Breached " + names));
+            if (ship.Evading > 0) list.Add(("st_evade", "", ship.Side == OpenSide.Player ? PlayerCol : EnemyCol, "Evading"));
+            return list;
+        }
+
+        /// <summary>The chips, centred on a point: dark backing, icon in the status's colour, number beside it.</summary>
+        void StatusChips(Vector2 at, OpenShip ship)
+        {
+            var list = Statuses(ship);
+            if (list.Count == 0) return;
+            const float h = 18f, gap = 3f;
+            float total = -gap;
+            var widths = new List<float>();
+            foreach (var s in list)
+            {
+                float w = 3f + 12f + (s.text.Length > 0 ? 2f + s.text.Length * 8f : 0f) + 3f;
+                widths.Add(w);
+                total += w + gap;
+            }
+            float x = Mathf.Round(at.x - total / 2f), y = Mathf.Round(at.y - h / 2f);
+            for (int i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                var bg = Ui.Fill(labelRoot, "Status", x, y, widths[i], h, new Color(0.04f, 0.05f, 0.07f, 0.9f));
+                bg.raycastTarget = false;
+                Ui.Fill(bg.transform, "Edge", 0, h - 2, widths[i], 2, s.col).raycastTarget = false;
+                Ui.Art(bg.transform, s.icon, 3, 2, 1f, s.col).raycastTarget = false;
+                if (s.text.Length > 0)
+                {
+                    var t = Ui.Label(bg.transform, s.text, Skin.Stencil, 12, s.col, 17, 2, widths[i] - 19, 14, TextAlignmentOptions.Left);
+                    t.textWrappingMode = TextWrappingModes.NoWrap;
+                    t.raycastTarget = false;
+                }
+                x += widths[i] + gap;
+            }
+        }
+
+        /// <summary>A ship's statuses in words, for the hint line (the rules words are coloured and explained there).</summary>
+        static string StatusWords(OpenShip ship)
+        {
+            var list = Statuses(ship);
+            return list.Count == 0 ? "" : string.Join(", ", list.Select(s => s.words)) + ".  ";
         }
 
         void Callout(Vector2 at, string text, Color col)
@@ -1684,10 +1731,10 @@ namespace Silence.View
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
-                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}.")) + "  It fires first, then moves to the ring it shows.";
+                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}.")) + "  It fires first, then moves to the ring it shows.";
             }
             else if (Time.unscaledTime < flashUntil) hint.text = flash;
-            else if (helm >= 0 && battle.Ships[helm].Alive) hint.text = ShipAdvice(battle.Ships[helm]);
+            else if (helm >= 0 && battle.Ships[helm].Alive) hint.text = StatusWords(battle.Ships[helm]) + ShipAdvice(battle.Ships[helm]);
             else hint.text = "Pick a ship, click in its ring to move it, then click which way it faces.";
             hintGlass.gameObject.SetActive(hint.text != "" && !tooltipShown);
         }
