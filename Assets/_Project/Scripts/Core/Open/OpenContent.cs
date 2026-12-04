@@ -197,8 +197,14 @@ namespace Silence.Core.Open
 
         public static OpenCard ConcentrateFire() => new OpenCard
         {
-            Art = "spotter_data", Name = "Concentrate Fire", Kind = OpenKind.Mark, Type = CardType.Order, Cost = 1, Amount = 2, Target = OpenTarget.Enemy,
-            Text = "Mark an enemy: every hit on it this round does +2.",
+            Art = "spotter_data", Name = "Concentrate Fire", Kind = OpenKind.Mark, Type = CardType.Order, Cost = 1, Amount = 4, Target = OpenTarget.Enemy,
+            Text = "An enemy is Marked 4: each of the next 4 hits on it does 1 more. Your craft fly at it this turn.",
+        };
+
+        public static OpenCard Flak() => new OpenCard
+        {
+            Art = "flak_lattice", Name = "Flak Lattice", Kind = OpenKind.Flak, Type = CardType.Defense, Cost = 1, Heat = 1, Amount = 3, Reach = 6000, Cooldown = 1,
+            Text = "Flak: 3 dmg to every enemy craft within 6 spans, and every salvo there is shot down. +1 Heat. Rests a turn.",
         };
 
         public static OpenCard HoldTheLine() => new OpenCard

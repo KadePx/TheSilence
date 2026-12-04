@@ -282,6 +282,96 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void ACriticalHitBreachesTheArmorOnTheSideItCameThrough()
+        {
+            var b = Duel(out var flag, out var target, 8000, 0, 2);
+            var gun = Gun(b, flag, 7, 12000);
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, gun, OpenChoice.At(target.Id)));
+            Assert.AreEqual(25, target.Hull, "7 - 2 armor: 5 hull, a critical");
+            Assert.IsTrue(target.Breached[(int)OpenArc.Fore]);
+            Assert.IsFalse(target.Breached[(int)OpenArc.Aft], "only the side it came through");
+            Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.Boost && e.Text == "ARMOR BREACHED"));
+            gun.Wait = 0;
+            Assert.AreEqual(7, b.Resolve(flag.Pos, flag, 7, target, "guns", false, gun.Weapon).Hull, "the forecast knows the plating is open");
+            Assert.IsNull(b.Use(flag.Id, gun, OpenChoice.At(target.Id)));
+            Assert.AreEqual(18, target.Hull, "no armor on that side now");
+        }
+
+        [Test]
+        public void AHitThatIsNotCriticalBreachesNothingAndBareSidesCannotBreach()
+        {
+            var b = Duel(out var flag, out var target, 8000, 0, 2);
+            b.Start();
+            b.Hit(flag, new OpenWeapon { Name = "Gun", Fore = true, Range = 12000, Damage = 6 }, target);
+            Assert.IsFalse(target.Breached.Any(x => x), "4 hull is no critical");
+            var bare = Duel(out var flag2, out var target2);
+            bare.Start();
+            bare.Hit(flag2, new OpenWeapon { Name = "Gun", Fore = true, Range = 12000, Damage = 9 }, target2);
+            Assert.IsFalse(target2.Breached.Any(x => x), "there is no plating to open");
+        }
+
+        [Test]
+        public void RepairsCloseABreach()
+        {
+            var b = Duel(out var flag, out var target);
+            var patch = b.Grant(flag, OpenContent.PatchCrews());
+            b.Start();
+            flag.Breached[(int)OpenArc.Port] = true;
+            Assert.IsNull(b.Use(flag.Id, patch, OpenChoice.None));
+            Assert.IsFalse(flag.Breached.Any(x => x));
+        }
+
+        [Test]
+        public void MarksStackAndEachHitUsesOne()
+        {
+            var b = Duel(out var flag, out var target);
+            b.Start();
+            var one = b.AddOrder(OpenContent.ConcentrateFire());
+            var two = b.AddOrder(OpenContent.ConcentrateFire());
+            b.Hand.Clear(); b.Hand.Add(one); b.Hand.Add(two);
+            b.Command = 3;
+            Assert.IsNull(b.Play(one.Id, OpenChoice.At(target.Id)));
+            Assert.IsNull(b.Play(two.Id, OpenChoice.At(target.Id)));
+            Assert.AreEqual(8, target.Marked, "4 and 4");
+            var gun = new OpenWeapon { Name = "Gun", Fore = true, Range = 12000, Damage = 3 };
+            b.Hit(flag, gun, target);
+            Assert.AreEqual(26, target.Hull, "3 and 1 more");
+            Assert.AreEqual(7, target.Marked);
+            b.EndTurn();
+            Assert.AreEqual(7, target.Marked, "a mark stays until it is used");
+            target.Marked = 1;
+            b.Hit(flag, gun, target);
+            b.Hit(flag, gun, target);
+            Assert.AreEqual(19, target.Hull, "4 with the last mark, then 3");
+        }
+
+        [Test]
+        public void FlakHitsEveryCraftInReachAndShootsDownEverySalvoThere()
+        {
+            var b = Duel(out var flag, out var target, 30000);
+            var flak = b.Grant(flag, OpenContent.Flak());
+            OpenShip Craft(int x, int y) => b.Add(new OpenShip { Name = "Dart", Side = OpenSide.Enemy, IsCraft = true, Hull = 2, MaxHull = 2, Radius = 500, MaxSpeed = 4, Move = 3000, Armor = new[] { 0, 0, 0, 0 } }, x, y, 180, 0);
+            var near = Craft(4000, 0);
+            var alsoNear = Craft(0, 5000);
+            var far = Craft(12000, 0);
+            b.Start();
+            var rack = new OpenWeapon { Name = "Rack", Missile = true, Range = 40000, Damage = 5, Speed = 8000 };
+            var salvo = b.Launch(target, rack, flag);
+            salvo.Pos = new Vec(5000, 0);
+            var mine = b.Launch(flag, rack, target);
+            mine.Pos = new Vec(3000, 0);
+            Assert.IsNull(b.Use(flag.Id, flak, OpenChoice.None));
+            Assert.IsFalse(near.Alive);
+            Assert.IsFalse(alsoNear.Alive);
+            Assert.IsTrue(far.Alive, "12 spans is out of reach");
+            Assert.IsFalse(salvo.Alive, "their salvo is shot down");
+            Assert.IsTrue(mine.Alive, "yours is not");
+            Assert.AreEqual(30, target.Hull, "a capital ship is no target for flak");
+            Assert.AreEqual(1, flag.Heat);
+        }
+
+        [Test]
         public void OnlyHardFightsCarryASignatureWeapon()
         {
             Assert.IsNull(Silence.Core.Run.FieldBattle.Signature("ascendancy", 0, false));

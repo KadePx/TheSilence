@@ -390,6 +390,14 @@ namespace Silence.Core.Open
                     case OpenKind.Vent when s.Heat >= s.HeatCap - 1:
                     case OpenKind.Shields when dist < 9000:
                         return b.Use(s.Id, a, OpenChoice.None) == null;
+                    case OpenKind.Flak:
+                        bool worth = false;
+                        foreach (var m in b.Missiles)
+                            if (m.Alive && m.Side != s.Side && OpenMath.Dist(m.Pos, s.Pos) <= a.Reach) worth = true;
+                        foreach (var o in b.Ships)
+                            if (o.Alive && o.IsCraft && o.Side != s.Side && OpenMath.Dist(o.Pos, s.Pos) - o.Radius <= a.Reach) worth = true;
+                        if (worth) return b.Use(s.Id, a, OpenChoice.None) == null;
+                        break;
                     case OpenKind.Repair:
                         int hurt = 0;
                         foreach (var o in b.Ships)

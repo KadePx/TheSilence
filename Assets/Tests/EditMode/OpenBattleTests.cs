@@ -486,7 +486,8 @@ namespace Silence.Tests
             var mark = Order(b, OpenContent.ConcentrateFire());
             Assert.IsNull(b.Play(mark.Id, OpenChoice.At(target.Id)));
             Assert.IsNull(b.Use(flag.Id, driver, OpenChoice.At(target.Id)));
-            Assert.AreEqual(13, target.Hull, "8 + 2 marked - 3 fore armor");
+            Assert.AreEqual(14, target.Hull, "8 + 1 marked - 3 fore armor");
+            Assert.AreEqual(3, target.Marked, "one of the four marks used");
             var rally = Order(b, OpenContent.Rally());
             Assert.IsNull(b.Play(rally.Id, OpenChoice.At(flag.Id)));
             Assert.AreEqual(1, flag.AP, "+1 action after spending both");

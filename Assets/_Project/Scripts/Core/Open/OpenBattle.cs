@@ -11,7 +11,7 @@ namespace Silence.Core.Open
     /// <summary>Why a shot can or cannot be taken.</summary>
     public enum Shot { Clear, OutOfArc, OutOfRange, Blocked }
 
-    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie }
+    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie, Flak }
 
     /// <summary>What an ability or order is aimed at.</summary>
     public enum OpenTarget { None, Enemy, Ally }
@@ -116,6 +116,10 @@ namespace Silence.Core.Open
         public int ShieldRegen = 1;
         /// <summary>Armor by the arc the shot comes in on: fore, starboard, aft, port.</summary>
         public int[] Armor = new int[4];
+        /// <summary>Arcs whose plating a critical hit has opened: that arc's armor counts as 0 until the ship is repaired.</summary>
+        public bool[] Breached = new bool[4];
+        /// <summary>Marked: each of the next this-many hits on it does 1 more. Stacks, and lasts until it is used up.</summary>
+        public int Marked;
         public int Heat, HeatCap, Vent;
         /// <summary>How far the ship can turn, in degrees (a multiple of 45): a ship of yours from the way it last moved.</summary>
         public int Agility;
@@ -304,7 +308,10 @@ namespace Silence.Core.Open
         public readonly List<OpenMissile> Missiles = new List<OpenMissile>();
         public int Turn, Command, MaxCommand = 3;
         /// <summary>The enemy marked by Concentrate Fire, and how much more every hit on it does, until your next turn.</summary>
-        public int MarkedId = -1, MarkBonus;
+        /// <summary>The enemy last marked this turn: your craft fly at it. What a mark does is on the ship (<see cref="OpenShip.Marked"/>).</summary>
+        public int MarkedId = -1;
+        /// <summary>What a hit on a marked ship does more.</summary>
+        public const int MarkBonus = 1;
         /// <summary>What your fleet's relics change in this fight.</summary>
         public readonly OpenPerks Perks = new OpenPerks();
         public OpenOutcome Outcome = OpenOutcome.Ongoing;
@@ -817,6 +824,7 @@ namespace Silence.Core.Open
                     {
                         if (!s.Alive || s.Side != src.Side || OpenMath.Dist(s.Pos, src.Pos) > card.Reach) continue;
                         s.Burning = 0; // repair crews put fires out
+                        for (int i = 0; i < 4; i++) s.Breached[i] = false; // and close the plating
                         if (s.Hull >= s.MaxHull) continue;
                         int mend = Math.Min(card.Amount, s.MaxHull - s.Hull);
                         s.Hull += mend;
@@ -825,9 +833,29 @@ namespace Silence.Core.Open
                     break;
                 case OpenKind.Mark:
                     MarkedId = target.Id;
-                    MarkBonus = card.Amount;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = card.Amount, Text = $"MARKED  +{card.Amount} ON EVERY HIT" });
+                    target.Marked += card.Amount;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Marked, Text = $"MARKED {target.Marked}" });
                     break;
+                case OpenKind.Flak:
+                {
+                    // every salvo in reach is shot down, and every enemy craft there is hit
+                    int down = 0;
+                    foreach (var m in Missiles)
+                    {
+                        if (!m.Alive || m.Side == src.Side || OpenMath.Dist(m.Pos, src.Pos) > card.Reach) continue;
+                        m.Alive = false;
+                        down++;
+                        Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = m.Pos, To = m.Pos, Text = "shot down by " + src.Name });
+                    }
+                    foreach (var s in Ships.ToArray())
+                    {
+                        if (!s.Alive || !s.IsCraft || s.Side == src.Side || OpenMath.Dist(s.Pos, src.Pos) - s.Radius > card.Reach) continue;
+                        down++;
+                        Hit(src.Pos, src.Id, card.Amount, card.Name, s, false, "guns");
+                    }
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = down, Text = down > 0 ? $"FLAK  {down} HIT" : "FLAK  NOTHING IN REACH" });
+                    break;
+                }
                 case OpenKind.HoldLine:
                     foreach (var s in Ships)
                     {
@@ -962,7 +990,6 @@ namespace Silence.Core.Open
             if (CheckOver()) return; // a fire can take the flagship as the turn begins
             foreach (var s in Ships) s.HitsTaken = 0;
             MarkedId = -1;
-            MarkBonus = 0;
             Sortie = false;
             Log.Add(new OpenEvent { Kind = OpenEventKind.TurnStarted, Amount = Turn, ShipId = -1, TargetId = -1 });
             // every enemy declares what it will fire at, so you can see it coming
@@ -1131,8 +1158,14 @@ namespace Silence.Core.Open
         /// 5 or more hull in one hit, d6: 6 hits the engines (speed -1); on your ships 1-2 jam a mount, 3-4 start a
         /// fire, 5 breach the hull, each a junk card in the fleet's deck.
         /// </summary>
-        void Critical(OpenShip s)
+        void Critical(OpenShip s, int arc = -1)
         {
+            if (arc >= 0 && !s.IsCraft && s.Armor[arc] > 0 && !s.Breached[arc])
+            {
+                // the hit opens the plating on the side it came through
+                s.Breached[arc] = true;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED" });
+            }
             int roll = Rng.Range(1, 7);
             string text;
             if (roll == 6)
@@ -1219,7 +1252,7 @@ namespace Silence.Core.Open
                 r.Focus = FocusBonus + (mine ? Perks.Focus : 0);
                 damage += r.Focus;
             }
-            if (target.Id == MarkedId) damage += MarkBonus;
+            if (target.Marked > 0) damage += MarkBonus;
             if (mine && target.Burning > 0) damage += Perks.BurningBonus;
             if (mine && target.Ionised > 0) damage += Perks.IonisedBonus;
             if (shooter != null && shooter.Side == OpenSide.Enemy && shooter.Ionised > 0) damage -= 1;
@@ -1234,7 +1267,8 @@ namespace Silence.Core.Open
             int rest = damage - r.Absorbed;
             r.Past = rest > 0;
             bool lance = weapon != null && weapon.Type == OpenDamage.Lance;
-            r.Armored = lance ? 0 : Math.Min(rest, rest > 0 ? target.Armor[arc] + target.BraceArmor + target.Evading : 0);
+            int plate = target.Breached[arc] ? 0 : target.Armor[arc];
+            r.Armored = lance ? 0 : Math.Min(rest, rest > 0 ? plate + target.BraceArmor + target.Evading : 0);
             r.Hull = Math.Min(target.Hull, rest - r.Armored);
             return r;
         }
@@ -1251,6 +1285,7 @@ namespace Silence.Core.Open
             target.ShieldArcs[(int)arc] -= absorbed;
             target.Hull -= hull;
             target.HitsTaken++;
+            if (target.Marked > 0) target.Marked--;
             if (target.IsCommander && hull > 0)
             {
                 CommanderDamage.TryGetValue(source, out int sofar);
@@ -1283,13 +1318,13 @@ namespace Silence.Core.Open
                     {
                         // the ion shows the rest of the fleet where to aim: marked until your next turn
                         MarkedId = target.Id;
-                        MarkBonus = Math.Max(MarkBonus, Perks.IonMarks);
-                        Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = MarkBonus, Text = "MARKED" });
+                        target.Marked += Perks.IonMarks;
+                        Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Marked, Text = $"MARKED {target.Marked}" });
                     }
                 }
             }
             if (!target.Alive) Destroy(target);
-            else if (hull >= CritThreshold) Critical(target);
+            else if (hull >= CritThreshold) Critical(target, (int)arc);
             return hull;
         }
 

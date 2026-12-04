@@ -796,7 +796,8 @@ namespace Silence.View
                     continue;
                 }
                 Ring(under, sh.Pos, ship.Radius, i == hoverShip ? Color.white : col, 2f);
-                if (!busy && (ship.Burning > 0 || ship.Ionised > 0 || ship.Evading > 0))
+                bool breached = ship.Breached[0] || ship.Breached[1] || ship.Breached[2] || ship.Breached[3];
+                if (!busy && (ship.Burning > 0 || ship.Ionised > 0 || ship.Evading > 0 || ship.Marked > 0 || breached))
                 {
                     // what it is suffering, or enjoying, on the table beside it: fire orange, ion cyan, evading in its own colour
                     var tag = P(sh.Pos) + new Vector2(0f, ship.Radius * U * KY * 1.414f + (ship.Side == OpenSide.Player ? 46f : 26f));
@@ -804,6 +805,9 @@ namespace Silence.View
                     if (ship.Burning > 0) parts.Add($"FIRE {ship.Burning}");
                     if (ship.Ionised > 0) parts.Add($"ION {ship.Ionised}");
                     if (ship.Evading > 0) parts.Add("EVADING");
+                    if (ship.Marked > 0) parts.Add($"MARKED {ship.Marked}");
+                    for (int a = 0; a < 4; a++)
+                        if (ship.Breached[a]) parts.Add("BREACHED " + ArcName((OpenArc)a));
                     Callout(tag, string.Join("  ", parts), ship.Burning > 0 ? Skin.Warn : ship.Ionised > 0 ? Skin.Cyan : col);
                 }
                 if (ship.Side == OpenSide.Player && !busy)
@@ -928,12 +932,8 @@ namespace Silence.View
                             WeaponArcs(new Vector2(ge.X, ge.Y), g.Heading, g.Radius, a.Weapon, new Color(ActionCol.r, ActionCol.g, ActionCol.b, 0.05f));
                     Callout(Model(shown[g.Id].Pos) + new Vector2(0, -g.Radius * U - 30), "ON GUARD", ActionCol);
                 }
-                if (battle.MarkedId >= 0 && shown[battle.MarkedId].Alive)
-                {
-                    var m = battle.Ships[battle.MarkedId];
-                    Ring(under, shown[m.Id].Pos, m.Radius + 450f, CallSignCol, 2f);
-                    Callout(Model(shown[m.Id].Pos) + new Vector2(0, m.Radius * U * 0.8f + 34f), $"MARKED  +{battle.MarkBonus} ON EVERY HIT", CallSignCol);
-                }
+                foreach (var m in battle.Ships)
+                    if (m.Alive && m.Marked > 0 && shown[m.Id].Alive) Ring(under, shown[m.Id].Pos, m.Radius + 450f, CallSignCol, 2f);
             }
             if (!busy && mode == Mode.Idle && helm >= 0 && shown[helm].Alive) DrawMove();
         }
@@ -1415,7 +1415,7 @@ namespace Silence.View
             {
                 case OpenKind.Fire: return 0;
                 case OpenKind.Burn: case OpenKind.Brake: case OpenKind.Turn: return 1;
-                case OpenKind.Shields: case OpenKind.Brace: case OpenKind.Guard: case OpenKind.Repair: return 2;
+                case OpenKind.Shields: case OpenKind.Brace: case OpenKind.Guard: case OpenKind.Repair: case OpenKind.Flak: return 2;
                 default: return 3;
             }
         }
@@ -1452,6 +1452,7 @@ namespace Silence.View
                 case OpenKind.Brace: case OpenKind.HoldLine: text = "+" + c.Amount; col = ArmorCol; break;
                 case OpenKind.Vent: text = "-" + c.Amount; col = Skin.Warn; break;
                 case OpenKind.Mark: case OpenKind.Overcharge: text = "+" + c.Amount; col = Skin.Bad; break;
+                case OpenKind.Flak: text = c.Amount.ToString(); col = Skin.Bad; break;
                 case OpenKind.Rally: text = "+" + c.Amount; col = ActionCol; break;
                 case OpenKind.Launch: text = "+" + c.Amount; col = PlayerCol; break;
             }
@@ -2643,6 +2644,7 @@ namespace Silence.View
                 "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none.\n\n" +
                 "The enemy. When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do, then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
                 "Range and focus. A gun inside a third of its range is point blank, +2; past two thirds it is at long range, -1. Every hit on a ship after the first in a turn does +1. A ship that has not moved reaches a span further; one that moved its whole ring is evading, +1 armor until its next turn.\n\n" +
+                "Breaches, marks and flak. A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there.\n\n" +
                 "Fire and ion. Plasma past the shields leaves a ship Burning: it loses that much hull as each of its turns begins, 1 less each time; Vent Plasma or repairs put it out. Ion takes shields, not hull, and leaves a ship Ionised: no shields come back while it lasts, and a ship of yours has an action fewer. Only an elite's lead ship, a gate's or a nemesis uses either on you. A lance ignores armor.";
             Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 500);
         }

@@ -400,7 +400,7 @@
   {
    "id": "spotting_arc",
    "name": "Spotting Arc",
-   "text": "Your ion hits mark the target: every hit on it does 1 more until your next turn.",
+   "text": "Your ion hits leave the target Marked 1: the next hit on it does 1 more.",
    "fieldOnly": true,
    "ionMarks": 1
   },

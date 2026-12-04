@@ -429,6 +429,7 @@ namespace Silence.Core.Run
                 case "deck_guns": return OpenContent.DeckGuns();
                 case "outrider_guns": return OpenContent.OutriderGuns();
                 case "vent_plasma": return OpenContent.VentPlasma();
+                case "flak_lattice": return OpenContent.Flak();
                 case "plasma_projector": return OpenContent.PlasmaProjector();
                 case "ion_cannon": return OpenContent.IonCannon();
                 case "ion_lance": return OpenContent.IonLance();
