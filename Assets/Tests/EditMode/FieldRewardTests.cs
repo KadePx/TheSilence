@@ -47,6 +47,7 @@ namespace Silence.Tests
                         Assert.IsFalse(r.Deck.Any(d => d.Card == p.Id && d.Ship == p.Ship), "a second copy of an ability would be nothing");
                 }
                 var up = picks.Where(p => p.Kind == "upgrade").ToList();
+                Assert.IsTrue(up.Any(p => p.Upgrade == "damage" || p.Upgrade == "range" || p.Upgrade == "stacks"), "always one upgrade to a weapon");
                 Assert.AreEqual(up.Count, up.Select(p => (p.Id, p.Ship)).Distinct().Count(), "one upgrade to a weapon at a time");
             }
         }
@@ -88,7 +89,8 @@ namespace Silence.Tests
             var all = RunRules.UpgradeOptions(r);
             Assert.IsTrue(all.Any(p => p.Id == "lance_volley" && p.Upgrade == "damage"));
             Assert.IsFalse(all.Any(p => p.Upgrade == "stacks"), "nothing in the starting fleet burns or ionises");
-            Assert.IsFalse(all.Any(p => FieldBattle.Version(r, new DeckCard(p.Id, p.Ship)).Kind != OpenKind.Fire), "only weapons");
+            Assert.IsFalse(all.Any(p => FieldBattle.Order(Silence.Core.Battle.PaperCards.Get(p.Id)) != null), "orders are not upgraded");
+            Assert.IsFalse(all.Any(p => (p.Upgrade == "damage" || p.Upgrade == "range") && FieldBattle.Version(r, new DeckCard(p.Id, p.Ship)).Kind != OpenKind.Fire), "damage and range are for weapons");
             r.Upgrades.Add(new AbilityUpgrade { Ship = 0, Card = "lance_volley", Kind = "damage" });
             Assert.IsFalse(RunRules.UpgradeOptions(r).Any(p => p.Id == "lance_volley" && p.Ship == 0 && p.Upgrade == "damage"));
             r.Deck.Add(new DeckCard("ion_lance", 0));
@@ -136,6 +138,63 @@ namespace Silence.Tests
             Assert.IsNull(RunRules.TakeFieldReward(none, c, -1));
             Assert.AreEqual(RunPhase.Map, none.Phase);
             Assert.IsEmpty(none.Upgrades);
+        }
+
+        [Test]
+        public void AbilitiesThatAreNotWeaponsCanBeUpgradedToo()
+        {
+            var c = ContentLoader.Load();
+            var r = Won(c);
+            r.Deck.Add(new DeckCard("patch_crews", 0));
+            r.Deck.Add(new DeckCard("flak_lattice", 0));
+            var options = RunRules.UpgradeOptions(r);
+            Assert.IsTrue(options.Any(p => p.Id == "patch_crews" && p.Upgrade == "amount"));
+            Assert.IsTrue(options.Any(p => p.Id == "patch_crews" && p.Upgrade == "quick"), "a two-turn rest can be shortened");
+            Assert.IsTrue(options.Any(p => p.Id == "flak_lattice" && p.Upgrade == "reach"));
+            Assert.IsFalse(options.Any(p => p.Id == "flak_lattice" && p.Upgrade == "quick"), "a one-turn rest cannot");
+            Assert.IsFalse(options.Any(p => p.Id == "patch_crews" && p.Upgrade == "damage"), "damage is for weapons");
+            var before = FieldBattle.Version(r, new DeckCard("patch_crews", 0));
+            foreach (string kind in new[] { "amount", "reach", "quick" })
+                r.Upgrades.Add(new AbilityUpgrade { Ship = 0, Card = "patch_crews", Kind = kind });
+            var after = FieldBattle.Version(r, new DeckCard("patch_crews", 0));
+            Assert.AreEqual(before.Amount + 1, after.Amount);
+            Assert.AreEqual(before.Reach + 2 * OpenMath.Span, after.Reach);
+            Assert.AreEqual(before.Cooldown - 1, after.Cooldown);
+            StringAssert.Contains($"Mend {after.Amount} hull", after.Text);
+            StringAssert.Contains($"within {after.Reach / 1000} spans", after.Text);
+            foreach (var p in RunRules.UpgradeOptions(r)) Assert.IsNotEmpty(RunRules.Describe(r, c, p).text);
+        }
+
+        [Test]
+        public void AFieldShipyardSellsAbilitiesAndUpgradesNotHexCards([Values("ascendancy", "concord")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            var r = RunRules.NewRun(7, c);
+            r.Field = true;
+            var yard = r.Nodes.First(n => n.Kind == NodeKind.Shipyard);
+            r.CurrentNode = r.Nodes.First(n => n.Next.Contains(yard.Id)).Id;
+            Assert.IsNull(RunRules.Travel(r, c, yard.Id));
+            Assert.AreEqual(RunPhase.Shipyard, r.Phase);
+            Assert.IsEmpty(r.Shop.Cards, "no hex cards for sale on the field");
+            Assert.AreEqual(4, r.Shop.Picks.Count);
+            Assert.AreEqual(r.Shop.Picks.Count, r.Shop.PickPrices.Count);
+            Assert.GreaterOrEqual(r.Shop.Picks.Count(p => p.Kind == "upgrade"), 2);
+            int up = r.Shop.Picks.FindIndex(p => p.Kind == "upgrade");
+            r.Scrap = 10;
+            Assert.IsNotNull(RunRules.BuyPick(r, c, up), "not without the scrap");
+            r.Scrap = 200;
+            Assert.IsNull(RunRules.BuyPick(r, c, up));
+            Assert.AreEqual(200 - c.Config.UpgradeCost, r.Scrap);
+            Assert.AreEqual(1, r.Upgrades.Count);
+            Assert.AreEqual(3, r.Shop.Picks.Count);
+            Assert.AreEqual(1, r.Shop.Purchases, "it takes dock time like any service");
+            int card = r.Shop.Picks.FindIndex(p => p.Kind == "card");
+            if (card >= 0)
+            {
+                int deck = r.Deck.Count;
+                Assert.IsNull(RunRules.BuyPick(r, c, card));
+                Assert.AreEqual(deck + 1, r.Deck.Count);
+            }
         }
     }
 }

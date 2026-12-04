@@ -1731,7 +1731,10 @@ namespace Silence.View
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
-                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}.")) + "  It fires first, then moves to the ring it shows.";
+                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}."))
+                    + (e.FlakReach > 0 ? $"  Flak: each turn it shoots down one salvo and hits every craft within {e.FlakReach / 1000} spans." : "")
+                    + (e.Spotter > 0 ? $"  Spotter: every third turn the ship it aims at is Marked {e.Spotter}." : "")
+                    + "  It fires first, then moves to the ring it shows.";
             }
             else if (Time.unscaledTime < flashUntil) hint.text = flash;
             else if (helm >= 0 && battle.Ships[helm].Alive) hint.text = StatusWords(battle.Ships[helm]) + ShipAdvice(battle.Ships[helm]);
@@ -2691,7 +2694,7 @@ namespace Silence.View
                 "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none.\n\n" +
                 "The enemy. When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do, then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
                 "Range and focus. A gun inside a third of its range is point blank, +2; past two thirds it is at long range, -1. Every hit on a ship after the first in a turn does +1. A ship that has not moved reaches a span further; one that moved its whole ring is evading, +1 armor until its next turn.\n\n" +
-                "Breaches, marks and flak. A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there.\n\n" +
+                "Breaches, marks and flak. A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there. In an elite, gate or nemesis fight the enemy has both: its lead ship marks the ship it aims at every third turn, and its smallest ship is a picket whose flak takes one of your salvoes a turn and hits your craft within 5 spans.\n\n" +
                 "Fire and ion. Plasma past the shields leaves a ship Burning: it loses that much hull as each of its turns begins, 1 less each time; Vent Plasma or repairs put it out. Ion takes shields, not hull, and leaves a ship Ionised: no shields come back while it lasts, and a ship of yours has an action fewer. Only an elite's lead ship, a gate's or a nemesis uses either on you. A lance ignores armor.";
             Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 500);
         }

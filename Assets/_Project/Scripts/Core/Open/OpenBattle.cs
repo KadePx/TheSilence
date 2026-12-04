@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Silence.Core.Battle;
 using Silence.Core.Random;
 
@@ -120,6 +121,10 @@ namespace Silence.Core.Open
         public bool[] Breached = new bool[4];
         /// <summary>Marked: each of the next this-many hits on it does 1 more. Stacks, and lasts until it is used up.</summary>
         public int Marked;
+        /// <summary>An enemy picket's flak: each turn it shoots down one of your salvoes within this reach and hits every craft of yours there. 0: none.</summary>
+        public int FlakReach, FlakDamage;
+        /// <summary>An enemy that spots for its fleet: the ship it declares it will fire on is Marked this many, every third turn. 0: none.</summary>
+        public int Spotter, SpotWait;
         public int Heat, HeatCap, Vent;
         /// <summary>How far the ship can turn, in degrees (a multiple of 45): a ship of yours from the way it last moved.</summary>
         public int Agility;
@@ -350,6 +355,47 @@ namespace Silence.Core.Open
         /// <summary>Your craft in the hangar (-1: this fleet has none), and the templates both sides launch.</summary>
         public int Hangar = -1;
         public OpenShip PlayerCraft, EnemyCraft;
+
+        /// <summary>
+        /// Flak from a ship: the other side's salvoes within reach are shot down (nearest first, at most so many) and
+        /// every craft of theirs there is hit. Returns how many things it hit.
+        /// </summary>
+        public int Flak(OpenShip src, int reach, int damage, string name, int salvoes)
+        {
+            int down = 0;
+            foreach (var m in Missiles.Where(m => m.Alive && m.Side != src.Side && OpenMath.Dist(m.Pos, src.Pos) <= reach)
+                .OrderBy(m => OpenMath.Dist(m.Pos, src.Pos)).ThenBy(m => m.Id).Take(salvoes).ToArray())
+            {
+                m.Alive = false;
+                down++;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = m.Pos, To = m.Pos, Text = "shot down by " + src.Name });
+            }
+            foreach (var s in Ships.ToArray())
+            {
+                if (!s.Alive || !s.IsCraft || s.Side == src.Side || OpenMath.Dist(s.Pos, src.Pos) - s.Radius > reach) continue;
+                down++;
+                Hit(src.Pos, src.Id, damage, name, s, false, "guns");
+            }
+            return down;
+        }
+
+        /// <summary>An enemy picket's flak, as its turn begins: one salvo and every craft in reach. Says so only when it hits something.</summary>
+        public void PicketFlak(OpenShip ship)
+        {
+            if (ship.FlakReach <= 0) return;
+            int down = Flak(ship, ship.FlakReach, ship.FlakDamage, "Flak", 1);
+            if (down > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = ship.Id, TargetId = -1, Amount = down, Text = $"FLAK  {down} HIT" });
+        }
+
+        /// <summary>A spotter marks the ship it has just declared it will fire on, then waits two turns.</summary>
+        public void Spot(OpenShip ship, OpenShip target)
+        {
+            if (ship.Spotter <= 0 || target == null) return;
+            if (ship.SpotWait > 0) { ship.SpotWait--; return; }
+            target.Marked += ship.Spotter;
+            ship.SpotWait = 2;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Marked, Text = $"MARKED {target.Marked}" });
+        }
         /// <summary>Craft of one side out on the field at once, and how close a craft must get to attack (edge to edge).</summary>
         public const int MaxCraftOut = 4, CraftReach = 1500;
         /// <summary>A sortie this turn: your craft fly half again as far and attack twice.</summary>
@@ -839,20 +885,7 @@ namespace Silence.Core.Open
                 case OpenKind.Flak:
                 {
                     // every salvo in reach is shot down, and every enemy craft there is hit
-                    int down = 0;
-                    foreach (var m in Missiles)
-                    {
-                        if (!m.Alive || m.Side == src.Side || OpenMath.Dist(m.Pos, src.Pos) > card.Reach) continue;
-                        m.Alive = false;
-                        down++;
-                        Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = m.Pos, To = m.Pos, Text = "shot down by " + src.Name });
-                    }
-                    foreach (var s in Ships.ToArray())
-                    {
-                        if (!s.Alive || !s.IsCraft || s.Side == src.Side || OpenMath.Dist(s.Pos, src.Pos) - s.Radius > card.Reach) continue;
-                        down++;
-                        Hit(src.Pos, src.Id, card.Amount, card.Name, s, false, "guns");
-                    }
+                    int down = Flak(src, card.Reach, card.Amount, card.Name, int.MaxValue);
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = down, Text = down > 0 ? $"FLAK  {down} HIT" : "FLAK  NOTHING IN REACH" });
                     break;
                 }

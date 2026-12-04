@@ -1080,18 +1080,27 @@ namespace Silence.Core.Run
 
         // ---------------------------------------------------------------- rewards on a field run
 
-        public static readonly string[] UpgradeKinds = { "damage", "range", "cool", "stacks" };
+        public static readonly string[] UpgradeKinds = { "damage", "range", "cool", "stacks", "amount", "reach", "quick" };
 
-        /// <summary>Can this ability take that upgrade at all: only weapons are upgraded; a salvo has no range to add, a cold gun no Heat to lose.</summary>
+        /// <summary>
+        /// Can this ability take that upgrade at all. A weapon: damage, range (a salvo has none to add), stacks if it
+        /// leaves any. Shields, vents, repairs, bracing and flak: 1 more of what they give; repairs and flak reach
+        /// further; a long rest gets shorter. Anything that makes Heat can make 1 less. Orders are not upgraded.
+        /// </summary>
         public static bool UpgradeFits(OpenCard a, string kind)
         {
-            if (a == null || a.Kind != OpenKind.Fire || a.Weapon == null) return false;
+            if (a == null) return false;
+            bool gun = a.Kind == OpenKind.Fire && a.Weapon != null;
+            bool gives = a.Kind == OpenKind.Shields || a.Kind == OpenKind.Vent || a.Kind == OpenKind.Repair || a.Kind == OpenKind.Brace || a.Kind == OpenKind.Flak;
             switch (kind)
             {
-                case "damage": return true;
-                case "range": return !a.Weapon.Missile;
-                case "cool": return a.Heat > 0;
-                case "stacks": return a.Weapon.Stacks > 0;
+                case "damage": return gun;
+                case "range": return gun && !a.Weapon.Missile;
+                case "cool": return a.Heat > 0 && (gun || gives || a.Kind == OpenKind.Burn);
+                case "stacks": return gun && a.Weapon.Stacks > 0;
+                case "amount": return gives;
+                case "reach": return a.Kind == OpenKind.Repair || a.Kind == OpenKind.Flak;
+                case "quick": return gives && a.Cooldown >= 2;
                 default: return false;
             }
         }
@@ -1129,15 +1138,28 @@ namespace Silence.Core.Run
                 return FieldBattle.Order(def) != null || !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship);
             });
             if (card != null) picks.Add(new RewardPick { Kind = "card", Id = card.Card, Ship = card.Ship });
-            var upgrades = UpgradeOptions(r);
-            rng.Shuffle(upgrades);
-            // one upgrade to a weapon at a time, so the choice is between guns
+            var upgrades = Shuffled(UpgradeOptions(r), rng);
+            // one upgrade to an ability at a time, so the choice is between abilities
             foreach (var u in upgrades)
             {
                 if (picks.Count >= count) break;
                 if (!picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship)) picks.Add(u);
             }
             return picks;
+        }
+
+        /// <summary>The upgrades in the order they are offered: shuffled, but with one to a weapon first, so there is always a gun to improve.</summary>
+        static List<RewardPick> Shuffled(List<RewardPick> upgrades, Pcg32 rng)
+        {
+            rng.Shuffle(upgrades);
+            int gun = upgrades.FindIndex(u => u.Upgrade == "damage" || u.Upgrade == "range" || u.Upgrade == "stacks");
+            if (gun > 0)
+            {
+                var first = upgrades[gun];
+                upgrades.RemoveAt(gun);
+                upgrades.Insert(0, first);
+            }
+            return upgrades;
         }
 
         /// <summary>A pick's name, where it goes, and what it does, for the reward screen.</summary>
@@ -1157,8 +1179,20 @@ namespace Silence.Core.Run
                 {
                     var def = PaperCards.Get(p.Id);
                     var now = FieldBattle.Version(r, new DeckCard(p.Id, p.Ship));
-                    string what = p.Upgrade == "damage" ? (now.Weapon.Type == OpenDamage.Ion ? "Strips 2 more shields" : "+1 damage")
-                        : p.Upgrade == "range" ? "+2 range" : p.Upgrade == "cool" ? "1 less Heat" : now.Weapon.Type == OpenDamage.Ion ? "+1 Ionised" : "+1 Burning";
+                    string what;
+                    switch (p.Upgrade)
+                    {
+                        case "damage": what = now.Weapon.Type == OpenDamage.Ion ? "Strips 2 more shields" : "+1 damage"; break;
+                        case "range": what = "+2 range"; break;
+                        case "cool": what = "1 less Heat"; break;
+                        case "stacks": what = now.Weapon.Type == OpenDamage.Ion ? "+1 Ionised" : "+1 Burning"; break;
+                        case "reach": what = "Reaches 2 spans further"; break;
+                        case "quick": what = "Rests 1 turn less"; break;
+                        default:
+                            what = now.Kind == OpenKind.Shields ? "+1 shields" : now.Kind == OpenKind.Vent ? "Removes 1 more Heat"
+                                : now.Kind == OpenKind.Repair ? "Mends 1 more hull" : now.Kind == OpenKind.Brace ? "+1 armor" : "+1 flak damage";
+                            break;
+                    }
                     return (now.Name ?? def.Name, ship, $"{what}, for the rest of the run. Now: {now.Text}");
                 }
                 default:
@@ -1171,6 +1205,30 @@ namespace Silence.Core.Run
             }
         }
 
+        /// <summary>A pick takes effect: the module is fitted, the upgrade recorded, the ability or order joins the fleet.</summary>
+        static string ApplyPick(RunState r, RunContent c, RewardPick p)
+        {
+            switch (p.Kind)
+            {
+                case "module":
+                {
+                    var m = c.Module(p.Id);
+                    int slot = c.Config.Slots.IndexOf(m.Slot);
+                    if (slot < 0 || slot >= r.Modules.Count) return "no such slot";
+                    Refit(r, c, m, slot);
+                    break;
+                }
+                case "upgrade":
+                    r.Upgrades.Add(new AbilityUpgrade { Ship = p.Ship, Card = p.Id, Kind = p.Upgrade });
+                    r.Journal.Add($"Upgraded: {Describe(r, c, p).title}.");
+                    break;
+                default:
+                    r.Deck.Add(new DeckCard(p.Id, p.Ship));
+                    break;
+            }
+            return null;
+        }
+
         /// <summary>Take one of the picks a won field battle offers, or -1 for none.</summary>
         public static string TakeFieldReward(RunState r, RunContent c, int index)
         {
@@ -1179,25 +1237,8 @@ namespace Silence.Core.Run
             if (index >= r.Reward.Picks.Count) return "no such pick";
             if (index >= 0)
             {
-                var p = r.Reward.Picks[index];
-                switch (p.Kind)
-                {
-                    case "module":
-                    {
-                        var m = c.Module(p.Id);
-                        int slot = c.Config.Slots.IndexOf(m.Slot);
-                        if (slot < 0 || slot >= r.Modules.Count) return "no such slot";
-                        Refit(r, c, m, slot);
-                        break;
-                    }
-                    case "upgrade":
-                        r.Upgrades.Add(new AbilityUpgrade { Ship = p.Ship, Card = p.Id, Kind = p.Upgrade });
-                        r.Journal.Add($"Upgraded: {Describe(r, c, p).title}.");
-                        break;
-                    default:
-                        r.Deck.Add(new DeckCard(p.Id, p.Ship));
-                        break;
-                }
+                string err = ApplyPick(r, c, r.Reward.Picks[index]);
+                if (err != null) return err;
             }
             r.Reward.Picks.Clear();
             r.Reward.Active = false;
@@ -1409,11 +1450,29 @@ namespace Silence.Core.Run
         static void OpenShop(RunState r, RunContent c, Pcg32 rng)
         {
             var shop = new ShopState { Active = true };
-            foreach (var x in PickCards(r, c, rng, 3))
+            if (r.Field)
             {
-                shop.Cards.Add(new DeckCard(x.Card, x.Ship));
-                shop.CardPrices.Add(x.Price);
+                // the yard sells what a won battle offers: two abilities or orders the fleet lacks, and two upgrades
+                foreach (var x in PickCards(r, c, rng, c.Rewards.Count)
+                    .Where(x => FieldBattle.Order(PaperCards.Get(x.Card)) != null || !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship)).Take(2))
+                {
+                    shop.Picks.Add(new RewardPick { Kind = "card", Id = x.Card, Ship = x.Ship });
+                    shop.PickPrices.Add(x.Price);
+                }
+                foreach (var u in Shuffled(UpgradeOptions(r), rng))
+                {
+                    if (shop.Picks.Count >= 4) break;
+                    if (shop.Picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship)) continue;
+                    shop.Picks.Add(u);
+                    shop.PickPrices.Add(c.Config.UpgradeCost);
+                }
             }
+            else
+                foreach (var x in PickCards(r, c, rng, 3))
+                {
+                    shop.Cards.Add(new DeckCard(x.Card, x.Ship));
+                    shop.CardPrices.Add(x.Price);
+                }
             for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
             {
                 var options = c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot] && (r.Field || !m.FieldOnly)).ToList();
@@ -1491,6 +1550,19 @@ namespace Silence.Core.Run
             r.Deck.Add(r.Shop.Cards[index]);
             r.Shop.Cards.RemoveAt(index);
             r.Shop.CardPrices.RemoveAt(index);
+            return null;
+        }
+
+        /// <summary>Buy one of the abilities, orders or upgrades a yard sells on a field run.</summary>
+        public static string BuyPick(RunState r, RunContent c, int index)
+        {
+            if (r.Phase != RunPhase.Shipyard) return "not at a shipyard";
+            if (index < 0 || index >= r.Shop.Picks.Count) return "nothing like that on offer";
+            string err = Pay(r, r.Shop.PickPrices[index]);
+            if (err != null) return err;
+            ApplyPick(r, c, r.Shop.Picks[index]);
+            r.Shop.Picks.RemoveAt(index);
+            r.Shop.PickPrices.RemoveAt(index);
             return null;
         }
 

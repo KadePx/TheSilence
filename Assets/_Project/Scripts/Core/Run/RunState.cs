@@ -157,6 +157,9 @@ namespace Silence.Core.Run
         public List<int> CardPrices = new List<int>();
         /// <summary>Module ids offered as a refit, at most one per slot.</summary>
         public List<string> Modules = new List<string>();
+        /// <summary>On a field run the yard sells what a won battle offers: new abilities, orders and upgrades, each at its price.</summary>
+        public List<RewardPick> Picks = new List<RewardPick>();
+        public List<int> PickPrices = new List<int>();
         public int Purchases;
         /// <summary>False beacons have been seeded from this yard (once per visit).</summary>
         public bool Sabotaged;

@@ -402,5 +402,59 @@ namespace Silence.Tests
             Assert.AreEqual(0, flag.ShieldArcs[(int)OpenArc.Fore], "and no shields came back");
             StringAssert.StartsWith("Guns", foe.IntentText, "shields down and already ionised: now the guns");
         }
+
+        [Test]
+        public void AnEnemyPicketShootsDownOneSalvoATurnAndHitsYourCraft()
+        {
+            var b = Duel(out var flag, out var target, 30000);
+            target.FlakReach = 5000;
+            target.FlakDamage = 2;
+            var dart = b.Add(new OpenShip { Name = "Dart", Side = OpenSide.Player, IsCraft = true, Hull = 3, MaxHull = 3, Radius = 500, MaxSpeed = 4, Move = 3000, Armor = new[] { 0, 0, 0, 0 } }, 26000, 0, 0, 0);
+            var far = b.Add(new OpenShip { Name = "Dart", Side = OpenSide.Player, IsCraft = true, Hull = 3, MaxHull = 3, Radius = 500, MaxSpeed = 4, Move = 3000, Armor = new[] { 0, 0, 0, 0 } }, 10000, 9000, 0, 0);
+            b.Start();
+            var rack = new OpenWeapon { Name = "Rack", Missile = true, Range = 40000, Damage = 5, Speed = 8000 };
+            var near = b.Launch(flag, rack, target);
+            near.Pos = new Vec(27000, 0);
+            var second = b.Launch(flag, rack, target);
+            second.Pos = new Vec(26000, 0);
+            b.PicketFlak(target);
+            Assert.IsFalse(near.Alive, "the nearest salvo is shot down");
+            Assert.IsTrue(second.Alive, "one a turn");
+            Assert.AreEqual(1, dart.Hull, "2 flak damage to a craft in reach");
+            Assert.AreEqual(3, far.Hull);
+            Assert.AreEqual(flag.MaxHull, flag.Hull, "a capital ship is no target for flak");
+        }
+
+        [Test]
+        public void ASpotterMarksTheShipItDeclaresAndThenWaitsTwoTurns()
+        {
+            var b = Duel(out var flag, out var target, 8000);
+            target.Weapons.Add(new OpenWeapon { Name = "Guns", Fore = true, Sides = true, Range = 20000, Damage = 4 });
+            target.Spotter = 2;
+            flag.Shields = flag.MaxShields = 0;
+            flag.Armor = new[] { 0, 0, 0, 0 };
+            b.Start();
+            Assert.AreEqual(flag.Id, target.IntentTargetId);
+            Assert.AreEqual(2, flag.Marked, "marked as the enemy declares");
+            int hull = flag.Hull;
+            b.EndTurn();
+            Assert.AreEqual(hull - 5, flag.Hull, "4 and 1 for the mark");
+            Assert.AreEqual(1, flag.Marked, "one mark used, and no new one for two turns");
+            b.EndTurn();
+            Assert.AreEqual(0, flag.Marked);
+            b.EndTurn();
+            Assert.AreEqual(2, flag.Marked, "the third turn after, it spots again");
+        }
+
+        [Test]
+        public void OnlyHardFightsBringASpotterAndAPicket()
+        {
+            var c = Silence.Data.ContentLoader.Load();
+            var r = Silence.Core.Run.RunRules.NewRun(3, c);
+            r.Field = true;
+            Assert.IsNull(Silence.Core.Run.RunRules.Travel(r, c, Silence.Core.Run.RunRules.Choices(r)[0].Id));
+            var plain = Silence.Core.Run.FieldBattle.Build(r, c);
+            Assert.IsFalse(plain.Ships.Any(s => s.Spotter > 0 || s.FlakReach > 0), "an ordinary fight has neither");
+        }
     }
 }

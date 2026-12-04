@@ -16,6 +16,7 @@ namespace Silence.Core.Open
         /// </summary>
         public static bool Fire(OpenBattle b, OpenShip ship)
         {
+            b.PicketFlak(ship);
             bool fired = FireGuns(b, ship);
             // a carrier launches its craft when its decks are ready
             if (ship.LaunchWait > 0) ship.LaunchWait--;
@@ -61,6 +62,7 @@ namespace Silence.Core.Open
             {
                 ship.IntentTargetId = t.Id;
                 ship.IntentText = $"{w.Name} {w.Damage}";
+                b.Spot(ship, t);
                 return;
             }
             bool launch = ship.Launches > 0 && ship.LaunchWait == 0;

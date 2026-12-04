@@ -141,6 +141,10 @@ namespace Silence.Core.Run
                     while (r.Officers.Any(o => o.Wounded) && r.Scrap >= c.Config.HealOfficerCost + 20 && RunRules.HealOfficer(r, c) == null) { }
                     if (RunRules.ConcordAhead(r) && r.Scrap >= c.Config.SabotageCost + 20) RunRules.Sabotage(r, c);
                     while (r.Ordinals <= r.MaxOrdinals - c.Config.OrdinalsPerPurchase && RunRules.BuyOrdinals(r, c) == null) { }
+                    // with scrap to spare, one upgrade from the yard (a field run)
+                    int up = r.Shop.Picks.FindIndex(p => p.Kind == "upgrade" && p.Upgrade == "damage");
+                    if (up < 0) up = r.Shop.Picks.FindIndex(p => p.Kind == "upgrade");
+                    if (up >= 0 && r.Scrap >= r.Shop.PickPrices[up] + 20) RunRules.BuyPick(r, c, up);
                     RunRules.LeaveShipyard(r, c);
                     break;
             }

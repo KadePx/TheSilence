@@ -137,7 +137,7 @@
   "sectors": 2,
   "sectorHullPercent": 0,
   "sectorDamage": 0,
-  "fieldEnemyDamagePercent": 190,
+  "fieldEnemyDamagePercent": 175,
   "fieldEnemyHullPercent": 160,
   "sectorRepairPercent": 100,
   "edictPenaltyOrdinals": 4

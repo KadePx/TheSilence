@@ -134,7 +134,21 @@ namespace Silence.Core.Run
                 OpenShip lead = null;
                 foreach (var s in b.Ships)
                     if (s.Side == OpenSide.Enemy && !s.IsCraft && (lead == null || s.IsCommander && !lead.IsCommander || s.IsCommander == lead.IsCommander && s.MaxHull > lead.MaxHull)) lead = s;
-                if (lead != null) lead.Weapons.Add(signature);
+                if (lead != null)
+                {
+                    lead.Weapons.Add(signature);
+                    // and it spots for its fleet: the ship it means to fire on is Marked
+                    lead.Spotter = nemesisFight || enc.Tier == 3 ? 2 : 1;
+                }
+                // its smallest consort is the picket: flak against your craft and salvoes
+                OpenShip picket = null;
+                foreach (var s in b.Ships)
+                    if (s.Side == OpenSide.Enemy && !s.IsCraft && s != lead && (picket == null || s.MaxHull < picket.MaxHull)) picket = s;
+                if (picket != null)
+                {
+                    picket.FlakReach = 4 * OpenMath.Span;
+                    picket.FlakDamage = 1;
+                }
             }
 
             // ---- the field: the encounter's rock and debris, scattered clear of every start
@@ -359,7 +373,6 @@ namespace Silence.Core.Run
         /// <summary>Apply the run's upgrades to a ship's weapon, and say what it does now.</summary>
         static void Upgrade(OpenCard a, RunState r, DeckCard card)
         {
-            if (a.Weapon == null || a.Kind != OpenKind.Fire) return;
             bool any = false;
             foreach (var u in r.Upgrades)
             {
@@ -371,9 +384,29 @@ namespace Silence.Core.Run
                     case "range": a.Weapon.Range += 2 * OpenMath.Span; break;
                     case "cool": a.Heat = Math.Max(0, a.Heat - 1); break;
                     case "stacks": a.Weapon.Stacks += 1; break;
+                    case "amount": a.Amount += 1; break;
+                    case "reach": a.Reach += 2 * OpenMath.Span; break;
+                    case "quick": a.Cooldown = Math.Max(1, a.Cooldown - 1); break;
                 }
             }
-            if (any) a.Text = GunText(a);
+            if (any) a.Text = a.Kind == OpenKind.Fire && a.Weapon != null ? GunText(a) : PlainText(a);
+        }
+
+        /// <summary>What an ability that is not a weapon does, written from its numbers (so an upgraded one says what it does now).</summary>
+        public static string PlainText(OpenCard a)
+        {
+            string heat = a.Heat > 0 ? $" +{a.Heat} Heat." : "";
+            string rest = a.Cooldown <= 0 ? "" : a.Cooldown == 1 ? " Rests a turn." : a.Cooldown == 2 ? " Rests two turns." : $" Rests {a.Cooldown} turns.";
+            switch (a.Kind)
+            {
+                case OpenKind.Shields: return $"+{a.Amount} shields until your next turn.{heat}{rest}";
+                case OpenKind.Vent: return $"Remove {a.Amount} Heat.{rest}";
+                case OpenKind.Brace: return $"+{a.Amount} armor on every arc until your next turn.{heat}{rest}";
+                case OpenKind.Repair: return $"Mend {a.Amount} hull on this ship and every ship of yours within {a.Reach / 1000} spans.{heat}{rest}";
+                case OpenKind.Flak: return $"Flak: {a.Amount} dmg to every enemy craft within {a.Reach / 1000} spans, and every salvo there is shot down.{heat}{rest}";
+                case OpenKind.Burn: return $"Move {a.Amount} spans further this turn.{heat}";
+                default: return a.Text;
+            }
         }
 
         /// <summary>What a weapon does, written from its numbers (so an upgraded gun says what it does now).</summary>
