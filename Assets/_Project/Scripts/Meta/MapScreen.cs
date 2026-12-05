@@ -204,7 +204,7 @@ namespace Silence.Meta
             y = EdictPanel(y);
             y = OfficerPanel(y);
             y = RelicShelf(y);
-            Ui.Btn(fleetRoot, run.Field ? $"Abilities and orders - {FieldCards().Count}" : $"Deck - {run.Deck.Count} cards", 0, y, FleetW, 40, ShowDeck, 16);
+            Ui.Btn(fleetRoot, run.Field ? $"Fleet and hold - {run.Hold.Count}" : $"Deck - {run.Deck.Count} cards", 0, y, FleetW, 40, ShowDeck, 16);
             y += 50;
 
             // The journal: only the last few lines, and only once there is something to say.
@@ -537,6 +537,11 @@ namespace Silence.Meta
 
         void ShowDeck()
         {
+            if (run.Field)
+            {
+                ShowFleet();
+                return;
+            }
             var d = OpenDialog(1880, 1040, 0.8f);
             if (run.Field)
             {

@@ -207,7 +207,7 @@ namespace Silence.Core.Run
             if (socket < 0 || socket >= hull.Hardpoints.Count) return "no such hardpoint";
             string size = SizeOf(item.Card);
             if (!Fits(size, hull.Hardpoints[socket]))
-                return $"A {SizeName(size).ToLowerInvariant()} {(size == System ? "system" : "weapon")} does not fit a {SizeName(hull.Hardpoints[socket]).ToLowerInvariant()} hardpoint.";
+                return $"A {SizeName(size).ToLowerInvariant()} {(size == System ? "system" : "weapon")} does not fit a {SizeName(hull.Hardpoints[socket]).ToLowerInvariant()} hardpoint";
             var (fromShip, fromSocket) = Where(r, itemId);
             if (fromShip >= 0) r.Ships[fromShip].Fit[fromSocket] = -1;
             r.Ships[ship].Fit[socket] = itemId;
