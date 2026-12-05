@@ -276,7 +276,8 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load();
             var r = AtFirstBattle(c);
-            r.Deck.Add(new DeckCard("ion_lance", 0));
+            var ion = Fleet.Add(r, c, "ion_lance", 0);
+            Assert.IsNull(Fleet.Mount(r, c, ion.Id, 0, 1));
             var flag = FieldBattle.Build(r, c).Ships.First(s => s.Flagship);
             var lance = flag.Abilities.Single(a => a.Name == "Ion Lance");
             Assert.AreEqual(OpenDamage.Ion, lance.Weapon.Type);

@@ -81,6 +81,14 @@ namespace Silence.Data
         [Serializable] class OfficerDto { public string id, name, role, text; public int repairBonus, weaponBonus, craftBonus, firstTurnDraw, crewPerVictory, shieldBonus; }
         [Serializable] class MotionDto { public string id, name, text; public int cost, hull, scrap, craft, rivalsBack, crew; public bool officer, healOfficers; }
 
+        [Serializable]
+        class HullDto
+        {
+            public string id, name, unit, @class, text, unlock;
+            public string[] hardpoints, maneuvers;
+            public bool starter;
+        }
+
         [Serializable] class RewardDto { public string card; public int ship; public string requiresModule; public int weight; public int price; }
 
         [Serializable]
@@ -106,7 +114,7 @@ namespace Silence.Data
             public bool rewardRelic;
         }
 
-        [Serializable] class RunDto { public EdictDto[] edicts; public FactionDto faction; public ConfigDto config; public ModuleDto[] modules; public RewardDto[] rewards; public OfficerDto[] officers; public MotionDto[] motions; }
+        [Serializable] class RunDto { public EdictDto[] edicts; public FactionDto faction; public ConfigDto config; public ModuleDto[] modules; public HullDto[] hulls; public RewardDto[] rewards; public OfficerDto[] officers; public MotionDto[] motions; }
 
         static void ReadRun(string json, RunContent content)
         {
@@ -180,6 +188,13 @@ namespace Silence.Data
                     Id = m.id, Slot = m.slot, Name = m.name, Text = m.text, Cards = new List<string>(m.cards),
                     Hull = m.hull, HeatCap = m.heatCap, MaxSpeed = m.maxSpeed, Shields = m.shields, ArmorFore = m.armorFore, FieldOnly = m.fieldOnly,
                 });
+            if (dto.hulls != null)
+                foreach (var h in dto.hulls)
+                    content.Hulls.Add(new HullDef
+                    {
+                        Id = h.id, Name = h.name ?? h.id, Unit = h.unit ?? "", Class = h.@class ?? "", Text = h.text ?? "", Unlock = h.unlock ?? "",
+                        Hardpoints = new List<string>(h.hardpoints ?? new string[0]), Maneuvers = new List<string>(h.maneuvers ?? new string[0]), Starter = h.starter,
+                    });
             foreach (var r in dto.rewards)
                 content.Rewards.Add(new RewardCard { Card = r.card, Ship = r.ship, RequiresModule = r.requiresModule ?? "", Weight = r.weight, Price = r.price });
         }

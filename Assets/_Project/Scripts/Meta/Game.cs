@@ -59,6 +59,8 @@ namespace Silence.Meta
                 try
                 {
                     Run = RunJson.FromJson(File.ReadAllText(SavePath));
+                    // a save from before the hold: give its ships hulls and its weapons a place
+                    Silence.Core.Run.Fleet.Ensure(Run, Content);
                     return Run;
                 }
                 catch (Exception e)

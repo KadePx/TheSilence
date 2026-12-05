@@ -20,6 +20,9 @@ namespace Silence.Core.Run
         public int Hull;
         public int MaxHull;
         public bool Alive = true;
+        /// <summary>Field runs: the hull it is (<see cref="HullDef"/>), and the item fitted to each hardpoint (-1: empty).</summary>
+        public string HullId = "";
+        public List<int> Fit = new List<int>();
     }
 
     /// <summary>A card in the run deck: the card id and the ship that provides it (-1 for junk).</summary>
@@ -68,6 +71,8 @@ namespace Silence.Core.Run
         public int Ship;
         /// <summary>For an upgrade: "damage", "range", "cool" or "stacks".</summary>
         public string Upgrade = "";
+        /// <summary>For an upgrade on a field run: the item in the hold it improves.</summary>
+        public int Item = -1;
     }
 
     /// <summary>An upgrade a ship's weapon carries for the rest of the run (field battles).</summary>
@@ -223,8 +228,11 @@ namespace Silence.Core.Run
         public NemesisState Nemesis = new NemesisState();
         /// <summary>Relic ids held. Their effects are numbers in the relic definitions.</summary>
         public List<string> Relics = new List<string>();
-        /// <summary>Weapon upgrades taken as rewards on a field run.</summary>
+        /// <summary>Weapon upgrades taken as rewards on a field run before the hold (each now lives on its item).</summary>
         public List<AbilityUpgrade> Upgrades = new List<AbilityUpgrade>();
+        /// <summary>Field runs: every weapon and system the fleet owns, fitted or loose (<see cref="Fleet"/>).</summary>
+        public List<ItemState> Hold = new List<ItemState>();
+        public int NextItem;
         /// <summary>The reply given to the commander's hail, applied to the pending battle.</summary>
         public string PendingHail = "";
         /// <summary>What the last jump cost or ran into (mines, a rough lane), for the map to show once.</summary>

@@ -142,7 +142,7 @@
   "sectorHullPercent": 0,
   "sectorDamage": 0,
   "fieldEnemyDamagePercent": 175,
-  "fieldEnemyHullPercent": 160,
+  "fieldEnemyHullPercent": 155,
   "sectorRepairPercent": 100,
   "edictPenaltyOrdinals": 4
  },
@@ -387,6 +387,45 @@
    "shields": 0,
    "armorFore": 0,
    "fieldOnly": true
+  }
+ ],
+ "hulls": [
+  {
+   "id": "sentence",
+   "name": "Sentence-class lance cruiser",
+   "unit": "flagship",
+   "class": "Cruiser",
+   "starter": true,
+   "unlock": "",
+   "text": "The Prime's line cruiser: a spinal lance down the keel and batteries along both flanks.",
+   "hardpoints": [
+    "L",
+    "M",
+    "M",
+    "S",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ]
+  },
+  {
+   "id": "blade",
+   "name": "Blade",
+   "unit": "escort",
+   "class": "Escort",
+   "starter": false,
+   "unlock": "",
+   "text": "A needle hull with one flank battery: fast, cheap, and meant to die for the line.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ]
   }
  ],
  "rewards": [

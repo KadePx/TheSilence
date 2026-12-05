@@ -157,8 +157,8 @@
   "sectors": 2,
   "sectorHullPercent": 0,
   "sectorDamage": 0,
-  "fieldEnemyDamagePercent": 130,
-  "fieldEnemyHullPercent": 110,
+  "fieldEnemyDamagePercent": 120,
+  "fieldEnemyHullPercent": 100,
   "sectorRepairPercent": 100
  },
  "modules": [
@@ -371,6 +371,46 @@
    "shields": 0,
    "armorFore": 0,
    "fieldOnly": true
+  }
+ ],
+ "hulls": [
+  {
+   "id": "long_promise",
+   "name": "Long Promise",
+   "unit": "con_flagship",
+   "class": "Carrier",
+   "starter": true,
+   "unlock": "",
+   "text": "The Concord's trimaran: a mass driver on the centre hull, hangars and drone bays in the outriggers.",
+   "hardpoints": [
+    "L",
+    "M",
+    "S",
+    "S",
+    "X",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ]
+  },
+  {
+   "id": "skiff",
+   "name": "Skiff",
+   "unit": "con_escort",
+   "class": "Escort",
+   "starter": false,
+   "unlock": "",
+   "text": "One hull and one small outrigger, built by whoever had the parts.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ]
   }
  ],
  "rewards": [

@@ -516,9 +516,24 @@ namespace Silence.Meta
         /// A field run's deck as it plays: each ship's abilities and the fleet's orders, a card once however many copies,
         /// without junk (not drawn on the field) or cards that have no field version.
         /// </summary>
-        List<DeckCard> FieldCards() => run.Deck
-            .Where(c => { var def = PaperCards.Get(c.Card); return !def.IsJunk && Silence.Core.Run.FieldBattle.Version(def) != null; })
-            .GroupBy(c => (c.Card, c.Ship)).Select(g => g.First()).ToList();
+        /// <summary>Where an item is, with its mark first once it has one (the footer is short).</summary>
+        static string Marked(Silence.Core.Run.ItemState item, string where) => item.Upgrades.Count > 0 ? $"{Silence.Core.Run.Fleet.Mark(item)} {where}" : where;
+
+        List<(CardDef def, int ship, string source, Silence.Core.Open.OpenCard v)> FieldCards()
+        {
+            var list = new List<(CardDef, int, string, Silence.Core.Open.OpenCard)>();
+            foreach (var (ship, _, item) in Silence.Core.Run.Fleet.Fitted(run))
+                list.Add((PaperCards.Get(item.Card), ship, Marked(item, run.Ships[ship].Name), Silence.Core.Run.Fleet.Ability(item)));
+            foreach (var item in Silence.Core.Run.Fleet.Loose(run))
+                list.Add((PaperCards.Get(item.Card), 98, Marked(item, "In the hold"), Silence.Core.Run.Fleet.Ability(item)));
+            foreach (var id in run.Deck.Select(c => c.Card).Distinct())
+            {
+                var def = PaperCards.Get(id);
+                var order = def.IsJunk ? null : Silence.Core.Run.FieldBattle.Order(def);
+                if (order != null) list.Add((def, 99, "Fleet order", order));
+            }
+            return list;
+        }
 
         void ShowDeck()
         {
@@ -526,7 +541,7 @@ namespace Silence.Meta
             if (run.Field)
             {
                 Ui.Heading(d, $"Abilities and orders - {FieldCards().Count}", 32, 36, 26, 1200, 36);
-                Ui.Body(d, "Each ship's modules give it abilities, paid for with its actions; the rest are fleet orders, paid for with command. Two copies of a card are one ability. Lose a ship and its abilities go with it.", 16, 38, 70, 1500, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+                Ui.Body(d, "Each ship's abilities are the weapons and systems fitted to its hardpoints, paid for with its actions; what does not fit waits in the hold. The rest are fleet orders, paid for with command. Lose a ship and what it carries goes with it.", 16, 38, 70, 1500, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             }
             else
             {
@@ -534,7 +549,26 @@ namespace Silence.Meta
                 Ui.Body(d, "Every card comes from a ship. Lose the ship and its cards go with it.", 16, 38, 70, 1200, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             }
             Ui.Btn(d, "Close", 1690, 26, 150, 48, Refresh, 16);
-            var cards = (run.Field ? FieldCards() : run.Deck).OrderBy(c => c.Ship < 0 ? 2 : c.Ship).ThenBy(c => PaperCards.Get(c.Card).Type).ThenBy(c => c.Card).ToList();
+            if (run.Field)
+            {
+                var entries = FieldCards().OrderBy(e => e.ship).ThenBy(e => e.def.Type).ToList();
+                int per = 8, rowsF = Mathf.Max(1, (entries.Count + per - 1) / per);
+                float cwF = CardView.W + 6, topF = 104, roomF = 1040 - topF - 26 - CardView.H;
+                float stepF = rowsF <= 1 ? 0 : Mathf.Min(CardView.H + 10, Mathf.Floor(roomF / (rowsF - 1)));
+                float xF = Mathf.Round((1880 - per * cwF) / 2f);
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    var (def, ship, source, v) = entries[i];
+                    string unit = UnitLibrary.Get(ship >= 0 && ship < run.Ships.Count ? run.Ships[ship].Unit : content.Faction.FlagshipUnit).Id;
+                    string art = def.Type == CardType.Hangar ? UnitLibrary.Get(content.Faction.CraftUnit).Id + "_E"
+                        : ArtLibrary.Instance.Sprite(unit + "_E128") != null ? unit + "_E128" : unit + "_E";
+                    var view = CardView.Create(d, def, source, art, v.Cost, v.Text, normalCost: v.Cost);
+                    view.Rect.anchoredPosition = new Vector2(Mathf.Round(xF + (i % per) * cwF + CardView.W / 2f), -Mathf.Round(topF + (i / per) * stepF + CardView.H));
+                    view.Hovered = vv => vv.transform.SetAsLastSibling();
+                }
+                return;
+            }
+            var cards = run.Deck.OrderBy(c => c.Ship < 0 ? 2 : c.Ship).ThenBy(c => PaperCards.Get(c.Card).Type).ThenBy(c => c.Card).ToList();
             const int perRow = 8;
             int rows = Mathf.Max(1, (cards.Count + perRow - 1) / perRow);
             float cw = CardView.W + 6, top = 104, room = 1040 - top - 26 - CardView.H;

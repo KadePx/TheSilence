@@ -57,6 +57,8 @@ namespace Silence.Core.Run
                 r.Flagship.Hull += m.Hull;
             }
             r.Deck.AddRange(cfg.StarterCards);
+            // the fleet's hulls and hold, for a field run (the hex board reads the deck)
+            Fleet.Ensure(r, c);
 
             r.Approval = c.Faction.StartApproval;
             foreach (string id in c.Faction.StarterOfficers) r.Officers.Add(new OfficerState { Id = c.Officer(id).Id });
@@ -1110,6 +1112,19 @@ namespace Silence.Core.Run
         public static List<RewardPick> UpgradeOptions(RunState r)
         {
             var list = new List<RewardPick>();
+            if (r.Field && r.Hold.Count > 0)
+            {
+                // on a field run: the weapons and systems the living ships carry, up to Mk III each
+                foreach (var (ship, _, item) in Fleet.Fitted(r))
+                {
+                    if (item.Upgrades.Count >= Fleet.MaxUpgrades) continue;
+                    var a = Fleet.Ability(item, false);
+                    foreach (string kind in UpgradeKinds)
+                        if (UpgradeFits(a, kind) && !item.Upgrades.Contains(kind))
+                            list.Add(new RewardPick { Kind = "upgrade", Id = item.Card, Ship = ship, Item = item.Id, Upgrade = kind });
+                }
+                return list;
+            }
             var seen = new HashSet<(string, int)>();
             foreach (var d in r.Deck)
             {
@@ -1128,6 +1143,7 @@ namespace Silence.Core.Run
         /// </summary>
         static List<RewardPick> FieldPicks(RunState r, RunContent c, Pcg32 rng, int count)
         {
+            Fleet.Ensure(r, c);
             var picks = new List<RewardPick>();
             var modules = new List<ModuleDef>();
             for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
@@ -1136,7 +1152,7 @@ namespace Silence.Core.Run
             var card = PickCards(r, c, rng, c.Rewards.Count).FirstOrDefault(x =>
             {
                 var def = PaperCards.Get(x.Card);
-                return FieldBattle.Order(def) != null || !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship);
+                return FieldBattle.Order(def) != null || (Fleet.IsItem(x.Card) ? !Fleet.Has(r, x.Card) : !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship));
             });
             if (card != null) picks.Add(new RewardPick { Kind = "card", Id = card.Card, Ship = card.Ship });
             var upgrades = Shuffled(UpgradeOptions(r), rng);
@@ -1144,7 +1160,7 @@ namespace Silence.Core.Run
             foreach (var u in upgrades)
             {
                 if (picks.Count >= count) break;
-                if (!picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship)) picks.Add(u);
+                if (!picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship && p.Item == u.Item)) picks.Add(u);
             }
             return picks;
         }
@@ -1179,7 +1195,9 @@ namespace Silence.Core.Run
                 case "upgrade":
                 {
                     var def = PaperCards.Get(p.Id);
-                    var now = FieldBattle.Version(r, new DeckCard(p.Id, p.Ship));
+                    var held = p.Item >= 0 ? Fleet.Item(r, p.Item) : null;
+                    var now = held != null ? Fleet.Ability(held) : FieldBattle.Version(r, new DeckCard(p.Id, p.Ship));
+                    if (held != null) ship = $"{ship}, {Fleet.Mark(held)} to {(held.Upgrades.Count + 1 >= 2 ? "Mk III" : "Mk II")}";
                     string what;
                     switch (p.Upgrade)
                     {
@@ -1217,14 +1235,33 @@ namespace Silence.Core.Run
                     int slot = c.Config.Slots.IndexOf(m.Slot);
                     if (slot < 0 || slot >= r.Modules.Count) return "no such slot";
                     Refit(r, c, m, slot);
+                    if (r.Field)
+                    {
+                        // on a field run the refit's weapons join the hold, and are fitted wherever there is room
+                        Fleet.Ensure(r, c);
+                        foreach (string card in m.Cards.Distinct().Where(Fleet.IsItem)) Fleet.Add(r, c, card, FlagshipIndex);
+                    }
                     break;
                 }
                 case "upgrade":
-                    r.Upgrades.Add(new AbilityUpgrade { Ship = p.Ship, Card = p.Id, Kind = p.Upgrade });
-                    r.Journal.Add($"Upgraded: {Describe(r, c, p).title}.");
+                {
+                    var held = p.Item >= 0 ? Fleet.Item(r, p.Item) : null;
+                    if (held != null)
+                    {
+                        if (held.Upgrades.Count >= Fleet.MaxUpgrades) return "it is already Mk III";
+                        r.Journal.Add($"Upgraded: {Describe(r, c, p).title}.");
+                        held.Upgrades.Add(p.Upgrade);
+                    }
+                    else
+                    {
+                        r.Upgrades.Add(new AbilityUpgrade { Ship = p.Ship, Card = p.Id, Kind = p.Upgrade });
+                        r.Journal.Add($"Upgraded: {Describe(r, c, p).title}.");
+                    }
                     break;
+                }
                 default:
-                    r.Deck.Add(new DeckCard(p.Id, p.Ship));
+                    if (r.Field && Fleet.IsItem(p.Id)) Fleet.Add(r, c, p.Id, p.Ship);
+                    else r.Deck.Add(new DeckCard(p.Id, p.Ship));
                     break;
             }
             return null;
@@ -1454,8 +1491,9 @@ namespace Silence.Core.Run
             if (r.Field)
             {
                 // the yard sells what a won battle offers: two abilities or orders the fleet lacks, and two upgrades
+                Fleet.Ensure(r, c);
                 foreach (var x in PickCards(r, c, rng, c.Rewards.Count)
-                    .Where(x => FieldBattle.Order(PaperCards.Get(x.Card)) != null || !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship)).Take(2))
+                    .Where(x => FieldBattle.Order(PaperCards.Get(x.Card)) != null || (Fleet.IsItem(x.Card) ? !Fleet.Has(r, x.Card) : !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship))).Take(2))
                 {
                     shop.Picks.Add(new RewardPick { Kind = "card", Id = x.Card, Ship = x.Ship });
                     shop.PickPrices.Add(x.Price);
@@ -1463,7 +1501,7 @@ namespace Silence.Core.Run
                 foreach (var u in Shuffled(UpgradeOptions(r), rng))
                 {
                     if (shop.Picks.Count >= 4) break;
-                    if (shop.Picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship)) continue;
+                    if (shop.Picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship && p.Item == u.Item)) continue;
                     shop.Picks.Add(u);
                     shop.PickPrices.Add(c.Config.UpgradeCost);
                 }

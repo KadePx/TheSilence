@@ -84,6 +84,25 @@ namespace Silence.Core.Run
         public bool FieldOnly;
     }
 
+    /// <summary>A hull a ship of the fleet can be: its unit (stats and art), its hardpoints, and the manoeuvres it comes with.</summary>
+    public sealed class HullDef
+    {
+        public string Id = "";
+        public string Name = "";
+        public string Unit = "";
+        /// <summary>Escort, Frigate, Destroyer, Cruiser, Battleship or Carrier.</summary>
+        public string Class = "";
+        public string Text = "";
+        /// <summary>"S", "M", "L" or "X" (a system), in the order the fleet screen shows them.</summary>
+        public List<string> Hardpoints = new List<string>();
+        /// <summary>Its own manoeuvre cards (every hull can also burn, brace and guard).</summary>
+        public List<string> Maneuvers = new List<string>();
+        /// <summary>Can begin a run.</summary>
+        public bool Starter;
+        /// <summary>What unlocks it, in words; empty when it is open from the start.</summary>
+        public string Unlock = "";
+    }
+
     public sealed class RewardCard
     {
         public string Card;
@@ -346,6 +365,7 @@ namespace Silence.Core.Run
         public List<EncounterDef> Encounters = new List<EncounterDef>();
         public List<EventDef> Events = new List<EventDef>();
         public List<ModuleDef> Modules = new List<ModuleDef>();
+        public List<HullDef> Hulls = new List<HullDef>();
         public List<RewardCard> Rewards = new List<RewardCard>();
         public List<RelicDef> Relics = new List<RelicDef>();
         public List<NemesisDef> Nemeses = new List<NemesisDef>();

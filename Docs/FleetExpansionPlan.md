@@ -207,7 +207,7 @@ Unlocks are permanent and shown on the faction's page in the menu, with the goal
 
 ## Decisions needed
 
-1. **Weapons in a hold, fitted freely by size** (this plan) or **weapons bound to the hull's modules** as now. The hold is what makes refitting visible; it also means a module refit stops being a reward type and becomes "a new weapon in the hold".
+1. ~~Weapons in a hold or bound to modules~~ **Decided (Dec 5): a hold.** Phase 1 is in: hulls with hardpoints (`HullDef` in each run file), the hold (`Fleet`, `RunState.Hold`), upgrades on items up to Mk III, and old saves move over on load. A refit taken as salvage still swaps the module (for its hull stats) and puts its weapons in the hold.
 2. **Starter choice:** pick one of three from the unlocked pool (this plan), or one fully random capital.
 3. **Fleet cap:** 3 / 4–5 / 6 by sector, or a different curve.
 4. **Chorus unlock:** after the first win (the spec), or open from the start.

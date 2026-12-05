@@ -183,25 +183,31 @@ namespace Silence.Core.Run
             OpenContent.Scatter(b, seed, Math.Min(8, wrecks + 1), Math.Min(20, rocks + 8));
             if (hazard == "nebula") Clouds(b, seed);
 
-            // ---- what each ship can do: its cards become abilities, and every hull can burn, brace and guard
+            // ---- what each ship can do: the weapons and systems fitted to its hardpoints, its hull's manoeuvres, and
+            // every hull can burn, brace and guard. Orders in the deck go to the fleet.
+            Fleet.Ensure(r, c);
             var orders = new List<OpenCard>();
             foreach (var s in mine)
             {
-                var given = new HashSet<string>();
+                var ship = r.Ships[s.Slot];
                 foreach (var card in r.Deck.Where(d => d.Ship == s.Slot))
                 {
                     var def = Card(card.Card);
-                    if (def == null || def.IsJunk) continue;
-                    var order = Order(def);
-                    if (order != null) { orders.Add(order); continue; }
-                    var a = Ability(def);
-                    if (a == null || !given.Add(a.Name)) continue;
-                    Upgrade(a, r, card);
+                    var order = def == null || def.IsJunk ? null : Order(def);
+                    if (order != null) orders.Add(order);
+                }
+                foreach (int id in ship.Fit)
+                {
+                    var item = id >= 0 ? Fleet.Item(r, id) : null;
+                    var a = item != null ? Fleet.Ability(item) : null;
+                    if (a == null) continue;
                     if (s.Flagship && a.Weapon != null) a.Weapon.Damage += fit.Sum(o => o.WeaponBonus);
                     if (a.Kind == OpenKind.Repair) a.Amount += fit.Sum(o => o.RepairBonus);
                     b.Grant(s, a);
                 }
-                foreach (var a in new[] { OpenContent.Burn(), OpenContent.Brace(), OpenContent.Guard() })
+                var given = new HashSet<string>();
+                foreach (var a in Fleet.HullOf(c, ship).Maneuvers.Select(m => Ability(Card(m))).Where(a => a != null)
+                    .Concat(new[] { OpenContent.Burn(), OpenContent.Brace(), OpenContent.Guard() }))
                     if (given.Add(a.Name)) b.Grant(s, a);
             }
             foreach (var o in r.Deck.Where(d => d.Ship < 0 || d.Ship >= r.Ships.Count).Select(d => Card(d.Card)).Where(d => d != null && !d.IsJunk))
@@ -398,13 +404,17 @@ namespace Silence.Core.Run
 
         /// <summary>Apply the run's upgrades to a ship's weapon, and say what it does now.</summary>
         static void Upgrade(OpenCard a, RunState r, DeckCard card)
+            => Upgrade(a, r.Upgrades.Where(u => u.Ship == card.Ship && u.Card == card.Card).Select(u => u.Kind));
+
+        /// <summary>Apply upgrades of these kinds to an ability (those that fit it), and say what it does now.</summary>
+        public static void Upgrade(OpenCard a, IEnumerable<string> kinds)
         {
             bool any = false;
-            foreach (var u in r.Upgrades)
+            foreach (string kind in kinds)
             {
-                if (u.Ship != card.Ship || u.Card != card.Card || !RunRules.UpgradeFits(a, u.Kind)) continue;
+                if (!RunRules.UpgradeFits(a, kind)) continue;
                 any = true;
-                switch (u.Kind)
+                switch (kind)
                 {
                     case "damage": a.Weapon.Damage += 1; break;
                     case "range": a.Weapon.Range += 2 * OpenMath.Span; break;
