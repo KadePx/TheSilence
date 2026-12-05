@@ -27,6 +27,25 @@ namespace Silence.Core.Open
                 ship.LaunchWait = ship.LaunchEvery;
                 fired = true;
             }
+            // a minelayer drops one astern when a ship of yours is close enough to come after it
+            if (ship.MineEvery > 0 && ship.MineWeapon != null)
+            {
+                if (ship.MineWait > 0) ship.MineWait--;
+                else
+                {
+                    var near = Nearest(b, ship);
+                    var spot = b.MineSpot(ship);
+                    bool crowded = false;
+                    foreach (var m in b.Missiles)
+                        if (m.Alive && m.Mine && OpenMath.Dist(m.Pos, spot) < 3000) crowded = true;
+                    if (near != null && !crowded && OpenMath.Dist(ship.Pos, near.Pos) <= 14000)
+                    {
+                        b.LayMine(ship, ship.MineWeapon);
+                        ship.MineWait = ship.MineEvery - 1;
+                        fired = true;
+                    }
+                }
+            }
             if (ship.Reload > 0) ship.Reload--;
             if (ship.Reload > 0) return fired;
             foreach (var w in ship.Weapons)
@@ -266,6 +285,7 @@ namespace Silence.Core.Open
             {
                 bool stay = at == s.Pos;
                 if (!stay && b.PathTo(s, s.Pos, at) != Stop.None) continue;
+                if (!stay && b.MineOnPath(s, s.Pos, at)) continue; // it sees the ring as you do
                 int from = stay ? s.StartHeading : OpenMath.Bearing(s.Pos, at);
                 for (int off = -limit; off <= limit; off += OpenMath.HeadingStep)
                 {

@@ -1017,11 +1017,13 @@ namespace Silence.View
             if (movePreview == null) return;
             var to = movePreview.Value;
             var stop = battle.PathTo(s, s.Pos, new Vec(Mathf.RoundToInt(to.x), Mathf.RoundToInt(to.y)));
-            var col = stop == Stop.None ? Color.white : Skin.Bad;
+            // a move that would set a mine off is allowed, and drawn as the risk it is
+            bool mined = stop == Stop.None && battle.MineOnPath(s, s.Pos, new Vec(Mathf.RoundToInt(to.x), Mathf.RoundToInt(to.y)));
+            var col = stop != Stop.None ? Skin.Bad : mined ? Skin.Warn : Color.white;
             under.Dashed(P(c), P(to), 2f, col, 8f, 6f);
             Ring(under, to, s.Radius, col, 2f, 2);
             float spans = (to - c).magnitude / 1000f;
-            Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 22f), stop == Stop.None ? $"MOVE {spans:0.#} SPANS  -  CLICK"
+            Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 22f), mined ? $"MOVE {spans:0.#} SPANS  -  SETS OFF A MINE" : stop == Stop.None ? $"MOVE {spans:0.#} SPANS  -  CLICK"
                 : stop == Stop.Wreck ? "WRECKAGE IN THE WAY" : stop == Stop.Edge ? "OFF THE FIELD" : stop == Stop.Ship ? "AN ENEMY IN THE WAY" : "ONE OF YOURS IS THERE", col);
         }
 
@@ -1781,7 +1783,8 @@ namespace Silence.View
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
-                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}."))
+                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}." + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "")))
+                    + (e.MineEvery > 0 && e.MineWeapon != null ? $"  Minelayer: every {e.MineEvery} turns it lays a Mine astern, {e.MineWeapon.Damage} dmg to every ship within {e.MineWeapon.Blast / 1000} spans of it." : "")
                     + (e.FlakReach > 0 ? $"  Flak: each turn it shoots down one salvo and hits every craft within {e.FlakReach / 1000} spans." : "")
                     + (e.Spotter > 0 ? $"  Spotter: every third turn the ship it aims at is Marked {e.Spotter}." : "")
                     + "  It fires first, then moves to the ring it shows.";
@@ -2888,7 +2891,7 @@ namespace Silence.View
                 "The enemy. When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do, then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
                 "Range and focus. A gun inside a third of its range is point blank, +2; past two thirds it is at long range, -1. Every hit on a ship after the first in a turn does +1. A ship that has not moved reaches a span further; one that moved its whole ring is evading, +1 armor until its next turn.\n\n" +
                 "Breaches, marks and flak. A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there. In an elite, gate or nemesis fight the enemy has both: its lead ship marks the ship it aims at every third turn, and its smallest ship is a picket whose flak takes one of your salvoes a turn and hits your craft within 5 spans.\n\n" +
-                "Ordnance. A salvo flies a set distance each turn and homes in; a wreck or rock in its path stops it. A Seeker steers round them, and takes the nearest enemy if its target is gone. A cluster torpedo Bursts where it lands: every other ship within 3 spans is hit, yours too. A Mine is laid astern and waits: it goes off when an enemy ship's move passes within 2 spans, and hits every ship near it. Craft do not set mines off. Flak and a ship on guard stop salvoes.\n\n" +
+                "Ordnance. A salvo flies a set distance each turn and homes in; a wreck or rock in its path stops it. A Seeker steers round them, and takes the nearest enemy if its target is gone. A cluster torpedo Bursts where it lands: every other ship within 3 spans is hit, yours too. A Mine is laid astern and waits: it goes off when an enemy ship's move passes within 2 spans, and hits every ship near it. Craft do not set mines off. At a gate, or against a commander, the enemy brings its own: seeker and cluster torpedoes, and a picket that lays mines astern. A move that would set one off is drawn in orange. Flak and a ship on guard stop salvoes.\n\n" +
                 "Fire and ion. Plasma past the shields leaves a ship Burning: it loses that much hull as each of its turns begins, 1 less each time; Vent Plasma or repairs put it out. Ion takes shields, not hull, and leaves a ship Ionised: no shields come back while it lasts, and a ship of yours has an action fewer. Only an elite's lead ship, a gate's or a nemesis uses either on you. A lance ignores armor.";
             Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 500);
         }

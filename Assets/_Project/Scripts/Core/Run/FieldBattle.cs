@@ -149,6 +149,32 @@ namespace Silence.Core.Run
                     picket.FlakReach = 4 * OpenMath.Span;
                     picket.FlakDamage = 1;
                 }
+                // its torpedoes are seekers; at a gate, or under a commander, the lead ship's burst and the picket lays mines
+                bool hardest = nemesisFight || enc.Tier == 3;
+                foreach (var s in b.Ships)
+                {
+                    if (s.Side != OpenSide.Enemy || s.IsCraft) continue;
+                    foreach (var w in s.Weapons)
+                    {
+                        if (!w.Missile) continue;
+                        if (hardest && s == lead)
+                        {
+                            w.Name = "Cluster torpedoes";
+                            w.Blast = 3 * OpenMath.Span;
+                            w.BlastDamage = 2;
+                        }
+                        else
+                        {
+                            w.Name = "Seeker torpedoes";
+                            w.Seeker = true;
+                        }
+                    }
+                }
+                if (hardest && picket != null)
+                {
+                    picket.MineEvery = 3;
+                    picket.MineWeapon = new OpenWeapon { Name = "Mine", Mine = true, Damage = 4, Trigger = 2 * OpenMath.Span, Blast = 3 * OpenMath.Span, Source = "other" };
+                }
             }
 
             // ---- the field: the encounter's rock and debris, scattered clear of every start

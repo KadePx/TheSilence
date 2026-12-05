@@ -132,6 +132,9 @@ namespace Silence.Core.Open
         public int FlakReach, FlakDamage;
         /// <summary>An enemy that spots for its fleet: the ship it declares it will fire on is Marked this many, every third turn. 0: none.</summary>
         public int Spotter, SpotWait;
+        /// <summary>An enemy minelayer: it lays <see cref="MineWeapon"/> astern every this-many turns while a ship of yours is near. 0: none.</summary>
+        public int MineEvery, MineWait;
+        public OpenWeapon MineWeapon;
         public int Heat, HeatCap, Vent;
         /// <summary>How far the ship can turn, in degrees (a multiple of 45): a ship of yours from the way it last moved.</summary>
         public int Agility;
@@ -1415,6 +1418,15 @@ namespace Silence.Core.Open
             Missiles.Add(m);
             Log.Add(new OpenEvent { Kind = OpenEventKind.MineLaid, ShipId = from.Id, TargetId = -1, Amount = m.Id, From = from.Pos, To = m.Pos, Text = weapon.Name, Style = "mine" });
             return m;
+        }
+
+        /// <summary>Whether a ship's straight move would set off a mine of the other side.</summary>
+        public bool MineOnPath(OpenShip mover, Vec from, Vec to)
+        {
+            if (mover.IsCraft) return false;
+            foreach (var m in Missiles)
+                if (m.Alive && m.Mine && m.Side != mover.Side && OpenMath.SegmentHits(from, to, m.Pos, m.Weapon.Trigger + mover.Radius)) return true;
+            return false;
         }
 
         /// <summary>

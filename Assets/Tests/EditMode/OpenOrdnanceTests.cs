@@ -129,6 +129,66 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void AnEnemyMinelayerLaysAMineAsternEveryThirdTurnWhileYouAreNear()
+        {
+            var b = Duel(out var flag, out var target, 9000);
+            target.MineEvery = 3;
+            target.MineWeapon = new OpenWeapon { Name = "Mine", Mine = true, Damage = 4, Trigger = 2000, Blast = 3000 };
+            b.Start();
+            OpenAi.Fire(b, target);
+            Assert.AreEqual(1, b.Missiles.Count, "it lays one at once");
+            var mine = b.Missiles[0];
+            Assert.AreEqual(OpenSide.Enemy, mine.Side);
+            Assert.Greater(mine.Pos.X, target.Pos.X, "astern of a ship facing west");
+            OpenAi.Fire(b, target);
+            OpenAi.Fire(b, target);
+            Assert.AreEqual(1, b.Missiles.Count, "and waits two turns");
+            target.Pos = new Vec(9000, 8000);
+            OpenAi.Fire(b, target);
+            Assert.AreEqual(2, b.Missiles.Count);
+
+            var far = Duel(out _, out var loner, 30000);
+            loner.MineEvery = 3;
+            loner.MineWeapon = target.MineWeapon;
+            far.Start();
+            OpenAi.Fire(far, loner);
+            Assert.IsEmpty(far.Missiles, "none while your ships are far off");
+        }
+
+        [Test]
+        public void YourMoveThroughAnEnemyMineSetsItOffAndTheGameSaysSoFirst()
+        {
+            var b = Duel(out var flag, out var target, 20000);
+            b.Start();
+            var mine = b.LayMine(target, new OpenWeapon { Name = "Mine", Mine = true, Damage = 4, Trigger = 2000, Blast = 3000 });
+            mine.Pos = new Vec(4000, 1000);
+            Assert.IsTrue(b.MineOnPath(flag, flag.Pos, new Vec(6000, 0)));
+            Assert.IsFalse(b.MineOnPath(flag, flag.Pos, new Vec(0, -6000)));
+            Assert.IsFalse(b.MineOnPath(target, target.Pos, new Vec(4000, 1000)), "its own side's mine is no danger to it");
+            Assert.IsNull(b.MoveTo(flag.Id, new Vec(6000, 0)), "the move is allowed");
+            Assert.IsFalse(mine.Alive);
+            Assert.AreEqual(flag.MaxHull - 4, flag.Hull);
+        }
+
+        [Test]
+        public void AGateFightBringsSeekersAndAMinelayerAnOrdinaryFightNeither()
+        {
+            var c = ContentLoader.Load();
+            var r = RunRules.NewRun(3, c);
+            r.Field = true;
+            Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
+            var plain = FieldBattle.Build(r, c);
+            Assert.IsFalse(plain.Ships.Any(s => s.MineEvery > 0 || s.Weapons.Any(w => w.Seeker || w.Blast > 0)), "an ordinary fight has plain torpedoes and no mines");
+            r.PendingEncounter = c.Encounters.First(e => e.Tier == 3 && e.Units.Count >= 2).Id;
+            var gate = FieldBattle.Build(r, c);
+            var foes = gate.Ships.Where(s => s.Side == OpenSide.Enemy && !s.IsCraft).ToList();
+            Assert.AreEqual(1, foes.Count(s => s.MineEvery > 0), "one minelayer");
+            Assert.IsTrue(foes.Single(s => s.MineEvery > 0).FlakReach > 0, "the picket");
+            foreach (var w in foes.SelectMany(s => s.Weapons).Where(w => w.Missile))
+                Assert.IsTrue(w.Seeker || w.Blast > 0, w.Name + " is a seeker or bursts");
+        }
+
+        [Test]
         public void TheEscortStartsEveryFieldRunWithASeekerSalvo([Values("ascendancy", "concord")] string faction)
         {
             var c = ContentLoader.Load(faction);
