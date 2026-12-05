@@ -113,6 +113,10 @@
    {
     "card": "come_about",
     "ship": 1
+   },
+   {
+    "card": "seeker_salvo",
+    "ship": 1
    }
   ],
   "fieldRepair": 5,
@@ -352,6 +356,37 @@
    "shields": 0,
    "armorFore": 0,
    "fieldOnly": true
+  },
+  {
+   "id": "torpedo_galleries",
+   "slot": "Broadside",
+   "name": "Torpedo Galleries",
+   "text": "Warheads that burst among their escorts. Cluster Torpedo and a Broadside Battery.",
+   "cards": [
+    "cluster_torpedo",
+    "broadside_battery"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "mine_racks",
+   "slot": "Aft",
+   "name": "Mine Racks",
+   "text": "Mines rolled off the stern for whoever follows. Lay Mines.",
+   "cards": [
+    "lay_mines"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
   }
  ],
  "rewards": [
@@ -500,6 +535,27 @@
    "ship": 0,
    "requiresModule": "",
    "weight": 9,
+   "price": 45
+  },
+  {
+   "card": "seeker_salvo",
+   "ship": 1,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 40
+  },
+  {
+   "card": "lay_mines",
+   "ship": 1,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 40
+  },
+  {
+   "card": "cluster_torpedo",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 6,
    "price": 45
   }
  ],

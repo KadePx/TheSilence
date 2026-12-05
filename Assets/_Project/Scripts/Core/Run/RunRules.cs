@@ -1091,16 +1091,17 @@ namespace Silence.Core.Run
         {
             if (a == null) return false;
             bool gun = a.Kind == OpenKind.Fire && a.Weapon != null;
+            bool mine = a.Kind == OpenKind.Mine && a.Weapon != null;
             bool gives = a.Kind == OpenKind.Shields || a.Kind == OpenKind.Vent || a.Kind == OpenKind.Repair || a.Kind == OpenKind.Brace || a.Kind == OpenKind.Flak;
             switch (kind)
             {
-                case "damage": return gun;
+                case "damage": return gun || mine;
                 case "range": return gun && !a.Weapon.Missile;
-                case "cool": return a.Heat > 0 && (gun || gives || a.Kind == OpenKind.Burn);
+                case "cool": return a.Heat > 0 && (gun || gives || mine || a.Kind == OpenKind.Burn);
                 case "stacks": return gun && a.Weapon.Stacks > 0;
                 case "amount": return gives;
                 case "reach": return a.Kind == OpenKind.Repair || a.Kind == OpenKind.Flak;
-                case "quick": return gives && a.Cooldown >= 2;
+                case "quick": return (gives || mine) && a.Cooldown >= 2;
                 default: return false;
             }
         }

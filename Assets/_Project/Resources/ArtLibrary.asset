@@ -390,6 +390,9 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 4f1d6d62586d4a79ae95138190ae85d6, type: 3}
   - {fileID: 21300000, guid: f5fcfb04b2e34329863cb98f02dd9493, type: 3}
   - {fileID: 21300000, guid: 61bde95fcddd405fa2b456f98785681e, type: 3}
+  - {fileID: 21300000, guid: 5e7619e6d94f4194b5f79206f730bafb, type: 3}
+  - {fileID: 21300000, guid: de9b6c608c2a45908bbea089d52ac383, type: 3}
+  - {fileID: 21300000, guid: 2c7a49bd06034c74bc311e93a0c0d5a8, type: 3}
   Fonts:
   - {fileID: 11400000, guid: f1911ef157eda28479015f39457cc04b, type: 2}
   - {fileID: 11400000, guid: cc762fc232e267b4ab9cbf8790c0f45b, type: 2}

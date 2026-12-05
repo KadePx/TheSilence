@@ -128,6 +128,10 @@
    {
     "card": "come_about",
     "ship": 1
+   },
+   {
+    "card": "seeker_salvo",
+    "ship": 1
    }
   ],
   "fieldRepair": 5,
@@ -336,6 +340,37 @@
    "shields": 0,
    "armorFore": 0,
    "fieldOnly": true
+  },
+  {
+   "id": "cluster_racks",
+   "slot": "Outriggers",
+   "name": "Cluster Racks",
+   "text": "Warheads that burst among their escorts. Cluster Torpedo and a Missile Salvo.",
+   "cards": [
+    "cluster_torpedo",
+    "ripple_salvo"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "mine_racks",
+   "slot": "Aft",
+   "name": "Mine Racks",
+   "text": "Mines rolled off the stern for whoever follows. Lay Mines.",
+   "cards": [
+    "lay_mines"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
   }
  ],
  "rewards": [
@@ -485,6 +520,27 @@
    "requiresModule": "",
    "weight": 10,
    "price": 40
+  },
+  {
+   "card": "seeker_salvo",
+   "ship": 1,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 40
+  },
+  {
+   "card": "lay_mines",
+   "ship": 1,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 40
+  },
+  {
+   "card": "cluster_torpedo",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 6,
+   "price": 45
   }
  ],
  "officers": [

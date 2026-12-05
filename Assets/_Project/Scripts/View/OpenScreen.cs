@@ -81,6 +81,9 @@ namespace Silence.View
         Vector2? movePreview;
         /// <summary>Missile salvos on the table: where each is drawn, its target, and whose it is.</summary>
         readonly Dictionary<int, (Vector2 Pos, int Target, bool Mine)> flying = new Dictionary<int, (Vector2, int, bool)>();
+        /// <summary>What kind each salvo in flight is ("seeker", "cluster", "mine"; absent: a plain one), for how it is drawn.</summary>
+        readonly Dictionary<int, string> flyStyle = new Dictionary<int, string>();
+        static readonly Color PlasmaCol = Skin.Hex("ff8a3c"), IonCol = Skin.Hex("8fe8ff");
         Vector2 pointer;
 
         float exX, exY;
@@ -355,7 +358,13 @@ namespace Silence.View
                 sh.Alive = ship.Alive;
             }
             flying.Clear();
-            foreach (var m in battle.Missiles) flying[m.Id] = (new Vector2(m.Pos.X, m.Pos.Y), m.TargetId, m.Side == OpenSide.Player);
+            flyStyle.Clear();
+            foreach (var m in battle.Missiles)
+            {
+                flying[m.Id] = (new Vector2(m.Pos.X, m.Pos.Y), m.TargetId, m.Side == OpenSide.Player);
+                string style = m.Mine ? "mine" : m.Weapon == null ? null : m.Weapon.Seeker ? "seeker" : m.Weapon.Blast > 0 ? "cluster" : null;
+                if (style != null) flyStyle[m.Id] = style;
+            }
             PlaceShips();
         }
 
@@ -935,9 +944,43 @@ namespace Silence.View
                 var (pos, target, mine) = kv.Value;
                 var col = mine ? Skin.Hex("ffc46a") : Skin.Hex("ff6a50");
                 var at = Model(pos);
-                over.Quad(at + new Vector2(-12, 0), at + new Vector2(0, -8), at + new Vector2(12, 0), at + new Vector2(0, 8), new Color(col.r, col.g, col.b, 0.25f));
-                over.Quad(at + new Vector2(-7, 0), at + new Vector2(0, -5), at + new Vector2(7, 0), at + new Vector2(0, 5), col);
-                over.Rect(at.x - 1, at.y - 1, 3, 3, Color.white);
+                flyStyle.TryGetValue(kv.Key, out string style);
+                if (style == "mine")
+                {
+                    // a mine sits on the table: a spiked mark that blinks, inside the ring an enemy's move must stay out of
+                    var on = P(pos);
+                    var mw = battle.Missiles.Find(x => x.Id == kv.Key)?.Weapon;
+                    Ring(over, pos, mw != null ? mw.Trigger : 2000f, new Color(col.r, col.g, col.b, 0.35f), 1f, 2);
+                    for (int i = 0; i < 4; i++) over.Line(on + Dir(i * 45f) * -9f, on + Dir(i * 45f) * 9f, 2f, col);
+                    over.Rect(on.x - 3, on.y - 3, 7, 7, col);
+                    if (Mathf.Repeat(Time.unscaledTime, 1.2f) < 0.6f) over.Rect(on.x - 1, on.y - 1, 3, 3, Color.white);
+                    continue;
+                }
+                if (style == "seeker")
+                {
+                    // seekers: a thin dart with a wake, weaving a little
+                    var wob = new Vector2(0f, Mathf.Sin(Time.unscaledTime * 9f + kv.Key) * 3f);
+                    over.Quad(at + wob + new Vector2(-10, 0), at + wob + new Vector2(0, -4), at + wob + new Vector2(10, 0), at + wob + new Vector2(0, 4), col);
+                    over.Quad(at + new Vector2(-16, 0), at + new Vector2(0, -7), at + new Vector2(16, 0), at + new Vector2(0, 7), new Color(col.r, col.g, col.b, 0.18f));
+                    over.Rect(at.x + wob.x - 1, at.y + wob.y - 1, 3, 3, Color.white);
+                }
+                else if (style == "cluster")
+                {
+                    // a cluster torpedo: one heavy warhead with its bomblets round it
+                    over.Quad(at + new Vector2(-16, 0), at + new Vector2(0, -11), at + new Vector2(16, 0), at + new Vector2(0, 11), new Color(col.r, col.g, col.b, 0.25f));
+                    over.Quad(at + new Vector2(-10, 0), at + new Vector2(0, -7), at + new Vector2(10, 0), at + new Vector2(0, 7), col);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var o = at + Dir(i * 90f + Time.unscaledTime * 120f) * 13f;
+                        over.Rect(o.x - 1, o.y - 1, 3, 3, Color.white);
+                    }
+                }
+                else
+                {
+                    over.Quad(at + new Vector2(-12, 0), at + new Vector2(0, -8), at + new Vector2(12, 0), at + new Vector2(0, 8), new Color(col.r, col.g, col.b, 0.25f));
+                    over.Quad(at + new Vector2(-7, 0), at + new Vector2(0, -5), at + new Vector2(7, 0), at + new Vector2(0, 5), col);
+                    over.Rect(at.x - 1, at.y - 1, 3, 3, Color.white);
+                }
                 if (target < 0 || target >= shown.Count || !shown[target].Alive) continue;
                 over.Dashed(at, Model(shown[target].Pos), 1f, new Color(col.r, col.g, col.b, 0.45f), 4f, 6f);
                 if (busy) continue;
@@ -1460,7 +1503,7 @@ namespace Silence.View
         {
             switch (a.Kind)
             {
-                case OpenKind.Fire: return 0;
+                case OpenKind.Fire: case OpenKind.Mine: return 0;
                 case OpenKind.Burn: case OpenKind.Brake: case OpenKind.Turn: return 1;
                 case OpenKind.Shields: case OpenKind.Brace: case OpenKind.Guard: case OpenKind.Repair: case OpenKind.Flak: return 2;
                 default: return 3;
@@ -1494,6 +1537,7 @@ namespace Silence.View
             switch (c.Kind)
             {
                 case OpenKind.Fire when c.Weapon != null: text = c.Weapon.Damage.ToString(); col = Skin.Bad; break;
+                case OpenKind.Mine when c.Weapon != null: text = c.Weapon.Damage.ToString(); col = Skin.Bad; break;
                 case OpenKind.Shields: text = "+" + c.Amount; col = Skin.Cyan; break;
                 case OpenKind.Repair: text = "+" + c.Amount; col = Skin.Good; break;
                 case OpenKind.Brace: case OpenKind.HoldLine: text = "+" + c.Amount; col = ArmorCol; break;
@@ -1621,6 +1665,12 @@ namespace Silence.View
                     return "When the turn ends its craft fly at the marked enemy, or the nearest, and attack from close in.";
                 case OpenKind.Sortie:
                     return "Mark an enemy first to send them all at it.";
+                case OpenKind.Mine:
+                    return "The mine drops behind the ship, the way it faces away from. Craft are too small to set it off. Flak sweeps it.";
+                case OpenKind.Fire when c.Weapon != null && c.Weapon.Seeker:
+                    return $"The salvo flies {c.Weapon.Speed / 1000} spans a turn and homes in. Nothing on the table stops it but flak and a ship on guard.";
+                case OpenKind.Fire when c.Weapon != null && c.Weapon.Missile && c.Weapon.Blast > 0:
+                    return $"The torpedo flies {c.Weapon.Speed / 1000} spans a turn and homes in. Keep your own ships clear of where it lands.";
                 case OpenKind.Fire when c.Weapon != null && c.Weapon.Missile:
                     return $"The salvo flies {c.Weapon.Speed / 1000} spans a turn and homes in. Wrecks in its path stop it.";
                 case OpenKind.Fire:
@@ -1726,7 +1776,7 @@ namespace Silence.View
             if (mode == Mode.Busy) hint.text = "";
             else if (mode == Mode.Target && selected.IsOrder) hint.text = $"{selected.Name}: click {(selected.Target == OpenTarget.Ally ? "one of your ships" : "an enemy")}. Esc to put it back.";
             else if (mode == Mode.Target) hint.text = selected.Weapon.Missile
-                ? $"{selected.Name}: click an enemy inside the range ring. Any arc; wrecks in the salvo's path stop it. Esc to put the card back."
+                ? $"{selected.Name}: click an enemy inside the range ring. Any arc; {(selected.Weapon.Seeker ? "a Seeker steers round wrecks" : "wrecks in the salvo's path stop it")}. Esc to put the card back."
                 : $"{selected.Name}: click an enemy in the lit arc. Wrecks and rocks block fire. Esc to put the card back.";
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
@@ -1789,7 +1839,113 @@ namespace Silence.View
         }
 
         static bool IsBeam(string weapon)
-            => weapon != null && (weapon.IndexOf("lance", System.StringComparison.OrdinalIgnoreCase) >= 0 || weapon.IndexOf("driver", System.StringComparison.OrdinalIgnoreCase) >= 0 || weapon.IndexOf("beam", System.StringComparison.OrdinalIgnoreCase) >= 0);
+            => weapon != null && (weapon.IndexOf("lance", System.StringComparison.OrdinalIgnoreCase) >= 0 || weapon.IndexOf("beam", System.StringComparison.OrdinalIgnoreCase) >= 0);
+
+        /// <summary>Plasma: a slow, fat bolt that glows and leaves its heat hanging in the air behind it.</summary>
+        IEnumerator PlasmaShot(Shown from, Shown target)
+        {
+            Sfx.Play("sfx_battery");
+            SparkBurst(from.Pos, 5, PlasmaCol, 0.2f);
+            const float life = 0.42f;
+            for (float t = 0; t < life; t += Time.deltaTime)
+            {
+                Redraw();
+                Vector2 a = Model(from.Pos), b = Model(target.Pos);
+                float k = t / life;
+                for (int i = 5; i >= 0; i--)
+                {
+                    // the trail: smaller and fainter the further back
+                    float kk = k - i * 0.035f;
+                    if (kk < 0f) continue;
+                    var p = Vector2.Lerp(a, b, kk);
+                    float r = (i == 0 ? 15f + Mathf.Sin(t * 60f) * 3f : 12f - i * 1.6f) * scale;
+                    var c = i == 0 ? PlasmaCol : WithA(PlasmaCol, 0.5f - i * 0.08f);
+                    over.Quad(p + new Vector2(-r, 0), p + new Vector2(0, -r * 0.7f), p + new Vector2(r, 0), p + new Vector2(0, r * 0.7f), c);
+                    if (i == 0) over.Quad(p + new Vector2(-r * 0.45f, 0), p + new Vector2(0, -r * 0.3f), p + new Vector2(r * 0.45f, 0), p + new Vector2(0, r * 0.3f), Color.white);
+                }
+                yield return null;
+            }
+            RingBurst(target.Pos, 1100f, PlasmaCol, 0.5f);
+            SparkBurst(target.Pos, 10, PlasmaCol, 0.6f);
+        }
+
+        /// <summary>
+        /// Ion: a crackling arc that jumps to the target and crawls over its shields. A storm coil discharges all round
+        /// the ship first, and forks where it lands.
+        /// </summary>
+        IEnumerator IonShot(Shown from, Shown target, int radius, bool coil)
+        {
+            Sfx.Play("sfx_shield");
+            if (coil) RingBurst(from.Pos, radius + 1600f, IonCol, 0.3f);
+            const float life = 0.34f;
+            float next = 0f;
+            var bends = new Vector2[coil ? 3 : 2][];
+            for (float t = 0; t < life; t += Time.deltaTime)
+            {
+                Redraw();
+                Vector2 a = Model(from.Pos), b = Model(target.Pos);
+                var side = new Vector2(-(b - a).y, (b - a).x).normalized;
+                if (t >= next)
+                {
+                    // the arc finds a new path a dozen times a second: that is the crackle
+                    next = t + 0.045f;
+                    for (int s = 0; s < bends.Length; s++)
+                    {
+                        bends[s] = new Vector2[9];
+                        for (int i = 0; i < 9; i++)
+                        {
+                            float along = i / 8f, spread = Mathf.Sin(along * Mathf.PI) * Mathf.Max(14f * scale, (b - a).magnitude * 0.07f) * (s == 0 ? 1f : 1.8f);
+                            bends[s][i] = Vector2.Lerp(a, b, along) + side * UnityEngine.Random.Range(-spread, spread);
+                        }
+                    }
+                }
+                float fade = 1f - t / life;
+                for (int s = 0; s < bends.Length; s++)
+                    for (int i = 0; i < 8; i++)
+                    {
+                        over.Line(bends[s][i], bends[s][i + 1], s == 0 ? 5f : 2f, WithA(IonCol, s == 0 ? 1f : 0.7f * fade));
+                        if (s == 0) over.Line(bends[s][i], bends[s][i + 1], 2f, Color.white);
+                    }
+                if (coil)
+                    for (int i = 0; i < 5; i++)
+                    {
+                        // forks crawling off the target
+                        var d = Dir(i * 72f + t * 300f);
+                        over.Line(b + d * 6f * scale, b + d * (14f + UnityEngine.Random.Range(0f, 14f)) * scale, 1f, IonCol);
+                    }
+                yield return null;
+            }
+            RingBurst(target.Pos, 1500f, IonCol, 0.45f);
+            RingBurst(target.Pos, 900f, Color.white, 0.3f, 0.08f);
+        }
+
+        /// <summary>A mass driver: one slug, too fast to follow, with the shock of the muzzle behind it and a streak that hangs.</summary>
+        IEnumerator SlugShot(Shown from, Shown target, Color col)
+        {
+            Sfx.Play("sfx_lance");
+            RingBurst(from.Pos, 1400f, Color.white, 0.25f);
+            SparkBurst(from.Pos, 8, col, 0.2f);
+            Jolt(0.15f);
+            const float life = 0.3f;
+            for (float t = 0; t < life; t += Time.deltaTime)
+            {
+                Redraw();
+                Vector2 a = Model(from.Pos), b = Model(target.Pos);
+                float k = t / life;
+                if (k < 0.2f)
+                {
+                    var head = Vector2.Lerp(a, b, k / 0.2f);
+                    over.Line(a, head, 5f, Color.white);
+                }
+                else
+                {
+                    // the streak thins and breaks up
+                    float w = Mathf.Lerp(4f, 1f, (k - 0.2f) / 0.8f);
+                    over.Dashed(a, b, w, WithA(col, 1f - (k - 0.2f) / 0.8f), 18f, 4f + 20f * (k - 0.2f));
+                }
+                yield return null;
+            }
+        }
 
         /// <summary>What a shot does where it lands: shields ripple on the table, hull throws sparks and tints the ship, and the table shakes by the damage.</summary>
         void Impact(OpenEvent e, Shown target)
@@ -2061,7 +2217,7 @@ namespace Silence.View
 
         /// <summary>The enemies a weapon can hit now (a salvo: along a clear line).</summary>
         List<OpenShip> TargetList(OpenShip s, OpenCard a)
-            => battle.Live(OpenSide.Enemy).Where(t => battle.CheckNow(s, a.Weapon, t) == Shot.Clear && (!a.Weapon.Missile || battle.Sight(s.Pos, t.Pos) == null)).ToList();
+            => battle.Live(OpenSide.Enemy).Where(t => battle.CheckNow(s, a.Weapon, t) == Shot.Clear && (!a.Weapon.Missile || a.Weapon.Seeker || battle.Sight(s.Pos, t.Pos) == null)).ToList();
 
         int Waiting() => battle.Ships.Count(Waiting);
 
@@ -2311,12 +2467,42 @@ namespace Silence.View
                     }
                     case OpenEventKind.Launched:
                         flying[e.Amount] = (new Vector2(e.From.X, e.From.Y), e.TargetId, battle.Ships[e.ShipId].Side == OpenSide.Player);
-                        Floater(Model(sh.Pos) + new Vector2(0, -40), "MISSILES AWAY", battle.Ships[e.ShipId].Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Bad, 12);
+                        if (e.Style != null) flyStyle[e.Amount] = e.Style;
+                        Floater(Model(sh.Pos) + new Vector2(0, -40), e.Style == "seeker" ? "SEEKERS AWAY" : e.Style == "cluster" ? "TORPEDO AWAY" : "MISSILES AWAY", battle.Ships[e.ShipId].Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Bad, 12);
                         Redraw();
                         yield return new WaitForSeconds(0.2f);
                         break;
+                    case OpenEventKind.MineLaid:
+                        flying[e.Amount] = (new Vector2(e.To.X, e.To.Y), -1, battle.Ships[e.ShipId].Side == OpenSide.Player);
+                        flyStyle[e.Amount] = "mine";
+                        Floater(P(new Vector2(e.To.X, e.To.Y)) + new Vector2(0, -30), "MINE LAID", battle.Ships[e.ShipId].Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Bad, 12);
+                        Sfx.Play("sfx_click");
+                        Redraw();
+                        yield return new WaitForSeconds(0.2f);
+                        break;
+                    case OpenEventKind.Blast:
+                    {
+                        // a warhead bursts: the ring it reaches, a second inside it, sparks, and the table jumps
+                        var where = new Vector2(e.From.X, e.From.Y);
+                        var bc = Skin.Hex("ffb040");
+                        RingBurst(where, e.Amount, bc, 0.5f);
+                        RingBurst(where, e.Amount * 0.6f, Color.white, 0.35f, 0.05f);
+                        RingBurst(where, e.Amount * 0.3f, bc, 0.3f, 0.1f);
+                        SparkBurst(where, 16, bc, 0.5f);
+                        Jolt(0.45f);
+                        Sfx.Play("sfx_explosion");
+                        Floater(P(where) + new Vector2(0, -44), e.Style == "mine" ? "MINE" : "BURST", bc, 12);
+                        Redraw();
+                        yield return new WaitForSeconds(0.25f);
+                        break;
+                    }
+                    case OpenEventKind.MissileLost when e.Text != null && e.Text.StartsWith("set off"):
+                        flying.Remove(e.Amount);
+                        flyStyle.Remove(e.Amount);
+                        break;
                     case OpenEventKind.MissileLost:
                         flying.Remove(e.Amount);
+                        flyStyle.Remove(e.Amount);
                         Floater(P(new Vector2(e.From.X, e.From.Y)) + new Vector2(0, -30), e.Text == "target gone" ? "MISSILES ADRIFT" : "MISSILES LOST ON " + e.Text.ToUpperInvariant(), Muted, 12);
                         Redraw();
                         yield return new WaitForSeconds(0.15f);
@@ -2347,8 +2533,14 @@ namespace Silence.View
                         if (e.Missile)
                         {
                             Sfx.Play("sfx_explosion");
-                            flying.Remove(flying.Keys.FirstOrDefault(k => flying[k].Target == e.TargetId && (flying[k].Pos - target.Pos).sqrMagnitude < 4e6f));
+                            int landed = -1;
+                            foreach (var k in flying.Keys)
+                                if (flying[k].Target == e.TargetId && (flying[k].Pos - target.Pos).sqrMagnitude < 4e6f) { landed = k; break; }
+                            if (landed >= 0) { flying.Remove(landed); flyStyle.Remove(landed); }
                         }
+                        else if (e.Type == OpenDamage.Plasma) yield return PlasmaShot(sh, target);
+                        else if (e.Type == OpenDamage.Ion) yield return IonShot(sh, target, battle.Ships[e.ShipId].Radius, e.Text != null && e.Text.IndexOf("coil", System.StringComparison.OrdinalIgnoreCase) >= 0);
+                        else if (e.Text != null && e.Text.IndexOf("driver", System.StringComparison.OrdinalIgnoreCase) >= 0) yield return SlugShot(sh, target, col);
                         else if (IsBeam(e.Text))
                         {
                             // a lance: light gathers at the bow, then the beam opens wide, holds a beat and thins out
@@ -2418,6 +2610,7 @@ namespace Silence.View
                         yield return new WaitForSeconds(0.2f);
                         break;
                     case OpenEventKind.Boost:
+                        if (e.Text == "SEEKER LOCKS ON" && flying.TryGetValue(e.Amount, out var seeking)) flying[e.Amount] = (seeking.Pos, e.ShipId, seeking.Mine);
                         Floater(P(sh.Pos) + new Vector2(0, -60), e.Text, PlayerCol, 12);
                         yield return new WaitForSeconds(0.2f);
                         break;
@@ -2695,6 +2888,7 @@ namespace Silence.View
                 "The enemy. When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do, then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
                 "Range and focus. A gun inside a third of its range is point blank, +2; past two thirds it is at long range, -1. Every hit on a ship after the first in a turn does +1. A ship that has not moved reaches a span further; one that moved its whole ring is evading, +1 armor until its next turn.\n\n" +
                 "Breaches, marks and flak. A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there. In an elite, gate or nemesis fight the enemy has both: its lead ship marks the ship it aims at every third turn, and its smallest ship is a picket whose flak takes one of your salvoes a turn and hits your craft within 5 spans.\n\n" +
+                "Ordnance. A salvo flies a set distance each turn and homes in; a wreck or rock in its path stops it. A Seeker steers round them, and takes the nearest enemy if its target is gone. A cluster torpedo Bursts where it lands: every other ship within 3 spans is hit, yours too. A Mine is laid astern and waits: it goes off when an enemy ship's move passes within 2 spans, and hits every ship near it. Craft do not set mines off. Flak and a ship on guard stop salvoes.\n\n" +
                 "Fire and ion. Plasma past the shields leaves a ship Burning: it loses that much hull as each of its turns begins, 1 less each time; Vent Plasma or repairs put it out. Ion takes shields, not hull, and leaves a ship Ionised: no shields come back while it lasts, and a ship of yours has an action fewer. Only an elite's lead ship, a gate's or a nemesis uses either on you. A lance ignores armor.";
             Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 500);
         }

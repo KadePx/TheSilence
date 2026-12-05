@@ -120,7 +120,7 @@ namespace Silence.Tests
             Assert.AreEqual(30, r.Flagship.Hull);
             Assert.AreEqual(14, r.Escort.Hull);
             Assert.AreEqual(4, r.Modules.Count);
-            Assert.AreEqual(12, r.Deck.Count);
+            Assert.AreEqual(13, r.Deck.Count);
             Assert.AreEqual(24, r.Ordinals);
             Assert.AreEqual(6, r.Darts);
             Assert.AreEqual(RunPhase.Map, r.Phase);
@@ -224,7 +224,7 @@ namespace Silence.Tests
             Assert.AreEqual(8, b.Flagship.HeatCap, "base 6 plus the radiator stack");
             Assert.AreEqual(9, b.Ordinals);
             Assert.AreEqual(2, b.DartsInHangar);
-            Assert.AreEqual(13, b.Deck.Count);
+            Assert.AreEqual(14, b.Deck.Count);
             Assert.AreEqual(1, b.Deck.DrawPile.Count(x => x.Def.IsJunk));
             Assert.IsTrue(b.LiveUnits(Side.Enemy).Any(u => u.IsCapital));
             Assert.AreEqual(c.Encounter(r.PendingEncounter).Name, b.Title);

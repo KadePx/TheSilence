@@ -392,6 +392,16 @@ namespace Silence.Core.Run
             if (any) a.Text = a.Kind == OpenKind.Fire && a.Weapon != null ? GunText(a) : PlainText(a);
         }
 
+        /// <summary>What a mine layer does, written from its numbers.</summary>
+        public static string MineText(OpenCard a)
+        {
+            var w = a.Weapon;
+            string text = $"Lay a mine astern. It goes off when an enemy ship moves within {Spans(w.Trigger)} spans: {w.Damage} dmg to every ship within {Spans(w.Blast)} spans, yours too.";
+            if (a.Heat > 0) text += $" +{a.Heat} Heat.";
+            if (a.Cooldown > 0) text += a.Cooldown == 1 ? " Rests a turn." : $" Rests {a.Cooldown} turns.";
+            return text;
+        }
+
         /// <summary>What an ability that is not a weapon does, written from its numbers (so an upgraded one says what it does now).</summary>
         public static string PlainText(OpenCard a)
         {
@@ -405,6 +415,7 @@ namespace Silence.Core.Run
                 case OpenKind.Repair: return $"Mend {a.Amount} hull on this ship and every ship of yours within {a.Reach / 1000} spans.{heat}{rest}";
                 case OpenKind.Flak: return $"Flak: {a.Amount} dmg to every enemy craft within {a.Reach / 1000} spans, and every salvo there is shot down.{heat}{rest}";
                 case OpenKind.Burn: return $"Move {a.Amount} spans further this turn.{heat}";
+                case OpenKind.Mine: return MineText(a);
                 default: return a.Text;
             }
         }
@@ -418,7 +429,10 @@ namespace Silence.Core.Run
             if (w.Type == OpenDamage.Ion && w.Stacks > 0) text += $" The target is Ionised {w.Stacks}.";
             if (w.Type == OpenDamage.Plasma && w.Stacks > 0) text += $" Past its shields, the target is Burning {w.Stacks}.";
             if (w.Type == OpenDamage.Lance) text += " Ignores armor.";
-            if (w.Missile) text += $" Flies {w.Speed / 1000} a turn; wrecks stop it.";
+            if (w.Blast > 0) text += $" Bursts: {w.BlastDamage} dmg to every other ship within {Spans(w.Blast)} spans of the target, yours too.";
+            if (w.Missile) text += w.Seeker
+                ? $" Seeker: flies {w.Speed / 1000} a turn, steers round wrecks, and takes the nearest enemy if its target is gone."
+                : $" Flies {w.Speed / 1000} a turn; wrecks stop it.";
             if (a.Heat > 0) text += $" +{a.Heat} Heat.";
             if (a.Cooldown > 0) text += a.Cooldown == 1 ? " Rests a turn." : $" Rests {a.Cooldown} turns.";
             if (a.ExpendCost > 0) text += $" Expend {a.ExpendCost} Ordinals: +{a.ExpendBonus}{(a.ExpendIgnoresShields ? " and ignore shields" : "")}.";
@@ -469,6 +483,9 @@ namespace Silence.Core.Run
                 case "plasma_battery": return OpenContent.PlasmaBattery();
                 case "storm_coil": return OpenContent.StormCoil();
                 case "fire_salvo": return OpenContent.FireSalvo();
+                case "seeker_salvo": return OpenContent.SeekerSalvo();
+                case "cluster_torpedo": return OpenContent.ClusterTorpedo();
+                case "lay_mines": return OpenContent.LayMines();
             }
             foreach (var e in d.Effects)
             {

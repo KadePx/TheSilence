@@ -389,7 +389,7 @@ namespace Silence.Core.Battle
             (ConcordCards.MassDriver, 0), (ConcordCards.MassDriver, 0), (ConcordCards.DeckGuns, 0), (ConcordCards.DeckGuns, 0),
             (PaperCards.Burn, 0), (PaperCards.HardAbout, 0), (PaperCards.HardAbout, 0), (ConcordCards.PatchJob, 0),
             (ConcordCards.CouncilVote, 0), (ConcordCards.RingShield, 0), (ConcordCards.LaunchWing, 0), (ConcordCards.CombatPatrol, 0),
-            (ConcordCards.PatchCrews, 0), (ConcordCards.OutriderGuns, 1), (PaperCards.ComeAbout, 1),
+            (ConcordCards.PatchCrews, 0), (ConcordCards.OutriderGuns, 1), (PaperCards.ComeAbout, 1), (PaperCards.SeekerSalvo, 1),
         };
 
         /// <summary>

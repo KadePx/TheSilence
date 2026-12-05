@@ -418,6 +418,28 @@ namespace Silence.Core.Battle
             Effects = new Effect[] { new AttackEffect { Damage = 3, Arcs = Arc.Fore | Arc.Aft | Arc.Port | Arc.Starboard, Range = 3, Heat = 1 } },
         };
 
+        // The three below are field weapons (FieldBattle gives each its own rules); on the hex board they are plain guns.
+        public static readonly CardDef SeekerSalvo = new CardDef
+        {
+            Id = "seeker_salvo", Name = "Seeker Salvo", Cost = 1, Type = CardType.Weapon, Tags = "Weapon · Ordnance", Module = "Racks",
+            Text = "3 dmg, any arc, range 4, +1 Heat.", Target = TargetKind.Enemy,
+            Effects = new Effect[] { new AttackEffect { Damage = 3, Arcs = Arc.Fore | Arc.Aft | Arc.Port | Arc.Starboard, Range = 4, Heat = 1 } },
+        };
+
+        public static readonly CardDef ClusterTorpedo = new CardDef
+        {
+            Id = "cluster_torpedo", Name = "Cluster Torpedo", Cost = 2, Type = CardType.Weapon, Tags = "Weapon · Ordnance", Module = "Racks",
+            Text = "5 dmg, any arc, range 3, +2 Heat.", Target = TargetKind.Enemy,
+            Effects = new Effect[] { new AttackEffect { Damage = 5, Arcs = Arc.Fore | Arc.Aft | Arc.Port | Arc.Starboard, Range = 3, Heat = 2 } },
+        };
+
+        public static readonly CardDef LayMines = new CardDef
+        {
+            Id = "lay_mines", Name = "Lay Mines", Cost = 1, Type = CardType.Weapon, Tags = "Weapon · Ordnance", Module = "Racks",
+            Text = "4 dmg, aft arc, range 1, +1 Heat.", Target = TargetKind.Enemy,
+            Effects = new Effect[] { new AttackEffect { Damage = 4, Arcs = Arc.Aft, Range = 1, Heat = 1 } },
+        };
+
         /// <summary>Every card in the game, including junk.</summary>
         public static readonly CardDef[] Everything =
         {
@@ -425,7 +447,7 @@ namespace Silence.Core.Battle
             OverchargeLances, DecimationOrder, SacrificialRam, BoardingAction, WaymindTargeting, PrecisionEdict,
             ColdDiscipline, ScreeningManeuver, DartSortie, FlakLattice,
             ComeAbout, ShortLance, RakingBeam, PurgeTheirDecks, HoldTheLine, ScryTheVoid, SealTheDecks,
-            Redline, ThermalPurge, IonLance, PlasmaBattery, StormCoil,
+            Redline, ThermalPurge, IonLance, PlasmaBattery, StormCoil, SeekerSalvo, ClusterTorpedo, LayMines,
             HullBreach, FireOnDeck, JammedMount, InquisitorAboard,
         };
 

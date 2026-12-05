@@ -371,7 +371,7 @@ namespace Silence.Core.Open
                 foreach (var t in b.Ships)
                 {
                     if (!t.Alive || t.Side == s.Side || b.CheckNow(s, a.Weapon, t) != Shot.Clear) continue;
-                    if (a.Weapon.Missile && b.Sight(s.Pos, t.Pos) != null) continue; // a salvo only along a clear line
+                    if (a.Weapon.Missile && !a.Weapon.Seeker && b.Sight(s.Pos, t.Pos) != null) continue; // a salvo only along a clear line
                     int dmg = a.Weapon.Damage * (a.Weapon.Missile ? 1 : 2) + (t.Hull <= a.Weapon.Damage ? 20 : 0);
                     if (dmg <= bestDmg) continue;
                     bestDmg = dmg;
@@ -406,6 +406,7 @@ namespace Silence.Core.Open
                             if (o.Alive && o.Side == s.Side && OpenMath.Dist(o.Pos, s.Pos) <= a.Reach) hurt += o.MaxHull - o.Hull;
                         if (hurt >= 6) return b.Use(s.Id, a, OpenChoice.None) == null;
                         break;
+                    case OpenKind.Mine when dist < 14000:
                     case OpenKind.Burn when dist > 14000:
                     case OpenKind.Launch when dist < 22000:
                         return b.Use(s.Id, a, OpenChoice.None) == null;

@@ -236,7 +236,7 @@ namespace Silence.Tests
             var c = ContentLoader.Load(faction);
             Assert.AreEqual(12, c.Relics.Count(x => x.FieldOnly));
             Assert.IsFalse(c.Relics.Any(x => x.FieldOnly && x.Trophy));
-            Assert.AreEqual(3, c.Modules.Count(m => m.FieldOnly));
+            Assert.AreEqual(5, c.Modules.Count(m => m.FieldOnly));
             var hex = AtFirstBattle(c, false);
             Assert.IsFalse(RunRules.RelicPool(hex, c).Any(x => x.FieldOnly), "on the hex board they would do nothing");
             var field = AtFirstBattle(c);
@@ -253,7 +253,7 @@ namespace Silence.Tests
             {
                 CollectionAssert.Contains(c.Config.Slots, m.Slot, m.Id);
                 foreach (string card in m.Cards) Assert.IsTrue(FieldBattle.Works(card), card);
-                Assert.IsTrue(m.Cards.Select(x => FieldBattle.Version(PaperCards.Get(x))).Any(v => v.Weapon != null && (v.Weapon.Type == OpenDamage.Plasma || v.Weapon.Type == OpenDamage.Ion)), m.Id + " brings plasma or ion");
+                Assert.IsTrue(m.Cards.Select(x => FieldBattle.Version(PaperCards.Get(x))).Any(v => v.Weapon != null && (v.Weapon.Type == OpenDamage.Plasma || v.Weapon.Type == OpenDamage.Ion || v.Weapon.Missile || v.Weapon.Mine)), m.Id + " brings plasma, ion or ordnance");
             }
         }
 

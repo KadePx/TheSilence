@@ -175,6 +175,27 @@ namespace Silence.Core.Open
             Text = "5 dmg, any arc, range 38. Flies 10 a turn; wrecks stop it. +1 Heat. Rests a turn.",
         };
 
+        public static OpenCard SeekerSalvo() => new OpenCard
+        {
+            Art = "seeker_salvo", Name = "Seeker Salvo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 1, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Seeker Salvo", Missile = true, Seeker = true, Range = 38000, Damage = 3, Speed = 12000, Source = "other" },
+            Text = "3 dmg, any arc, range 38. Seeker: flies 12 a turn, steers round wrecks, and takes the nearest enemy if its target is gone. +1 Heat. Rests a turn.",
+        };
+
+        public static OpenCard ClusterTorpedo() => new OpenCard
+        {
+            Art = "cluster_torpedo", Name = "Cluster Torpedo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 2, Heat = 2, Cooldown = 2, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Cluster Torpedo", Missile = true, Range = 30000, Damage = 4, Speed = 8000, Blast = 3000, BlastDamage = 2, Source = "other" },
+            Text = "4 dmg, any arc, range 30. Bursts: 2 dmg to every other ship within 3 spans of the target, yours too. Flies 8 a turn; wrecks stop it. +2 Heat. Rests 2 turns.",
+        };
+
+        public static OpenCard LayMines() => new OpenCard
+        {
+            Art = "lay_mines", Name = "Lay Mines", Kind = OpenKind.Mine, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 2,
+            Weapon = new OpenWeapon { Name = "Mine", Mine = true, Damage = 5, Trigger = 2000, Blast = 3000, Source = "other" },
+            Text = "Lay a mine astern. It goes off when an enemy ship moves within 2 spans: 5 dmg to every ship within 3 spans, yours too. +1 Heat. Rests 2 turns.",
+        };
+
         public static OpenCard RingShield() => new OpenCard
         {
             Art = "ring_shield", Name = "Ring Shield", Kind = OpenKind.Shields, Type = CardType.Defense, Cost = 1, Amount = 3, Cooldown = 1,
