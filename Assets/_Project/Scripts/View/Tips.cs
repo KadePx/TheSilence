@@ -117,6 +117,8 @@ namespace Silence.View
                 Text = "The Chorus sang to it. A hushed ship holds still through its next turn: it fires, but it does not move." },
             new Term { Id = "synapse", Colour = Shield, Title = "Synapse", Pattern = @"[Ss]ynapse|SYNAPSE", CaseSensitive = true,
                 Text = "Chorus ships within reach of the Cantor are one mind: each hit they land does 1 more, and each regrows 1 hull as your turn begins. Outside it they are only animals." },
+            new Term { Id = "feral", Colour = Hazard, Title = "Feral", Pattern = @"Feral|FERAL", CaseSensitive = true,
+                Text = "A Chorus ship that begins your turn outside synapse. It has 1 action more that turn, but its guns fire at the nearest enemy they can hit: you do not pick the target." },
             new Term { Id = "seeker", Colour = Danger, Title = "Seeker", Pattern = @"Seekers?|SEEKERS?", CaseSensitive = true,
                 Text = "A salvo that steers round wrecks and rocks, and takes the nearest enemy ship if its own target is gone. Flak and a ship on guard still stop it." },
             new Term { Id = "bursts", Colour = Danger, Title = "Bursts", Pattern = @"Bursts|BURST", CaseSensitive = true,

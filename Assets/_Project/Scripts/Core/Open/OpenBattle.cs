@@ -117,6 +117,8 @@ namespace Silence.Core.Open
         public int Hushed;
         /// <summary>A Chorus Cantor: its side's ships within this reach are in synapse (+1 damage, regrow 1 hull a turn). 0: none.</summary>
         public int SynapseReach;
+        /// <summary>Feral this turn: a Chorus ship that began it outside synapse. It has an action more, but its guns fire at the nearest enemy they can hit.</summary>
+        public bool Feral;
         /// <summary>Shields on each arc, indexed by <see cref="OpenArc"/>: a hit takes from the arc it comes in on.</summary>
         public int[] ShieldArcs = new int[4];
         /// <summary>The strongest arc's shields; setting it sets every arc.</summary>
@@ -386,6 +388,26 @@ namespace Silence.Core.Open
         /// </summary>
         /// <summary>Extra damage a ship in synapse does.</summary>
         public int SynapseBonus = 1;
+
+        /// <summary>Whether this side fields a Cantor (alive or lost): its ships live by synapse, and go Feral outside it.</summary>
+        public bool HasSynapse(OpenSide side) => Ships.Exists(s => s.Side == side && s.SynapseReach > 0);
+
+        /// <summary>A ship of a Chorus side that is not in synapse (a Cantor never is Feral; craft are not ships).</summary>
+        public bool IsFeral(OpenShip s) => s != null && s.Alive && !s.IsCraft && s.SynapseReach == 0 && HasSynapse(s.Side) && !InSynapse(s);
+
+        /// <summary>The enemy a Feral ship's gun must fire at: the nearest it can hit now (ties by id), or null.</summary>
+        public OpenShip FeralTarget(OpenShip src, OpenCard gun)
+        {
+            OpenShip best = null;
+            long bestD = long.MaxValue;
+            foreach (var t in Ships)
+            {
+                if (!t.Alive || t.Side == src.Side || Aim(gun, src, OpenChoice.At(t.Id), out _) != null) continue;
+                long d = OpenMath.Dist(src.Pos, t.Pos);
+                if (d < bestD) { best = t; bestD = d; }
+            }
+            return best;
+        }
 
         /// <summary>Whether a ship is within reach of a living Cantor of its own side (a Cantor is in its own synapse).</summary>
         public bool InSynapse(OpenShip ship)
@@ -807,6 +829,11 @@ namespace Silence.Core.Open
         {
             var ship = Get(shipId);
             string why = WhyNot(ship, ability) ?? Aim(ability, ship, choice, out _);
+            if (why == null && ship.Feral && ability.Kind == OpenKind.Fire && ability.Target == OpenTarget.Enemy)
+            {
+                var t = FeralTarget(ship, ability);
+                if (t != null && t.Id != choice.TargetId) why = $"{ship.Name} is Feral: it fires at the nearest enemy it can hit, the {t.Name}.";
+            }
             if (why == null && choice.Expend)
             {
                 if (ability.ExpendCost <= 0) why = $"{ability.Name} has nothing to expend.";
@@ -1088,6 +1115,14 @@ namespace Silence.Core.Open
                 s.BraceArmor = 0;
                 foreach (var a in s.Abilities)
                     if (a.Wait > 0) a.Wait--;
+            }
+            // outside synapse a Chorus ship goes Feral: an action more, but it picks its own targets
+            foreach (var s in Live(OpenSide.Player))
+            {
+                s.Feral = IsFeral(s);
+                if (!s.Feral) continue;
+                s.AP++;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = 1, Text = "FERAL" });
             }
             if (CheckOver()) return; // a fire can take the flagship as the turn begins
             foreach (var s in Ships) s.HitsTaken = 0;

@@ -388,9 +388,11 @@ namespace Silence.Core.Open
             foreach (var a in s.Abilities)
             {
                 if (a.Kind != OpenKind.Fire || b.WhyNot(s, a) != null || s.Heat + a.Heat > s.HeatCap) continue; // never past the heat cap
+                var only = s.Feral && a.Target == OpenTarget.Enemy ? b.FeralTarget(s, a) : null; // a Feral gun takes the nearest
                 foreach (var t in b.Ships)
                 {
                     if (!t.Alive || t.Side == s.Side || b.CheckNow(s, a.Weapon, t) != Shot.Clear) continue;
+                    if (s.Feral && t != only) continue;
                     if (a.Weapon.Missile && !a.Weapon.Seeker && b.Sight(s.Pos, t.Pos) != null) continue; // a salvo only along a clear line
                     int dmg = a.Weapon.Damage * (a.Weapon.Missile ? 1 : 2) + (t.Hull <= a.Weapon.Damage ? 20 : 0);
                     if (dmg <= bestDmg) continue;

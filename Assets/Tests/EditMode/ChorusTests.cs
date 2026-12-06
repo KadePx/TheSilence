@@ -90,6 +90,40 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void AChorusShipOutsideSynapseGoesFeral()
+        {
+            var b = Duel(out var flag, out var target, 6000, 0);
+            flag.SynapseReach = 10000;
+            var near = b.Add(new OpenShip { Name = "Near", Side = OpenSide.Player, Radius = 500, Hull = 16, MaxHull = 16, MaxSpeed = 6, Armor = new[] { 0, 0, 0, 0 } }, 0, 6000, 0, 0);
+            var away = b.Add(new OpenShip { Name = "Away", Side = OpenSide.Player, Radius = 500, Hull = 16, MaxHull = 16, MaxSpeed = 6, Armor = new[] { 0, 0, 0, 0 } }, -20000, -18000, 0, 0);
+            var close = b.Add(Sitter(0), -14000, -18000, 180, 0);
+            var farther = b.Add(Sitter(0), -20000, -6000, 180, 0);
+            var guns = b.Grant(away, new OpenCard { Name = "Guns", Kind = OpenKind.Fire, Cost = 1, Target = OpenTarget.Enemy, Weapon = new OpenWeapon { Name = "Guns", Fore = true, Sides = true, Aft = true, Range = 40000, Damage = 4 } });
+            b.Start();
+            Assert.IsTrue(away.Feral);
+            Assert.IsFalse(near.Feral, "in synapse");
+            Assert.IsFalse(flag.Feral, "a Cantor never is");
+            Assert.AreEqual(away.MaxAP + 1, away.AP, "an action more");
+            Assert.AreEqual(near.MaxAP, near.AP);
+            Assert.AreSame(close, b.FeralTarget(away, guns));
+            StringAssert.Contains("Feral", b.Use(away.Id, guns, OpenChoice.At(farther.Id)), "it does not pick its target");
+            Assert.IsNull(b.Use(away.Id, guns, OpenChoice.At(close.Id)));
+            Assert.AreEqual(26, close.Hull);
+            Assert.AreEqual(30, farther.Hull);
+        }
+
+        [Test]
+        public void ShipsOfASideWithNoCantorAreNeverFeral()
+        {
+            var b = Duel(out var flag, out var target, 6000, 0);
+            var away = b.Add(new OpenShip { Name = "Away", Side = OpenSide.Player, Radius = 500, Hull = 16, MaxHull = 16, MaxSpeed = 6, Armor = new[] { 0, 0, 0, 0 } }, -20000, -18000, 0, 0);
+            b.Start();
+            Assert.IsFalse(away.Feral);
+            Assert.AreEqual(away.MaxAP, away.AP);
+            Assert.IsFalse(target.Feral);
+        }
+
+        [Test]
         public void TheChorusContentIsWholeAndItsRunsPlay()
         {
             var c = ContentLoader.Load(ContentLoader.Chorus);

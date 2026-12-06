@@ -18,7 +18,7 @@ namespace Silence.View
     /// state: a click becomes <see cref="OpenBattle.Play"/> or <see cref="OpenBattle.EndTurn"/> and the events
     /// those add to the log are played back in order.
     /// </summary>
-    public sealed class OpenScreen : MonoBehaviour
+    public sealed partial class OpenScreen : MonoBehaviour
     {
         // The plane on screen: thousandths of a span to layout pixels (U), in true isometric (KX, KY), and
         // panned by a whole number of pixels (camF, rounded). Sprites are drawn at a whole-number scale, and U
@@ -323,6 +323,8 @@ namespace Silence.View
             PickHelm();
             Flash("Each ship: click in its ring to move it, click which way to face, then spend its actions on its abilities. Leftover actions can go on Guard. Fleet orders sit on the right.", 12f);
             Refresh();
+            // the first field battle ever: the coach walks through one turn
+            if (coach == null && PlayerPrefs.GetInt(CoachSeenKey, 0) == 0) StartCoach();
         }
 
         /// <summary>
@@ -1171,7 +1173,9 @@ namespace Silence.View
         static string StatusWords(OpenShip ship)
         {
             var list = Statuses(ship);
-            return list.Count == 0 ? "" : string.Join(", ", list.Select(s => s.words)) + ".  ";
+            var words = list.Select(s => s.words).ToList();
+            if (ship.Feral) words.Insert(0, "Feral: an action more, and its guns pick the nearest target");
+            return words.Count == 0 ? "" : string.Join(", ", words) + ".  ";
         }
 
         void Callout(Vector2 at, string text, Color col)
@@ -2070,6 +2074,7 @@ namespace Silence.View
         void Update()
         {
             TickFeel();
+            TickCoach();
             var kb = Keyboard.current;
             if (kb == null || battle == null) return;
             if (kb.escapeKey.wasPressedThisFrame) Cancel();
@@ -2348,6 +2353,16 @@ namespace Silence.View
             {
                 Flash($"<color=#f0a040>{why}</color>", 3f);
                 ShowHint();
+                return;
+            }
+            // a Feral ship's gun picks its own target: fire at once
+            var src = card.IsOrder ? null : battle.Get(card.SourceId);
+            if (src != null && src.Feral && card.Kind == OpenKind.Fire && card.Target == OpenTarget.Enemy)
+            {
+                var prey = battle.FeralTarget(src, card);
+                if (prey == null) { Flash($"<color=#f0a040>{src.Name} is Feral and nothing is in reach.</color>", 3f); ShowHint(); return; }
+                selected = card;
+                Act(battle.Use(card.SourceId, card, OpenChoice.At(prey.Id)));
                 return;
             }
             if (card.Target != OpenTarget.None)
@@ -2899,8 +2914,8 @@ namespace Silence.View
         void ShowHelp()
         {
             var shade = Shade("HelpShade", 0.7f);
-            var d = Glass(shade, "Help", 460, 180, 1000, 620, HoloA(0.8f), 0.95f).transform;
-            Ui.Heading(d, "Battle without a grid", 32, 40, 34, 700, 40);
+            var d = Glass(shade, "Help", 460, 30, 1000, 1010, HoloA(0.8f), 0.95f).transform;
+            Ui.Heading(d, "Battle rules", 32, 40, 34, 400, 40);
             HoloBtn(d, "Close", 810, 30, 150, 40, () => Destroy(shade.gameObject), 16);
             // comfort: the shake and the flashes can each be turned off, and stay off
             Button shakeBtn = null, flashBtn = null;
@@ -2922,7 +2937,9 @@ namespace Silence.View
                 "Breaches, marks and flak. A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there. In an elite, gate or nemesis fight the enemy has both: its lead ship marks the ship it aims at every third turn, and its smallest ship is a picket whose flak takes one of your salvoes a turn and hits your craft within 5 spans.\n\n" +
                 "Ordnance. A salvo flies a set distance each turn and homes in; a wreck or rock in its path stops it. A Seeker steers round them, and takes the nearest enemy if its target is gone. A cluster torpedo Bursts where it lands: every other ship within 3 spans is hit, yours too. A Mine is laid astern and waits: it goes off when an enemy ship's move passes within 2 spans, and hits every ship near it. Craft do not set mines off. At a gate, or against a commander, the enemy brings its own: seeker and cluster torpedoes, and a picket that lays mines astern. A move that would set one off is drawn in orange. Flak and a ship on guard stop salvoes.\n\n" +
                 "Fire and ion. Plasma past the shields leaves a ship Burning: it loses that much hull as each of its turns begins, 1 less each time; Vent Plasma or repairs put it out. Ion takes shields, not hull, and leaves a ship Ionised: no shields come back while it lasts, and a ship of yours has an action fewer. Only an elite's lead ship, a gate's or a nemesis uses either on you. A lance ignores armor.";
-            Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 500);
+            Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 840);
+            var again = HoloBtn(d, "Tutorial", 40, 950, 160, 40, () => { Destroy(shade.gameObject); StartCoach(); }, 16);
+            Tip.On(again.targetGraphic, "Tutorial", "Walk through one turn again: move, face, fire, end the turn.");
         }
     }
 
