@@ -231,7 +231,7 @@ namespace Silence.Meta
         {
             var shade = Ui.Fill(root, "SettingsShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.8f));
             shade.raycastTarget = true;
-            const float w = 760, h = 380;
+            const float w = 760, h = 460;
             var d = Ui.Plate(shade.transform, "Settings", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
             Ui.Heading(d, "Settings", 32, 38, 34, 500, 36);
             Ui.Btn(d, "Done", w - 190, 30, 150, 48, () => { PlayerPrefs.Save(); Destroy(shade.gameObject); }, 16);
@@ -241,7 +241,10 @@ namespace Silence.Meta
                 Ui.Clear(rows);
                 Row(rows, "Music", 120, Music.Volume, v => Music.Volume = v, Draw);
                 Row(rows, "Effects", 200, Sfx.Volume, v => { Sfx.Volume = v; Sfx.Play("sfx_click"); }, Draw);
-                Ui.Body(rows, "The music and effects are synthesized placeholders.", 16, 40, 300, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+                Ui.Heading(rows, "Scale", 16, 40, 294, 160, 20);
+                var scale = Ui.Btn(rows, Ui.FitScale ? "Fill screen" : "Pixel-perfect", 210, 280, 220, 48, () => { Ui.FitScale = !Ui.FitScale; Draw(); }, 16);
+                Tip.On(scale.GetComponent<Image>(), "Scale", "Fill screen draws everything as large as the screen allows, so text is bigger on screens between 1080p and 4K, with slightly uneven pixels. Pixel-perfect keeps every pixel even, which can leave everything smaller.");
+                Ui.Body(rows, "The music and effects are synthesized placeholders.", 16, 40, 380, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             }
             Draw();
         }

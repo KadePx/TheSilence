@@ -23,10 +23,26 @@ namespace Silence.View
         public static int PixelScale => Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(Screen.width / RefW, Screen.height / RefH)));
 
         /// <summary>
-        /// A mock-up: fill the screen's height with the layout even when that is a fraction (1.33x at 1440p), so
-        /// nothing is small, at the cost of uneven pixels. Off: whole-number scaling only.
+        /// Fill screen (Kade chose it, 2026-12-05): draw the layout at the exact fit for the screen (1.33x at 1440p) so
+        /// nothing is small, at the cost of slightly uneven pixels. Off (Settings, "Pixel-perfect"): whole numbers only.
+        /// Remembered between sessions; on by default.
         /// </summary>
-        public static bool FitScale;
+        public static bool FitScale
+        {
+            get
+            {
+                if (fitScale < 0) fitScale = PlayerPrefs.GetInt(FitScaleKey, 1);
+                return fitScale == 1;
+            }
+            set
+            {
+                fitScale = value ? 1 : 0;
+                PlayerPrefs.SetInt(FitScaleKey, fitScale);
+            }
+        }
+
+        const string FitScaleKey = "ui_fit_scale";
+        static int fitScale = -1;
 
         /// <summary>Screen pixels per layout pixel: <see cref="PixelScale"/>, or the exact fit when <see cref="FitScale"/> is on.</summary>
         public static float Scale => FitScale ? Mathf.Max(1f, Mathf.Min(Screen.width / RefW, Screen.height / RefH)) : PixelScale;
@@ -147,7 +163,8 @@ namespace Silence.View
 
         public static Image Plate(Transform parent, string name, float x, float y, float w, float h)
         {
-            if (GlassMode) return GlassPane(parent, name, x, y, w, h, 0.96f, 0.7f);
+            // opaque: the project blends in linear colour, so even 4% of a bright label behind shows through clearly
+            if (GlassMode) return GlassPane(parent, name, x, y, w, h, 1f, 0.7f);
             var img = Img(parent, name, Skin.Plate, x, y, w, h, Color.white, true);
             img.type = Image.Type.Tiled; // tile the centre so the grime stays 1:1 instead of stretching
             img.raycastTarget = true; // plates block clicks on the board beneath

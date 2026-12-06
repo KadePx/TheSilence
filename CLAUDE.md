@@ -73,8 +73,10 @@ the sprint plan.
 
 ## Interface
 
-- The UI is pixel art on the same grid as the sprites. Everything scales by a whole number (`Ui.PixelScale`:
-  1 up to 1440p, 2 at 4K) and whatever is left over is letterboxed; never scale a card, plate or label by a fraction.
+- The UI is pixel art on the same grid as the sprites. The whole 1920x1080 layout scales by one factor, `Ui.Scale`:
+  by default the exact fit for the screen (`Ui.FitScale`, "Fill screen" in Settings: 1.33x at 1440p, 2 at 4K), or
+  a whole number only ("Pixel-perfect", `Ui.PixelScale`). Whatever is left over is letterboxed. Use `Ui.Scale`
+  for anything that converts screen pixels to layout pixels; never scale a single card, plate or label on its own.
   The field battle fills any screen (`OpenScreen.Frame`, `Ui.ExtraX`/`ExtraY`); elsewhere the bars show the backdrop, dimmed
   (`PixelScaler.Dress`).
 - Fonts are the four PixelLab pixel fonts in `Assets/_Project/Fonts/Pixel` (Heading 16 px, Body 16 px, Label 12 px,
