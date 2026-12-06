@@ -103,7 +103,7 @@ namespace Silence.Meta
             float h = Mathf.Max(52 + hull.Hardpoints.Count * (RowH + 4), 340);
             var plate = Ui.Plate(d, "Ship " + ship.Name, ShipX, y, ShipsW, h);
             var t = plate.transform;
-            string art = "iso_" + FieldBattle.Ship(UnitLibrary.Get(ship.Unit), OpenSide.Player).Art + "_east";
+            string art = "iso_" + FieldBattle.HullArt(hull) + "_east";
             var sprite = ArtLibrary.Instance.Sprite(art);
             // the ship as large as its column allows, and under it what the hull itself brings
             bool big = sprite != null && sprite.rect.width * 2 <= ArtW && sprite.rect.height * 2 <= h - 120;

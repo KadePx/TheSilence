@@ -417,7 +417,9 @@ namespace Silence.View
                 case "con_commoncause": return 1.15f;
                 case "asc_tally": case "asc_cleanhand": case "asc_tithe": case "con_ledger": case "con_openhand": case "con_menders": return 1f;
                 case "asc_cruiser": case "con_longpromise": case "cho_cantor": case "cho_brood": return 1f;
-                case "con_frigate": case "con_outrider": case "cho_chorister": return 0.85f;
+                case "asc_edict": case "asc_penance": case "con_quorum": case "con_freetrader": case "cho_dirge": case "cho_bile": return 1f;
+                case "asc_bastion": return 0.9f;
+                case "con_frigate": case "con_outrider": case "cho_chorister": case "asc_verdict": return 0.85f;
                 case "asc_blade": case "asc_escort": case "con_skiff": return 0.7f;
                 default: return 1f;
             }

@@ -273,7 +273,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             if (p.Kind == "ship")
             {
                 var hull = content.Hulls.Find(h => h.Id == p.Id);
-                return hull == null ? null : ArtLibrary.Instance.Sprite("iso_" + FieldBattle.Ship(UnitLibrary.Get(hull.Unit), Silence.Core.Open.OpenSide.Player).Art + "_east");
+                return hull == null ? null : ArtLibrary.Instance.Sprite("iso_" + FieldBattle.HullArt(hull) + "_east");
             }
             string id = p.Kind == "module" ? content.Module(p.Id).Cards.FirstOrDefault() : p.Id;
             if (id == null) return null;

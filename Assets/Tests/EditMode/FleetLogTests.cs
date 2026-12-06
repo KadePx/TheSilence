@@ -137,6 +137,27 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void EveryHullHasFieldArtAndALogEntry([Values("ascendancy", "concord", "chorus")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            foreach (var h in c.Hulls)
+            {
+                string art = FieldBattle.HullArt(h);
+                Assert.IsNotNull(FleetLog.Entry(art), $"{h.Id}: {art}");
+                Assert.IsTrue(System.IO.File.Exists($"Assets/_Project/Art/Ships/IsoDemo/iso_{art}_east.png"), $"{h.Id}: iso_{art}_east.png");
+            }
+            foreach (var h in c.Hulls.Where(x => x.Art != ""))
+            {
+                var r = RunRules.NewRun(1, c, h.Starter ? h.Id : null);
+                if (!h.Starter) continue;
+                r.Field = true;
+                RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
+                if (r.Phase != RunPhase.Battle) continue;
+                Assert.AreEqual(h.Art, FieldBattle.Build(r, c).Ships.First(s => s.Flagship).Art, h.Id);
+            }
+        }
+
+        [Test]
         public void EveryShipInABattleGoesInTheLogOnce()
         {
             var c = ContentLoader.Load(ContentLoader.Concord);

@@ -303,6 +303,7 @@
   },
   {
    "id": "dirge_cantor",
+   "art": "cho_dirge",
    "name": "Dirge Cantor",
    "shipName": "Dirge",
    "unit": "cho_cantor",
@@ -373,6 +374,7 @@
   },
   {
    "id": "long_cantor",
+   "art": "cho_bile",
    "name": "Bile Cantor",
    "shipName": "Long Hymn",
    "unit": "cho_cantor",

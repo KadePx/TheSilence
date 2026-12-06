@@ -94,6 +94,8 @@ namespace Silence.Core.Run
         /// <summary>What a ship of this hull is called in the fleet (short, for the panels); the hull's name if empty.</summary>
         public string ShipName = "";
         public string Unit = "";
+        /// <summary>Its own field art (an iso sprite key), where it looks different from its unit; empty: the unit's.</summary>
+        public string Art = "";
         /// <summary>Escort, Frigate, Destroyer, Cruiser, Battleship or Carrier.</summary>
         public string Class = "";
         public string Text = "";

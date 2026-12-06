@@ -198,7 +198,7 @@ namespace Silence.Meta
                 var spec = Silence.Core.Battle.UnitLibrary.Get(hull.Unit);
                 var well = Ui.Well(b.transform, "Ship", 20, 20, bw - 40, 290);
                 well.raycastTarget = false;
-                var sprite = ArtLibrary.Instance.Sprite("iso_" + FieldBattle.Ship(spec, Silence.Core.Open.OpenSide.Player).Art + "_east");
+                var sprite = ArtLibrary.Instance.Sprite("iso_" + FieldBattle.HullArt(hull) + "_east");
                 if (sprite != null)
                 {
                     float k = sprite.rect.width * 2f <= bw - 60 && sprite.rect.height * 2f <= 280 ? 2f : 1f;
@@ -266,7 +266,7 @@ namespace Silence.Meta
             {
                 var content = ContentLoader.Load(id);
                 foreach (var hull in Unlocks.Starters(content).Where(x => Unlocks.IsOpen(x, profile)))
-                    yours.Add(FieldBattle.Ship(Silence.Core.Battle.UnitLibrary.Get(hull.Unit), Silence.Core.Open.OpenSide.Player).Art);
+                    yours.Add(FieldBattle.HullArt(hull));
             }
             var entries = FleetLog.Entries.Where(e => e.Faction == faction).ToList();
             var rows = new[]

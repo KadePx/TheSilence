@@ -404,6 +404,7 @@
   },
   {
    "id": "quorum",
+   "art": "con_quorum",
    "name": "Quorum council cruiser",
    "shipName": "Open Quorum",
    "unit": "con_flagship",
@@ -437,6 +438,7 @@
   },
   {
    "id": "free_trader",
+   "art": "con_freetrader",
    "name": "Free Trader",
    "shipName": "Fair Weather",
    "unit": "carrier",

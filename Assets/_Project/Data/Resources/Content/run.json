@@ -419,6 +419,7 @@
   },
   {
    "id": "edict",
+   "art": "asc_edict",
    "name": "Edict-class broadside cruiser",
    "shipName": "Twelfth Edict",
    "unit": "flagship",
@@ -450,6 +451,7 @@
   },
   {
    "id": "penance",
+   "art": "asc_penance",
    "name": "Penance-class ordnance cruiser",
    "shipName": "Quiet Penance",
    "unit": "flagship",
@@ -498,6 +500,7 @@
   },
   {
    "id": "verdict",
+   "art": "asc_verdict",
    "name": "Verdict-class frigate",
    "shipName": "Verdict",
    "unit": "asc_cruiser",

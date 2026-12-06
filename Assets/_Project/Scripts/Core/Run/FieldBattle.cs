@@ -63,6 +63,7 @@ namespace Silence.Core.Run
                 if (!ship.Alive) continue;
                 var spec = UnitLibrary.Get(ship.Unit);
                 var s = Ship(spec, OpenSide.Player);
+                if (Fleet.HullOf(c, ship).Art != "") s.Art = Fleet.HullOf(c, ship).Art;
                 int hullSpeed = Fleet.HullOf(c, ship).Speed;
                 if (hullSpeed > 0) s.MaxSpeed = hullSpeed;
                 s.Name = ship.Name;
@@ -363,6 +364,9 @@ namespace Silence.Core.Run
             { "asc_handoftheprime", "asc_hand" }, { "asc_finaltally", "asc_tally" }, { "asc_cleanhand", "asc_cleanhand" }, { "asc_titheofnine", "asc_tithe" },
         };
 
+        /// <summary>The field art of a hull: its own where it has one, else its unit's.</summary>
+        public static string HullArt(HullDef h) => h == null ? "" : h.Art != "" ? h.Art : Ship(UnitLibrary.Get(h.Unit), OpenSide.Player).Art;
+
         /// <summary>The field model for a unit: its own iso set where one exists, else the nearest by faction and size.</summary>
         static string Art(UnitSpec spec)
         {
@@ -370,7 +374,7 @@ namespace Silence.Core.Run
             if (UniqueArt.TryGetValue(id, out var unique)) return unique;
             switch (id)
             {
-                case "asc_cruiser": case "asc_blade": case "con_frigate": case "con_skiff": return id;
+                case "asc_cruiser": case "asc_blade": case "con_frigate": case "con_skiff": case "asc_bastion": return id;
                 case "cho_cantor": case "cho_brood": case "cho_chorister": return id;
             }
             bool concord = id.StartsWith("con");
