@@ -630,6 +630,20 @@
    "requiresModule": "",
    "weight": 8,
    "price": 45
+  },
+  {
+   "card": "harpoon_tendril",
+   "ship": 1,
+   "requiresModule": "",
+   "weight": 10,
+   "price": 40
+  },
+  {
+   "card": "spore_pod",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 45
   }
  ],
  "officers": [

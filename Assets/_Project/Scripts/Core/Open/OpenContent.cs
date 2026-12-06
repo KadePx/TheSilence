@@ -223,6 +223,19 @@ namespace Silence.Core.Open
             Text = "Every enemy ship within 8 spans is Hushed: it holds still through its next turn. +1 Heat. Rests 2 turns.",
         };
 
+        public static OpenCard HarpoonTendril() => new OpenCard
+        {
+            Art = "harpoon_tendril", Name = "Harpoon Tendril", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Harpoon Tendril", Fore = true, Sides = true, Range = 8000, Damage = 3, Snare = true, Source = "other" },
+            Text = "3 dmg, fore or side arcs, range 8. The target is Snared: on its next turn it moves at most half its ring. +1 Heat.",
+        };
+
+        public static OpenCard SporePod() => new OpenCard
+        {
+            Art = "spore_pod", Name = "Spore Pod", Kind = OpenKind.Spores, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy, Amount = 2, Reach = 12000, Cooldown = 2,
+            Text = "Burst a spore cloud 6 spans across on an enemy within 12 spans. For 2 turns no gun sees into, out of or through it, and every ship in it is Corroded 1 at the start of each of your turns. +1 Heat. Rests 2 turns.",
+        };
+
         public static OpenCard RingShield() => new OpenCard
         {
             Art = "ring_shield", Name = "Ring Shield", Kind = OpenKind.Shields, Type = CardType.Defense, Cost = 1, Amount = 3, Cooldown = 1,

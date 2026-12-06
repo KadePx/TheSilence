@@ -115,7 +115,7 @@ namespace Silence.Core.Open
                     if (t.Alive && t.Side != ship.Side && !t.IsCraft && b.Check(at, heading, w, t) == Shot.Clear) { shots += 600 + w.Damage * 10; break; }
             }
             if (shots > 0) score += shots;
-            else if (b.Sight(at, target.Pos) == null) score += 200;
+            else if (b.Clear(at, target.Pos)) score += 200;
             return score;
         }
 
@@ -294,7 +294,7 @@ namespace Silence.Core.Open
                     int guns = Guns(b, s, at, h);
                     long score = guns * 1000L;
                     score -= Math.Abs(OpenMath.Dist(at, near.Pos) - ideal) / 10;
-                    if (b.Sight(at, near.Pos) == null) score += 150;
+                    if (b.Clear(at, near.Pos)) score += 150;
                     score -= Math.Abs(off) / OpenMath.HeadingStep;
                     if (score <= best) continue;
                     best = score;
@@ -428,6 +428,8 @@ namespace Silence.Core.Open
                             if (o.Alive && o.Side == s.Side && OpenMath.Dist(o.Pos, s.Pos) <= a.Reach) hurt += o.MaxHull - o.Hull;
                         if (hurt >= 6) return b.Use(s.Id, a, OpenChoice.None) == null;
                         break;
+                    case OpenKind.Spores when near != null && near.Side != s.Side && b.Aim(a, s, OpenChoice.At(near.Id), out _) == null:
+                        return b.Use(s.Id, a, OpenChoice.At(near.Id)) == null;
                     case OpenKind.Mine when dist < 14000:
                     case OpenKind.Burn when dist > 14000:
                     case OpenKind.Launch when dist < 22000:

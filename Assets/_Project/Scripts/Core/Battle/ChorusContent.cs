@@ -53,6 +53,14 @@ namespace Silence.Core.Battle
             Text = "Every enemy near the ship holds still next turn.", Effects = new Effect[0],
         };
 
+        public static readonly CardDef HarpoonTendril = Weapon("harpoon_tendril", "Harpoon Tendril", 3, Arc.Fore | Sides, 3, 1);
+
+        public static readonly CardDef SporePod = new CardDef
+        {
+            Id = "spore_pod", Name = "Spore Pod", Cost = 1, Type = CardType.Weapon, Tags = "Spores", Module = "Chorus",
+            Text = "A cloud that blinds and corrodes.", Effects = new Effect[0],
+        };
+
         public static readonly CardDef MoteBud = new CardDef
         {
             Id = "mote_bud", Name = "Mote Bud", Cost = 1, Type = CardType.Hangar, Tags = "Hangar · Swarm", Module = "Chorus",
@@ -77,6 +85,6 @@ namespace Silence.Core.Battle
             Text = "Remove 3 Heat.", Effects = new Effect[] { new RemoveHeatEffect { Amount = 3 } },
         };
 
-        public static readonly CardDef[] Everything = { AcidSpit, AcidMaw, BileLance, SongPulse, MoteBud, Membrane, IchorGlands, CoolingFronds };
+        public static readonly CardDef[] Everything = { AcidSpit, AcidMaw, BileLance, SongPulse, HarpoonTendril, SporePod, MoteBud, Membrane, IchorGlands, CoolingFronds };
     }
 }

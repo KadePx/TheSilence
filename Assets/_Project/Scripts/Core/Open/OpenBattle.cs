@@ -12,7 +12,7 @@ namespace Silence.Core.Open
     /// <summary>Why a shot can or cannot be taken.</summary>
     public enum Shot { Clear, OutOfArc, OutOfRange, Blocked }
 
-    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie, Flak, Mine, Hush }
+    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie, Flak, Mine, Hush, Spores }
 
     /// <summary>What an ability or order is aimed at.</summary>
     public enum OpenTarget { None, Enemy, Ally }
@@ -86,6 +86,8 @@ namespace Silence.Core.Open
         /// <summary>A mine: it is laid astern and waits. It goes off when an enemy ship's move passes within <see cref="Trigger"/> of it.</summary>
         public bool Mine;
         public int Trigger;
+        /// <summary>A tendril: a ship it hits is Snared, and moves at most half its ring on its next turn.</summary>
+        public bool Snare;
         /// <summary>Enemy launchers: turns between salvos.</summary>
         public int Reload;
         /// <summary>What kind of damage it deals, for a nemesis commander's adaptation: "lance", "guns", "craft" or "other".</summary>
@@ -115,6 +117,8 @@ namespace Silence.Core.Open
         public int Corroded;
         /// <summary>Hushed: for this many of its turns an enemy does not move.</summary>
         public int Hushed;
+        /// <summary>Snared by a tendril: on its next turn it moves at most half its ring.</summary>
+        public int Snared;
         /// <summary>A Chorus Cantor: its side's ships within this reach are in synapse (+1 damage, regrow 1 hull a turn). 0: none.</summary>
         public int SynapseReach;
         /// <summary>Feral this turn: a Chorus ship that began it outside synapse. It has an action more, but its guns fire at the nearest enemy they can hit.</summary>
@@ -232,11 +236,16 @@ namespace Silence.Core.Open
         public int Radius;
     }
 
-    /// <summary>A nebula cloud: it blocks nothing, but every shot from or into it reaches less far.</summary>
+    /// <summary>
+    /// A nebula cloud: it blocks nothing, but every shot from or into it reaches less far. A spore cloud
+    /// (<see cref="Spores"/> above 0) is laid by a Spore Pod: no line of fire passes into, out of or through it, and at the
+    /// start of each of your turns every ship in it is Corroded that much more, for <see cref="Turns"/> turns.
+    /// </summary>
     public sealed class OpenCloud
     {
         public Vec Pos;
         public int Radius;
+        public int Spores, Turns;
     }
 
     /// <summary>A missile salvo in flight. It homes on its target each time its side's turn ends.</summary>
@@ -557,7 +566,7 @@ namespace Silence.Core.Open
             if (weapon.Missile) return OpenMath.Dist(pos, target.Pos) - target.Radius > weapon.Range ? Shot.OutOfRange : Shot.Clear;
             if (!weapon.Bears(OpenMath.ArcOf(pos, heading, target.Pos))) return Shot.OutOfArc;
             if (OpenMath.Dist(pos, target.Pos) - target.Radius > Reach(weapon, pos, target.Pos) + steady) return Shot.OutOfRange;
-            return Sight(pos, target.Pos) == null ? Shot.Clear : Shot.Blocked;
+            return Clear(pos, target.Pos) ? Shot.Clear : Shot.Blocked;
         }
 
         /// <summary>How far a gun reaches between two points: less if either end is in a cloud.</summary>
@@ -567,9 +576,20 @@ namespace Silence.Core.Open
         public bool InCloud(Vec p)
         {
             foreach (var c in Clouds)
-                if (OpenMath.Dist(p, c.Pos) <= c.Radius) return true;
+                if (c.Spores == 0 && OpenMath.Dist(p, c.Pos) <= c.Radius) return true;
             return false;
         }
+
+        /// <summary>The spore cloud a line of fire runs into, out of or through, or null.</summary>
+        public OpenCloud Veil(Vec from, Vec to)
+        {
+            foreach (var c in Clouds)
+                if (c.Spores > 0 && OpenMath.SegmentHits(from, to, c.Pos, c.Radius)) return c;
+            return null;
+        }
+
+        /// <summary>No rock and no spore cloud between two points.</summary>
+        public bool Clear(Vec from, Vec to) => Sight(from, to) == null && Veil(from, to) == null;
 
         /// <summary>What a fleet order costs now: one more command when the crew is gone.</summary>
         public int CostOf(OpenCard order) => order.Cost + (Ordinals == 0 ? 1 : 0);
@@ -698,7 +718,7 @@ namespace Silence.Core.Open
         public int HelmMax(OpenShip ship) => Math.Min(ship.MaxSpeed, ship.StartSpeed + SpeedStep);
 
         /// <summary>How far a ship of yours may move in a turn: a span for each point of its speed.</summary>
-        public static int MoveRange(OpenShip ship) => ship.MaxSpeed * OpenMath.Span;
+        public static int MoveRange(OpenShip ship) => ship.MaxSpeed * OpenMath.Span / (ship.Snared > 0 ? 2 : 1);
 
         /// <summary>How far a ship of yours may turn from the way it last moved (or faced as the turn began).</summary>
         public static int FaceLimit(OpenShip ship) => Math.Min(180, ship.Agility + ship.FaceBonus);
@@ -871,6 +891,7 @@ namespace Silence.Core.Open
             {
                 case OpenTarget.Enemy:
                     if (target == null || !target.Alive || target.Side != OpenSide.Enemy) return "Pick an enemy ship.";
+                    if (c.Kind == OpenKind.Spores && OpenMath.Dist(src.Pos, target.Pos) - target.Radius > c.Reach) return "Out of range.";
                     if (c.Kind == OpenKind.Fire)
                     {
                         var shot = CheckNow(src, c.Weapon, target);
@@ -916,6 +937,11 @@ namespace Silence.Core.Open
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = hushed, Text = hushed > 0 ? $"SONG  {hushed} HUSHED" : "SONG  NONE IN REACH" });
                     break;
                 }
+                case OpenKind.Spores:
+                    // a pod bursts on the target: a cloud no gun sees through, that eats the armor of whatever sits in it
+                    Clouds.Add(new OpenCloud { Pos = target.Pos, Radius = SporeRadius, Spores = 1, Turns = card.Amount });
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = card.Amount, Text = "SPORE CLOUD" });
+                    break;
                 case OpenKind.Burn:
                     // more to move this turn: before moving or after, the ring grows by that much
                     src.MoveLeft += card.Amount * OpenMath.Span;
@@ -1066,6 +1092,7 @@ namespace Silence.Core.Open
                         facings.Add((s, s.Heading));
                     }
                     else facings.Add((s, OpenAi.Manoeuvre(this, s)));
+                    s.Snared = 0;
                 }
             foreach (var (s, heading) in facings) SetHeading(s, heading);
             foreach (var s in Ships)
@@ -1091,6 +1118,7 @@ namespace Silence.Core.Open
             }
             Turn++;
             Command = MaxCommand + (Turn == 1 ? FirstTurnCommand : 0);
+            Spores();
             foreach (var s in Live(OpenSide.Player))
             {
                 // Shields come back on every arc; a Ring Shield's extra does not last.
@@ -1104,6 +1132,7 @@ namespace Silence.Core.Open
                 s.StartHeading = s.Heading;
                 s.Speed = 0;
                 s.MoveLeft = MoveRange(s);
+                s.Snared = 0;
                 s.FaceBonus = 0;
                 s.AP = ionised ? Math.Max(1, s.MaxAP - 1) : s.MaxAP; // an ionised ship of yours has an action fewer
                 if (InSynapse(s) && s.Hull < s.MaxHull)
@@ -1247,6 +1276,34 @@ namespace Silence.Core.Open
         /// The start of a ship's turn, after its shields have (or have not) come back: the ion fades by 1, and a fire
         /// takes its hull, straight through shields and armor, then burns 1 lower.
         /// </summary>
+        /// <summary>How far across a Spore Pod's cloud spreads.</summary>
+        public const int SporeRadius = 3000;
+
+        /// <summary>The start of your turn: every ship in a spore cloud is Corroded; each cloud thins, and goes when its turns are up.</summary>
+        void Spores()
+        {
+            for (int i = Clouds.Count - 1; i >= 0; i--)
+            {
+                var c = Clouds[i];
+                if (c.Spores == 0) continue;
+                foreach (var s in Ships)
+                {
+                    if (!s.Alive || s.IsCraft || OpenMath.Dist(s.Pos, c.Pos) > c.Radius + s.Radius) continue;
+                    s.Corroded += c.Spores;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Corroded, Text = $"CORRODED {s.Corroded}" });
+                }
+                if (--c.Turns <= 0) Clouds.RemoveAt(i);
+            }
+        }
+
+        /// <summary>A tendril has hold of a ship: half its ring on its next turn. An enemy's declared track shortens to match.</summary>
+        void Snare(OpenShip s)
+        {
+            s.Snared = 1;
+            if (s.IntentMoves && OpenMath.Dist(s.Pos, s.IntentPos) > MoveRange(s)) s.IntentPos = OpenMath.Toward(s.Pos, s.IntentPos, MoveRange(s));
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = 1, Text = "SNARED" });
+        }
+
         void Statuses(OpenShip s)
         {
             if (s.Ionised > 0) s.Ionised--;
@@ -1437,6 +1494,7 @@ namespace Silence.Core.Open
                 Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile, Band = r.Band, Focus = r.Focus,
                 Type = weapon != null ? weapon.Type : OpenDamage.Kinetic, Style = missile ? StyleOf(weapon) : null,
             });
+            if (target.Alive && weapon != null && weapon.Snare && !target.IsCraft) Snare(target);
             if (target.Alive && weapon != null && weapon.Stacks > 0)
             {
                 // what the shot leaves behind: plasma that got past the shields sets a fire, ion always takes hold.

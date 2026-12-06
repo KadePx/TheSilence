@@ -186,5 +186,58 @@ namespace Silence.Tests
             Assert.AreEqual("scrap", asc.Faction.ScrapName);
             Assert.AreEqual("Shipyard", asc.Faction.YardName);
         }
+        [Test]
+        public void AHarpoonSnaresTheTargetToHalfItsRingAndShortensItsTrack()
+        {
+            var b = Duel(out var flag, out var target, 7000, 0);
+            target.Weapons.Add(new OpenWeapon { Name = "Guns", Fore = true, Sides = true, Range = 3000, Damage = 1 });
+            var harpoon = b.Grant(flag, OpenContent.HarpoonTendril());
+            b.Start();
+            int full = OpenBattle.MoveRange(target);
+            Assert.IsNull(b.Use(flag.Id, harpoon, OpenChoice.At(target.Id)));
+            Assert.AreEqual(1, target.Snared);
+            Assert.AreEqual(full / 2, OpenBattle.MoveRange(target));
+            if (target.IntentMoves) Assert.LessOrEqual(OpenMath.Dist(target.Pos, target.IntentPos), full / 2, "the dotted track shortens");
+            var at = target.Pos;
+            b.EndTurn();
+            Assert.LessOrEqual(OpenMath.Dist(at, target.Pos), full / 2 + 1, "it moved at most half its ring");
+            Assert.AreEqual(0, target.Snared, "for one turn");
+            Assert.AreEqual(full, OpenBattle.MoveRange(target));
+        }
+
+        [Test]
+        public void ASporeCloudBlindsBothSidesAndCorrodesWhatSitsInIt()
+        {
+            var b = Duel(out var flag, out var target, 6000, 0);
+            target.MaxSpeed = 0;
+            var pod = b.Grant(flag, OpenContent.SporePod());
+            var guns = new OpenWeapon { Name = "Guns", Fore = true, Sides = true, Aft = true, Range = 40000, Damage = 4 };
+            b.Start();
+            Assert.AreEqual(Shot.Clear, b.Check(flag.Pos, flag.Heading, guns, target));
+            Assert.IsNull(b.Use(flag.Id, pod, OpenChoice.At(target.Id)));
+            Assert.AreEqual(1, b.Clouds.Count(c => c.Spores > 0));
+            Assert.AreEqual(Shot.Blocked, b.Check(flag.Pos, flag.Heading, guns, target), "no line into the cloud");
+            Assert.AreEqual(Shot.Blocked, b.Check(target.Pos, 180, guns, flag), "nor out of it");
+            Assert.IsFalse(b.InCloud(target.Pos), "it is not a nebula: range is not cut");
+            b.EndTurn();
+            Assert.AreEqual(1, target.Corroded, "corroded as your turn begins");
+            Assert.AreEqual(0, flag.Corroded, "the Cantor is outside it");
+            b.EndTurn();
+            Assert.AreEqual(2, target.Corroded);
+            Assert.AreEqual(0, b.Clouds.Count, "gone after 2 turns");
+            Assert.AreEqual(Shot.Clear, b.Check(flag.Pos, flag.Heading, guns, target));
+        }
+
+        [Test]
+        public void TheChorusCanFindTendrilsAndSporePods()
+        {
+            var c = ContentLoader.Load(ContentLoader.Chorus);
+            foreach (string id in new[] { "harpoon_tendril", "spore_pod" })
+            {
+                Assert.IsTrue(c.Rewards.Any(r => r.Card == id), id + " is in the reward pool");
+                Assert.AreEqual(Fleet.Medium, Fleet.SizeOf(id), id);
+                Assert.IsNotNull(FieldBattle.Ability(Silence.Core.Battle.PaperCards.Get(id)), id + " has a field version");
+            }
+        }
     }
 }

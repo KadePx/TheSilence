@@ -773,19 +773,22 @@ namespace Silence.View
 
             foreach (var r in battle.Rocks)
                 Ring(under, new Vector2(r.Pos.X, r.Pos.Y), r.Radius, new Color(Hazard.r, Hazard.g, Hazard.b, 0.8f), 2f, 2);
-            // nebula clouds: a soft violet pool with a dashed rim; shots from or into one reach three spans less
+            // nebula clouds: a soft violet pool with a dashed rim; shots from or into one reach three spans less.
+            // Spore clouds the same, in acid green and thicker: no line of fire passes them.
             foreach (var cl in battle.Clouds)
             {
                 var c0 = new Vector2(cl.Pos.X, cl.Pos.Y);
+                var tint = cl.Spores > 0 ? AcidCol : Hazard;
+                float fill = cl.Spores > 0 ? 0.22f : 0.12f;
                 const int n = 36;
                 for (int k = 0; k < n; k++)
                 {
                     var a = P(Polar(c0, k * 360f / n, cl.Radius));
                     var b2 = P(Polar(c0, (k + 1) * 360f / n, cl.Radius));
                     var mid = P(c0);
-                    under.Quad(mid, a, b2, mid, new Color(Hazard.r, Hazard.g, Hazard.b, 0.12f));
+                    under.Quad(mid, a, b2, mid, new Color(tint.r, tint.g, tint.b, fill));
                 }
-                Ring(under, c0, cl.Radius, new Color(Hazard.r, Hazard.g, Hazard.b, 0.55f), 1f, 3);
+                Ring(under, c0, cl.Radius, new Color(tint.r, tint.g, tint.b, 0.55f), 1f, 3);
             }
 
             // what each enemy has declared it will fire at: a faint red line to the ship it aims at
@@ -1127,6 +1130,7 @@ namespace Silence.View
             if (ship.Marked > 0) list.Add(("st_mark", ship.Marked.ToString(), Skin.Bad, $"Marked {ship.Marked}"));
             if (ship.Corroded > 0) list.Add(("st_acid", ship.Corroded.ToString(), AcidCol, $"Corroded {ship.Corroded}"));
             if (ship.Hushed > 0) list.Add(("st_hush", ship.Hushed.ToString(), HushCol, "Hushed"));
+            if (ship.Snared > 0) list.Add(("st_snare", "", AcidCol, "Snared"));
             string sides = "", names = "";
             for (int a = 0; a < 4; a++)
             {
@@ -1530,7 +1534,7 @@ namespace Silence.View
         {
             switch (a.Kind)
             {
-                case OpenKind.Fire: case OpenKind.Mine: return 0;
+                case OpenKind.Fire: case OpenKind.Mine: case OpenKind.Spores: return 0;
                 case OpenKind.Burn: case OpenKind.Brake: case OpenKind.Turn: return 1;
                 case OpenKind.Shields: case OpenKind.Brace: case OpenKind.Guard: case OpenKind.Repair: case OpenKind.Flak: return 2;
                 default: return 3;
@@ -1692,6 +1696,8 @@ namespace Silence.View
                     return "When the turn ends its craft fly at the marked enemy, or the nearest, and attack from close in.";
                 case OpenKind.Sortie:
                     return "Mark an enemy first to send them all at it.";
+                case OpenKind.Spores:
+                    return "Any arc: the pod is lobbed. The cloud blinds both sides, so a ship inside it can neither be shot nor shoot. Missiles fly through.";
                 case OpenKind.Mine:
                     return "The mine drops behind the ship, the way it faces away from. Craft are too small to set it off. Flak sweeps it.";
                 case OpenKind.Fire when c.Weapon != null && c.Weapon.Seeker:

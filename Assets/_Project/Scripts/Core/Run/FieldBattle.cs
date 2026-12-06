@@ -568,6 +568,8 @@ namespace Silence.Core.Run
                 case "acid_maw": return OpenContent.AcidMaw();
                 case "bile_lance": return OpenContent.BileLance();
                 case "song_pulse": return OpenContent.SongPulse();
+                case "harpoon_tendril": return OpenContent.HarpoonTendril();
+                case "spore_pod": return OpenContent.SporePod();
             }
             foreach (var e in d.Effects)
             {
