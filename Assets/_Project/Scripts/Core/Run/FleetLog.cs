@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Silence.Core.Open;
+
+namespace Silence.Core.Run
+{
+    /// <summary>One ship the Fleet Log can show: a hull as the field draws it, or its rare variant.</summary>
+    public sealed class LogEntry
+    {
+        public string Art, Name, Faction, Class, Text;
+        public bool Rare;
+    }
+
+    /// <summary>
+    /// The Fleet Log: every ship the field draws, and the rare variants an enemy fleet sometimes fields. A ship is in the
+    /// profile's log once it has been in a battle you fought, on either side. A rare variant is a recoloured hull with a
+    /// quarter more hull and one trait of its fleet's; destroying one in a won battle pays a bounty in scrap.
+    /// </summary>
+    public static class FleetLog
+    {
+        public const string RareSuffix = "_rare";
+
+        public static readonly LogEntry[] Entries =
+        {
+            Ship("asc_battleship", "Sentence-class battleship", "Ascendancy", "Battleship", "Three spinal lances and a hull built to outlast a fleet."),
+            Ship("asc_cruiser", "Sentence-class lance cruiser", "Ascendancy", "Cruiser", "The line cruiser: one great lance down the keel."),
+            Ship("asc_blade", "Blade", "Ascendancy", "Escort", "A needle hull with one flank battery, meant to die for the line."),
+            Ship("asc_escort", "Needle", "Ascendancy", "Escort", "A lance skirmisher: fast, thin-skinned, quick to find a flank."),
+            Ship("con_longpromise", "Long Promise", "Concord", "Carrier", "The Concord's trimaran: a mass driver on the centre hull."),
+            Ship("con_frigate", "Line frigate", "Concord", "Frigate", "The Concord's line ship: guns all round."),
+            Ship("con_outrider", "Outrider", "Concord", "Frigate", "Two hulls and a gun deck between them."),
+            Ship("con_skiff", "Skiff", "Concord", "Escort", "One hull and an outrigger: cheap, quick, easy to replace."),
+            Ship("cho_cantor", "The First Cantor", "Chorus", "Cruiser", "The Chorus's synapse hub, ringed in violet resin."),
+            Ship("cho_brood", "Brood Cantor", "Chorus", "Carrier", "A long ceramic hull that carries motes for the line."),
+            Ship("cho_chorister", "Chorister", "Chorus", "Frigate", "A chain of bells along a bone-white spine."),
+            Rare("asc_battleship", "Gilded Sentence", "Ascendancy", "Battleship"),
+            Rare("asc_cruiser", "Gilded lance cruiser", "Ascendancy", "Cruiser"),
+            Rare("asc_blade", "Gilded Blade", "Ascendancy", "Escort"),
+            Rare("asc_escort", "Gilded Needle", "Ascendancy", "Escort"),
+            Rare("con_longpromise", "Red Banner Promise", "Concord", "Carrier"),
+            Rare("con_frigate", "Red Banner frigate", "Concord", "Frigate"),
+            Rare("con_skiff", "Red Banner skiff", "Concord", "Escort"),
+        };
+
+        static LogEntry Ship(string art, string name, string faction, string cls, string text)
+            => new LogEntry { Art = art, Name = name, Faction = faction, Class = cls, Text = text };
+
+        static LogEntry Rare(string art, string name, string faction, string cls) => new LogEntry
+        {
+            Art = art + RareSuffix, Name = name, Faction = faction, Class = cls, Rare = true,
+            Text = (faction == "Ascendancy" ? "Gilded: +2 armor on every side" : "Red Banner: carries Banner guns as well")
+                + ", and a quarter more hull. Rare. Destroy it in a won battle for a bounty in scrap.",
+        };
+
+        /// <summary>The hull a sprite key draws, without its rare suffix.</summary>
+        public static string BaseArt(string art)
+            => art != null && art.EndsWith(RareSuffix, StringComparison.Ordinal) ? art.Substring(0, art.Length - RareSuffix.Length) : art ?? "";
+
+        public static LogEntry Entry(string art) => Entries.FirstOrDefault(e => e.Art == art);
+
+        /// <summary>Whether this hull has a rare variant an enemy fleet can field.</summary>
+        public static bool HasRare(string art) => Entries.Any(e => e.Rare && e.Art == art + RareSuffix);
+
+        /// <summary>
+        /// Turn an enemy ship into its rare variant: the recoloured art, its variant name, a quarter more hull and its
+        /// fleet's trait. Ascendancy hulls are Gilded (+2 armor on every side); Concord hulls fly a Red Banner (Banner
+        /// guns: <paramref name="bannerDamage"/> dmg, fore and sides, 3 range).
+        /// </summary>
+        public static void MakeRare(OpenShip s, int bannerDamage)
+        {
+            var e = Entry(s.Art + RareSuffix);
+            if (e == null) return;
+            s.Rare = true;
+            s.Name = e.Name;
+            s.Art = e.Art;
+            s.MaxHull = s.Hull = s.MaxHull + Math.Max(1, s.MaxHull / 4);
+            if (e.Faction == "Ascendancy")
+                for (int i = 0; i < 4; i++) s.Armor[i] += 2;
+            else
+                s.Weapons.Add(new OpenWeapon { Name = "Banner guns", Fore = true, Sides = true, Range = 3 * FieldBattle.RangeSpan, Damage = Math.Max(1, bannerDamage) });
+        }
+
+        /// <summary>Put every ship in this battle in the profile's log. Returns the sprite keys seen for the first time.</summary>
+        public static List<string> See(Profile p, OpenBattle b)
+        {
+            var added = new List<string>();
+            foreach (var s in b.Ships)
+            {
+                if (s.IsCraft || Entry(s.Art) == null || p.Seen.Contains(s.Art)) continue;
+                p.Seen.Add(s.Art);
+                added.Add(s.Art);
+            }
+            return added;
+        }
+    }
+}

@@ -65,6 +65,8 @@ namespace Silence.View
                 Text = "Named crew aboard the flagship, each a standing bonus. A critical hit on the flagship wounds one, and a wounded officer gives nothing until a shipyard sickbay or a Council motion returns them to duty." },
             new Term { Id = "relic", Colour = Relic, Title = "Relic", Pattern = @"relics?|trophy",
                 Text = "Something carried for the rest of the run that changes a rule. Elites carry two and you take one; killing the commander who hunts you gives their trophy. Hover a relic under your fleet to read it." },
+            new Term { Id = "rare", Colour = Relic, Title = "Rare ship", Pattern = @"rare( ships?| variants?)?|Gilded|Red Banner|bounty",
+                Text = "About one enemy ship in twenty is a rare variant, recoloured: a quarter more hull, and Gilded (+2 armor on every side) or flying a Red Banner (extra Banner guns). Destroy it in a won battle for a bounty of 30 scrap. Every ship you meet goes in the Fleet Log on the main menu." },
             new Term { Id = "hazard", Colour = Hazard, Title = "Hazard", Pattern = @"ion storm|nebula|dense field|hazards?",
                 Text = "Some fights are in bad space. Ion storm: nobody's shields regenerate. Nebula: every weapon on both sides reaches 1 hex less. Dense field: twice the rock. A hazard fight pays more salvage." },
             new Term { Id = "nemesis", Colour = Danger, Title = "The commander hunting you", Pattern = @"nemesis|commander|grudge|rank III|rank II|rank I\b|breaks? off|broke off",

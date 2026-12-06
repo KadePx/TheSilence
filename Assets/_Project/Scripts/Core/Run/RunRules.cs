@@ -1028,6 +1028,13 @@ namespace Silence.Core.Run
             int ordinals = Math.Min(perVictory, r.MaxOrdinals - r.Ordinals);
             // The Council watches results: a clean win earns approval, a win that cost a ship earns none.
             if (c.Faction.HasCouncil && !lostShip) r.Approval = Math.Min(c.Faction.MaxApproval, r.Approval + (enc.Tier == 2 ? 2 : 1));
+            // a rare variant destroyed pays a bounty
+            int bounty = b.RareKills * cfg.RareBounty;
+            if (bounty > 0)
+            {
+                scrap += bounty;
+                r.Journal.Add($"{enc.Name}: a bounty of {bounty} scrap for the rare {(b.RareKills == 1 ? "ship" : "ships")} destroyed.");
+            }
             r.Scrap += scrap;
             r.Ordinals += Math.Max(0, ordinals);
             if (nemesisFight) ResolveNemesis(r, c, b, rng);
@@ -1053,6 +1060,7 @@ namespace Silence.Core.Run
             r.Reward.Picks = r.Field ? FieldPicks(r, c, rng, offered, enc.Tier >= 2 || nemesisFight) : new List<RewardPick>();
             r.Reward.Note = nemesisFight && !killed ? $"{enc.Name} got away. Their escorts did not."
                 : killed ? $"{enc.Name} is dead. {c.Nemesis(r.Nemesis.Id).Epitaph}".Trim() : $"{enc.Name} won in {b.Turns} turns. {enc.Aftermath}".Trim();
+            if (bounty > 0) r.Reward.Note += $" Bounty for the rare {(b.RareKills == 1 ? "ship" : "ships")}: {bounty} scrap.";
             r.Journal.Add($"{enc.Name}: won in {b.Turns} turns.");
             r.Phase = RunPhase.Reward;
             Keep(r, rng);

@@ -97,6 +97,8 @@ namespace Silence.Core.Run
 
             // ---- the enemy, on the right, coming the other way
             var units = RunRules.Roster(r, c, enc);
+            // rare variants: on a stream of their own, so the rest of the battle is the same with or without one
+            var rare = new Silence.Core.Random.Pcg32(seed, 97);
             var nem = r.Nemesis;
             bool nemesisFight = enc.Id == RunRules.NemesisEncounterId;
             string commanderShip = nemesisFight ? c.Nemesis(nem.Id).Ship : null;
@@ -120,6 +122,8 @@ namespace Silence.Core.Run
                 s.MaxHull = s.Hull = Math.Max(1, s.Hull * cfg.FieldEnemyHullPercent / 100);
                 int bonus = (enc.Tier != 3 ? deeper * cfg.SectorDamage : 0) + hailDamage;
                 foreach (var w in s.Weapons) w.Damage = Math.Max(1, w.Damage * cfg.FieldEnemyDamagePercent / 100 + bonus);
+                if (!commander && !s.IsCraft && FleetLog.HasRare(s.Art) && rare.NextInt(100) < cfg.FieldRarePercent)
+                    FleetLog.MakeRare(s, 3 * cfg.FieldEnemyDamagePercent / 100 + bonus);
                 if (commander)
                 {
                     // a commander below rank III breaks off when badly hurt, unless taunted; and comes back refitted against what hurt it most
@@ -245,6 +249,7 @@ namespace Silence.Core.Run
             res.Junk.AddRange(r.Deck.Where(d => d.Ship < 0).Select(d => d.Card));
             res.Junk.AddRange(b.Junk);
             var flag = b.Ships.Find(s => s.Side == OpenSide.Player && s.Slot == RunRules.FlagshipIndex);
+            res.RareKills = b.Ships.Count(s => s.Side == OpenSide.Enemy && s.Rare && s.Hull <= 0 && !s.Escaped);
             if (flag != null) res.FlagshipCrits = b.Log.Count(e => e.Kind == OpenEventKind.Critical && e.ShipId == flag.Id);
             var commander = b.Ships.Find(s => s.IsCommander);
             if (commander != null)

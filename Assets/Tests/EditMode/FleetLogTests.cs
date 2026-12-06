@@ -1,0 +1,135 @@
+using System.Linq;
+using NUnit.Framework;
+using Silence.Core.Open;
+using Silence.Core.Run;
+using Silence.Data;
+
+namespace Silence.Tests
+{
+    /// <summary>The Fleet Log and the rare enemy variants it records (<see cref="FleetLog"/>).</summary>
+    public class FleetLogTests
+    {
+        static RunState AtFirstBattle(RunContent c, long seed)
+        {
+            var r = RunRules.NewRun(seed, c);
+            r.Field = true;
+            RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
+            return r;
+        }
+
+        /// <summary>Build a field battle with the rare chance set to this, then put the content back as it was.</summary>
+        static OpenBattle Build(RunContent c, RunState r, int rarePercent)
+        {
+            int was = c.Config.FieldRarePercent;
+            c.Config.FieldRarePercent = rarePercent;
+            try { return FieldBattle.Build(r, c); }
+            finally { c.Config.FieldRarePercent = was; }
+        }
+
+        [Test]
+        public void EveryRareVariantHasItsHullInTheLog()
+        {
+            foreach (var e in FleetLog.Entries.Where(e => e.Rare))
+            {
+                Assert.IsTrue(e.Art.EndsWith(FleetLog.RareSuffix));
+                Assert.IsNotNull(FleetLog.Entry(FleetLog.BaseArt(e.Art)), e.Art);
+                Assert.IsTrue(FleetLog.HasRare(FleetLog.BaseArt(e.Art)));
+            }
+            Assert.AreEqual("asc_blade", FleetLog.BaseArt("asc_blade_rare"));
+            Assert.AreEqual("asc_blade", FleetLog.BaseArt("asc_blade"));
+            Assert.IsFalse(FleetLog.HasRare("cho_cantor"), "the Chorus is never an enemy, so it has no rare variant yet");
+        }
+
+        [Test]
+        public void ARareVariantIsTougherAndCarriesItsFleetsTrait([Values("ascendancy", "concord")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            int found = 0;
+            for (long seed = 1; seed <= 6; seed++)
+            {
+                var r = AtFirstBattle(c, seed);
+                if (r.Phase != RunPhase.Battle) continue;
+                var plain = Build(c, r, 0).Ships.Where(s => s.Side == OpenSide.Enemy && !s.IsCraft).ToList();
+                var rare = Build(c, r, 100).Ships.Where(s => s.Side == OpenSide.Enemy && !s.IsCraft).ToList();
+                Assert.IsFalse(plain.Any(s => s.Rare), "at 0 percent there are none");
+                for (int i = 0; i < plain.Count; i++)
+                {
+                    if (plain[i].IsCommander || !FleetLog.HasRare(plain[i].Art)) { Assert.IsFalse(rare[i].Rare); continue; }
+                    found++;
+                    var s = rare[i];
+                    Assert.IsTrue(s.Rare);
+                    Assert.AreEqual(plain[i].Art + FleetLog.RareSuffix, s.Art);
+                    StringAssert.StartsWith(FleetLog.Entry(s.Art).Name, s.Name, "its variant name (numbered when there are two)");
+                    Assert.AreEqual(plain[i].MaxHull + System.Math.Max(1, plain[i].MaxHull / 4), s.MaxHull, "a quarter more hull");
+                    Assert.AreEqual(s.MaxHull, s.Hull);
+                    if (s.Art.StartsWith("asc"))
+                        for (int a = 0; a < 4; a++) Assert.AreEqual(plain[i].Armor[a] + 2, s.Armor[a], "Gilded: +2 armor on every side");
+                    else
+                        Assert.AreEqual(plain[i].Weapons.Count + 1, s.Weapons.Count(), "Red Banner: Banner guns as well");
+                    Assert.AreEqual(plain[i].Pos, s.Pos, "a rare ship does not move the rest of the battle");
+                }
+            }
+            Assert.Greater(found, 0);
+        }
+
+        [Test]
+        public void RareShipsAreRareAndTheSameEachTimeASeedIsBuilt()
+        {
+            var c = ContentLoader.Load(ContentLoader.Concord);
+            int rare = 0, ships = 0;
+            for (long seed = 1; seed <= 120; seed++)
+            {
+                var r = AtFirstBattle(c, seed);
+                if (r.Phase != RunPhase.Battle) continue;
+                var a = FieldBattle.Build(r, c).Ships.Where(s => s.Side == OpenSide.Enemy && FleetLog.HasRare(FleetLog.BaseArt(s.Art))).ToList();
+                var b = FieldBattle.Build(r, c).Ships.Where(s => s.Side == OpenSide.Enemy && FleetLog.HasRare(FleetLog.BaseArt(s.Art))).ToList();
+                CollectionAssert.AreEqual(a.Select(s => s.Rare), b.Select(s => s.Rare));
+                ships += a.Count;
+                rare += a.Count(s => s.Rare);
+            }
+            Assert.Greater(rare, 0, "some turn up");
+            Assert.Less(rare * 100, ships * 15, "but few: about one in twenty");
+        }
+
+        [Test]
+        public void DestroyingARareShipInAWonBattlePaysABounty()
+        {
+            var c = ContentLoader.Load(ContentLoader.Concord);
+            int Scrap(int percent, out int kills, out string note)
+            {
+                var r = AtFirstBattle(c, 5);
+                var b = Build(c, r, percent);
+                b.Start();
+                foreach (var e in b.Ships.Where(s => s.Side == OpenSide.Enemy)) e.Hull = 0;
+                b.EndTurn();
+                var res = FieldBattle.Result(b, r);
+                kills = res.RareKills;
+                RunRules.FinishBattle(r, c, res);
+                Assert.AreEqual(RunPhase.Reward, r.Phase);
+                note = r.Reward.Note;
+                return r.Reward.Scrap;
+            }
+            int plain = Scrap(0, out int none, out _);
+            int paid = Scrap(100, out int kills, out string note);
+            Assert.AreEqual(0, none);
+            Assert.Greater(kills, 0);
+            Assert.AreEqual(plain + kills * c.Config.RareBounty, paid);
+            StringAssert.Contains("Bounty", note);
+        }
+
+        [Test]
+        public void EveryShipInABattleGoesInTheLogOnce()
+        {
+            var c = ContentLoader.Load(ContentLoader.Concord);
+            var r = AtFirstBattle(c, 5);
+            var b = Build(c, r, 100);
+            var p = new Profile();
+            var added = FleetLog.See(p, b);
+            var expected = b.Ships.Where(s => !s.IsCraft && FleetLog.Entry(s.Art) != null).Select(s => s.Art).Distinct().ToList();
+            CollectionAssert.AreEquivalent(expected, added);
+            Assert.IsTrue(added.Any(a => a.EndsWith(FleetLog.RareSuffix)), "a rare variant is logged under its own key");
+            Assert.IsTrue(b.Ships.Where(s => s.Side == OpenSide.Player).All(s => p.Seen.Contains(s.Art)), "your own ships too");
+            Assert.AreEqual(0, FleetLog.See(p, b).Count, "nothing new the second time");
+        }
+    }
+}

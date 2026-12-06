@@ -65,7 +65,7 @@ namespace Silence.Data
             public int withdrawalDelay, longBattleTurns, longBattleDelay, shipyardDelayPerPurchase;
             public int flagshipRebuildOrdinals, flagshipRebuildMaxHullLoss;
             public int jumpLanes, jumpHullCost, mineLead, mineDamage, nemesisSlow, nemesisDodgeDelay, nemesisFleePercent, nemesisRankHull;
-            public int hailEdictDamage, hailEdictScrapPercent, hailBoardTurns, sabotageCost, sabotageAmount, healOfficerCost, hazardChance, hazardScrapPercent, eventsPerSector, edictPenaltyOrdinals, sectors, sectorHullPercent, sectorDamage, sectorRepairPercent, fieldEnemyDamagePercent, fieldEnemyHullPercent;
+            public int hailEdictDamage, hailEdictScrapPercent, hailBoardTurns, sabotageCost, sabotageAmount, healOfficerCost, hazardChance, hazardScrapPercent, eventsPerSector, edictPenaltyOrdinals, sectors, sectorHullPercent, sectorDamage, sectorRepairPercent, fieldEnemyDamagePercent, fieldEnemyHullPercent, fieldRarePercent, rareBounty;
             public string[] slots;
             public string[] starterModules;
             public int[] fleetCaps;
@@ -183,6 +183,8 @@ namespace Silence.Data
                 Sectors = Math.Max(1, c.sectors), SectorHullPercent = c.sectorHullPercent, SectorDamage = c.sectorDamage,
                 FieldEnemyDamagePercent = c.fieldEnemyDamagePercent > 0 ? c.fieldEnemyDamagePercent : 100,
                 FieldEnemyHullPercent = c.fieldEnemyHullPercent > 0 ? c.fieldEnemyHullPercent : 100,
+                FieldRarePercent = c.fieldRarePercent > 0 ? c.fieldRarePercent : 5,
+                RareBounty = c.rareBounty > 0 ? c.rareBounty : 30,
                 SectorRepairPercent = c.sectorRepairPercent > 0 ? c.sectorRepairPercent : 60,
                 Slots = new List<string>(c.slots), StarterModules = new List<string>(c.starterModules),
                 FleetCaps = c.fleetCaps != null && c.fleetCaps.Length > 0 ? new List<int>(c.fleetCaps) : new List<int> { 3, 5, 6 },

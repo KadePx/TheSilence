@@ -276,6 +276,9 @@ namespace Silence.Core.Run
         /// <summary>Runs on the open field (<see cref="FieldBattle"/>): enemy gun damage and hull, in percent of what the
         /// hex unit converts to.</summary>
         public int FieldEnemyDamagePercent = 100, FieldEnemyHullPercent = 100;
+        /// <summary>Field runs: the chance in percent that an ordinary enemy capital is its rare variant, and the scrap
+        /// each one destroyed in a won battle pays (<see cref="FleetLog"/>).</summary>
+        public int FieldRarePercent = 5, RareBounty = 30;
         /// <summary>Percent of missing hull every ship gets back in the gate yards between sectors.</summary>
         public int SectorRepairPercent = 60;
         /// <summary>Failing an Edict: Ordinals taken for the audit, and an Inquisitor comes aboard (a junk card).</summary>

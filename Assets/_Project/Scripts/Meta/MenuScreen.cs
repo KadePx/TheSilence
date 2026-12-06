@@ -40,19 +40,21 @@ namespace Silence.Meta
             Ui.Stamp(root, "It was broadcast to everyone at once", 24, 0, 300, Ui.RefW, 28, TextAlignmentOptions.Center, Skin.Brass);
 
             Music.Play("music_menu");
-            var panel = Ui.Plate(root, "Panel", 710, 386, 500, 440);
+            var panel = Ui.Plate(root, "Panel", 710, 386, 500, 480);
             float y = 34;
             var cont = Ui.Btn(panel.transform, "Continue run", 50, y, 400, 70, OnContinue, 34);
             cont.interactable = Game.HasSave;
             y += 86;
             Ui.Btn(panel.transform, "New run", 50, y, 400, 70, OnNewRun, 34);
             y += 86;
-            Ui.Btn(panel.transform, "Practice battle", 50, y, 400, 60, () => { BattleLauncher.Clear(); BattleLauncher.OpenPrototype = true; SceneManager.LoadScene(Game.BattleScene); }, 30);
-            y += 70;
-            Ui.Btn(panel.transform, "Settings", 50, y, 400, 60, ShowSettings, 30);
-            y += 70;
-            Ui.Btn(panel.transform, "Quit", 50, y, 400, 60, Quit, 30);
-            message = Ui.Body(root, "", 15, 760, 386 + 440 + 12, 400, 40, TextAlignmentOptions.Top, Skin.Dim);
+            Ui.Btn(panel.transform, "Practice battle", 50, y, 400, 54, () => { BattleLauncher.Clear(); BattleLauncher.OpenPrototype = true; SceneManager.LoadScene(Game.BattleScene); }, 30);
+            y += 62;
+            Ui.Btn(panel.transform, "Fleet Log", 50, y, 400, 54, ShowFleetLog, 30);
+            y += 62;
+            Ui.Btn(panel.transform, "Settings", 50, y, 400, 54, ShowSettings, 30);
+            y += 62;
+            Ui.Btn(panel.transform, "Quit", 50, y, 400, 54, Quit, 30);
+            message = Ui.Body(root, "", 15, 760, 386 + 480 + 12, 400, 40, TextAlignmentOptions.Top, Skin.Dim);
 
             // the seed: one quiet line under the panel; the details are on hover
             var seedRow = Ui.Box(root, "Seed", 760, 930, 400, 34);
@@ -224,6 +226,60 @@ namespace Silence.Meta
                 Ui.Stamp(d, $"Locked - {locked.Count}", 12, 60, 840, 300, 14, TextAlignmentOptions.Left, Skin.Faint);
                 Ui.Body(d, string.Join("   /   ", locked.Select(x => $"{x.Name}: {x.Unlock}")), 16, 60, 862, w - 120, 60, TextAlignmentOptions.TopLeft, Skin.Faint);
             }
+        }
+
+        /// <summary>
+        /// The Fleet Log: every ship the field draws, a row per fleet, with the rare variants after the hulls. A ship
+        /// met in battle (on either side) shows its picture; one not met yet is a dark shape. Hulls you can take out as
+        /// a starter are marked. Detail is on hover.
+        /// </summary>
+        void ShowFleetLog()
+        {
+            var profile = Game.Profile;
+            var shade = Ui.Fill(root, "LogShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.85f));
+            shade.raycastTarget = true;
+            const float w = 1800, h = 960, cw = 200, ch = 236, gap = 12;
+            var d = Ui.Plate(shade.transform, "Fleet Log", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
+            int met = FleetLog.Entries.Count(e => profile.Seen.Contains(e.Art));
+            Ui.Stamp(d, $"{met} of {FleetLog.Entries.Length} met", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Heading(d, "Fleet Log", 32, 38, 48, 800, 36);
+            Ui.Btn(d, "Back", w - 190, 30, 150, 48, () => Destroy(shade.gameObject), 16);
+            // the field art of every hull a player can take out as a starter, any fleet
+            var yours = new System.Collections.Generic.HashSet<string>();
+            foreach (string id in ContentLoader.Factions)
+            {
+                var content = ContentLoader.Load(id);
+                foreach (var hull in Unlocks.Starters(content).Where(x => Unlocks.IsOpen(x, profile)))
+                    yours.Add(FieldBattle.Ship(Silence.Core.Battle.UnitLibrary.Get(hull.Unit), Silence.Core.Open.OpenSide.Player).Art);
+            }
+            float y = 116;
+            foreach (string faction in new[] { "Ascendancy", "Concord", "Chorus" })
+            {
+                var row = FleetLog.Entries.Where(e => e.Faction == faction).ToList();
+                float x = 40;
+                foreach (var e in row)
+                {
+                    bool seen = profile.Seen.Contains(e.Art);
+                    var cell = Ui.Well(d, e.Art, x, y, cw, ch);
+                    cell.raycastTarget = true;
+                    if (e.Rare) Ui.Accent(cell, Skin.Hex(Gloss.Relic));
+                    var sprite = ArtLibrary.Instance.Sprite("iso_" + e.Art + "_east");
+                    if (sprite != null)
+                    {
+                        float sw = Mathf.Min(sprite.rect.width, cw - 12), sh = sprite.rect.height * sw / sprite.rect.width;
+                        Ui.Img(cell.transform, "Ship", sprite, Mathf.Round((cw - sw) / 2f), Mathf.Round(8 + (140 - sh) / 2f), sw, sh,
+                            seen ? Color.white : new Color(0f, 0f, 0f, 0.9f)).raycastTarget = false;
+                    }
+                    Ui.Heading(cell.transform, seen ? e.Name : "Not yet met", 16, 10, 150, cw - 20, 40, TextAlignmentOptions.TopLeft, seen ? Skin.Text : Skin.Faint).raycastTarget = false;
+                    Ui.Stamp(cell.transform, e.Rare ? $"Rare {e.Class}" : e.Class, 12, 10, 194, cw - 20, 14, TextAlignmentOptions.Left, e.Rare ? Skin.Hex(Gloss.Relic) : Skin.Brass);
+                    if (yours.Contains(e.Art)) Ui.Stamp(cell.transform, "Yours to command", 12, 10, 212, cw - 20, 14, TextAlignmentOptions.Left, Skin.Good);
+                    string where = seen ? "Met in battle." : e.Rare ? "Not met yet. Rare: about one enemy ship in twenty." : "Not met yet.";
+                    Tip.On(cell, seen ? e.Name : $"{e.Faction} {e.Class.ToLowerInvariant()}", $"{e.Faction} {e.Class.ToLowerInvariant()}. {(seen || !e.Rare ? e.Text : "")} {where}".Replace("  ", " "));
+                    x += cw + gap;
+                }
+                y += ch + 18;
+            }
+            if (met == 0) Ui.Body(d, "Ships go in the log as you meet them in battle, yours and the enemy's.", 16, 40, h - 70, w - 80, 30, TextAlignmentOptions.TopLeft, Skin.Dim);
         }
 
         /// <summary>Music and effects volume, in ten steps each. Applied at once and remembered.</summary>

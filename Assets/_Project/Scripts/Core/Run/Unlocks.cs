@@ -10,6 +10,8 @@ namespace Silence.Core.Run
     public sealed class Profile
     {
         public List<string> Unlocked = new List<string>();
+        /// <summary>The Fleet Log: sprite keys of every ship met in battle, on either side (rare variants end "_rare").</summary>
+        public List<string> Seen = new List<string>();
         public int Runs, Wins;
     }
 

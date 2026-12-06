@@ -22,6 +22,8 @@ namespace Silence.Core.Run
         public int[] Hull = new int[0];
         /// <summary>Critical hits the flagship took (each wounds an officer).</summary>
         public int FlagshipCrits;
+        /// <summary>Rare enemy variants destroyed (each pays a bounty on a win).</summary>
+        public int RareKills;
         /// <summary>Junk card ids still in the deck at the end.</summary>
         public List<string> Junk = new List<string>();
 

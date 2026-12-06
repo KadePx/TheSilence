@@ -183,7 +183,13 @@ namespace Silence.Meta
             if (run.Field)
             {
                 BattleLauncher.OpenPrototype = true;
-                BattleLauncher.CreateField = () => FieldBattle.Build(run, content);
+                BattleLauncher.CreateField = () =>
+                {
+                    var b = FieldBattle.Build(run, content);
+                    // the Fleet Log: every ship in this fight, yours and theirs
+                    if (FleetLog.See(Profile, b).Count > 0) SaveProfile();
+                    return b;
+                };
                 BattleLauncher.FinishedField = battle =>
                 {
                     RunRules.FinishBattle(run, content, FieldBattle.Result(battle, run));

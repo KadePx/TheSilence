@@ -409,7 +409,7 @@ namespace Silence.View
         /// so an escort is shrunk and a battleship grown to keep the line readable at a glance.</summary>
         static float ClassScale(string art)
         {
-            switch (art)
+            switch (Silence.Core.Run.FleetLog.BaseArt(art))
             {
                 case "asc_battleship": return 1.3f;
                 case "asc_cruiser": case "con_longpromise": case "cho_cantor": case "cho_brood": return 1f;
@@ -1335,7 +1335,8 @@ namespace Silence.View
                 {
                     ThinBar(b, 8, 64, EW - 16, 5, sh.Hull / (float)s.MaxHull, EnemyCol);
                     // its name (portraits crop the big hulls), and the ship of yours it aims at
-                    var nm = Ui.Label(b, s.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Hex(Gloss.Plain), 4, 73, EW - 8, 14, TextAlignmentOptions.Center);
+                    // a rare variant's name is in gold, the colour of what it pays
+                    var nm = Ui.Label(b, s.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Hex(s.Rare ? Gloss.Relic : Gloss.Plain), 4, 73, EW - 8, 14, TextAlignmentOptions.Center);
                     nm.textWrappingMode = TextWrappingModes.NoWrap;
                     nm.overflowMode = TextOverflowModes.Ellipsis;
                     if (aiming)

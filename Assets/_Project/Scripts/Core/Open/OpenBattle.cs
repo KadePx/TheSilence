@@ -195,6 +195,8 @@ namespace Silence.Core.Open
         public int Slot = -1;
         /// <summary>A nemesis commander's ship.</summary>
         public bool IsCommander;
+        /// <summary>A rare variant (<see cref="Silence.Core.Run.FleetLog"/>): destroying it pays a bounty.</summary>
+        public bool Rare;
         /// <summary>At or below this hull after the enemy has acted, it breaks off and leaves the field (0: fights on).</summary>
         public int FleesAtHull;
         /// <summary>Left the field alive (see <see cref="FleesAtHull"/>).</summary>
