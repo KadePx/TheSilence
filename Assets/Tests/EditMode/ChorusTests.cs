@@ -163,5 +163,28 @@ namespace Silence.Tests
             Assert.IsTrue(flag.Abilities.Any(a => a.Kind == OpenKind.Hush));
             Assert.IsTrue(flag.Abilities.Any(a => a.Weapon != null && a.Weapon.Type == OpenDamage.Acid));
         }
+
+        [Test]
+        public void TheChorusFightsConcordFleetsThatLaunchTheirOwnGunships()
+        {
+            var c = ContentLoader.Load(ContentLoader.Chorus);
+            var concord = c.Encounters.Where(e => e.Id.StartsWith("cho_con_")).ToList();
+            Assert.GreaterOrEqual(concord.Count, 7, "the Chorus meets the Concord too, not only the Ascendancy");
+            Assert.IsTrue(concord.Any(e => e.Sector == 2), "and in the second sector");
+            foreach (var e in concord) Assert.AreEqual("gunship", FieldBattle.EnemyCraftFor(c, e), e.Id);
+            Assert.AreEqual("asc_dart", FieldBattle.EnemyCraftFor(c, c.Encounters.First(e => e.Id == "asc_picket")));
+        }
+
+        [Test]
+        public void TheChorusGrowsFromBiomassAtSpawningGrounds()
+        {
+            var c = ContentLoader.Load(ContentLoader.Chorus);
+            Assert.AreEqual("biomass", c.Faction.ScrapName);
+            Assert.AreEqual("Spawning Ground", c.Faction.YardName);
+            Assert.AreNotEqual(c.Faction.ScrapName, c.Faction.CrewName.ToLowerInvariant(), "two resources, two names");
+            var asc = ContentLoader.Load(ContentLoader.Ascendancy);
+            Assert.AreEqual("scrap", asc.Faction.ScrapName);
+            Assert.AreEqual("Shipyard", asc.Faction.YardName);
+        }
     }
 }

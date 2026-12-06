@@ -146,7 +146,7 @@ namespace Silence.Meta
             var f = content.Faction;
             Ui.Heading(topRoot, f.SectorInfo(run.Sector).Name, 16, 28, 18, 520, 20);
             float x = 560;
-            x = Resource(x, "res_scrap", "Scrap", run.Scrap.ToString(), Skin.Brass);
+            x = Resource(x, "res_scrap", Cap(content.Faction.ScrapName), run.Scrap.ToString(), Skin.Brass);
             x = Resource(x, CrewIcon, f.CrewName, $"{run.Ordinals}/{run.MaxOrdinals}", Skin.Cyan);
             x = Resource(x, CraftIcon, Cap(f.CraftName), $"{run.Darts}/{run.MaxDarts}", Skin.Text);
             // junk is not drawn on the field, so a field run has nothing to count
@@ -275,7 +275,10 @@ namespace Silence.Meta
             return new Vector2(x0 + (x1 - x0) * n.Layer / run.BossLayer, y0 + (y1 - y0) * n.Lane / 30f);
         }
 
-        static string KindName(NodeKind k) => k == NodeKind.Shipyard ? "Shipyard" : k == NodeKind.Boss ? "Sector boss" : k.ToString();
+        /// <summary>The currency's name for this faction: scrap, or biomass for the Chorus.</summary>
+        string Scrap => content.Faction.ScrapName;
+
+        string KindName(NodeKind k) => k == NodeKind.Shipyard ? content.Faction.YardName : k == NodeKind.Boss ? "Sector boss" : k.ToString();
 
         /// <summary>The hunting commander only shows on the map where they actually wait.</summary>
         bool NemesisHere(MapNode n) => n.Kind == NodeKind.Nemesis && run.Nemesis.Hunting && run.Nemesis.Node == n.Id;
@@ -298,7 +301,7 @@ namespace Silence.Meta
             switch (n.Kind)
             {
                 case NodeKind.Event: return "<color=#c9a24a>EVENT</color>  Something in the dark. A choice, not a fight - usually.";
-                case NodeKind.Shipyard: return "<color=#c9a24a>SHIPYARD</color>  Repair, clear junk, buy cards, refit a module. Every service costs time.";
+                case NodeKind.Shipyard: return $"<color=#c9a24a>{content.Faction.YardName.ToUpperInvariant()}</color>  Repair, clear junk, buy cards, refit a module. Every service costs time.";
                 case NodeKind.Nemesis:
                     return NemesisHere(n) ? "<color=#d9573f>NEMESIS</color>  " + NemesisSummary() : "<color=#8a90a0>The commander who waited here has moved on.</color>";
                 default:

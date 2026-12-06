@@ -784,6 +784,317 @@
    "scatterAsteroids": 2,
    "scatterDebris": 2,
    "reinforcements": []
+  },
+  {
+   "id": "cho_con_scouts",
+   "name": "Warm-Blood Scouts",
+   "tier": 0,
+   "scrap": 22,
+   "intro": "Two thin skiffs and a gunship. The warm ones send their young out first. We taste them from here.",
+   "units": [
+    {
+     "unit": "skiff",
+     "col": 8,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "skiff",
+     "col": 8,
+     "row": 4,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "gunship",
+     "col": 8,
+     "row": 6,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 1,
+   "aftermath": "Their crews were volunteers. They chose to come. We do not understand choosing, and we ate it anyway.",
+   "turnLimit": 0,
+   "reinforcements": []
+  },
+  {
+   "id": "cho_con_patrol",
+   "name": "The Vote Fleet",
+   "tier": 1,
+   "scrap": 30,
+   "intro": "Two frigates and a wing of gunships. They argued before they came. They will argue as they die.",
+   "units": [
+    {
+     "unit": "frigate",
+     "col": 8,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "frigate",
+     "col": 8,
+     "row": 4,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "gunship",
+     "col": 8,
+     "row": 1,
+     "speed": 0,
+     "facing": "W"
+    },
+    {
+     "unit": "gunship",
+     "col": 8,
+     "row": 3,
+     "speed": 0,
+     "facing": "W"
+    },
+    {
+     "unit": "gunship",
+     "col": 8,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "terrain": [
+    {
+     "col": 4,
+     "row": 3,
+     "asteroid": true
+    },
+    {
+     "col": 4,
+     "row": 6,
+     "asteroid": true
+    }
+   ],
+   "scatterAsteroids": 0,
+   "scatterDebris": 0,
+   "aftermath": "One frigate kept transmitting to the end: a vote of thanks. We are the only ones who heard it.",
+   "turnLimit": 0,
+   "reinforcements": []
+  },
+  {
+   "id": "cho_con_tender",
+   "name": "The Menders",
+   "tier": 1,
+   "scrap": 32,
+   "intro": "A tender patching its escort as fast as we open it. Close the mender first.",
+   "units": [
+    {
+     "unit": "tender",
+     "col": 8,
+     "row": 3,
+     "speed": 1,
+     "facing": "W"
+    },
+    {
+     "unit": "frigate",
+     "col": 7,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "gunship",
+     "col": 8,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    },
+    {
+     "unit": "gunship",
+     "col": 7,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 2,
+   "aftermath": "Its holds were full of spare plate. We have no use for plate. We have use for the hands that fitted it.",
+   "turnLimit": 0,
+   "reinforcements": []
+  },
+  {
+   "id": "cho_con_carrier",
+   "name": "The Mother Hull",
+   "tier": 2,
+   "scrap": 52,
+   "intro": "A Concord carrier and her frigate. Her gunships will keep coming until she stops.",
+   "units": [
+    {
+     "unit": "carrier",
+     "col": 8,
+     "row": 3,
+     "speed": 1,
+     "facing": "W"
+    },
+    {
+     "unit": "frigate",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [
+    {
+     "col": 4,
+     "row": 3,
+     "asteroid": true
+    },
+    {
+     "col": 5,
+     "row": 1,
+     "asteroid": false
+    }
+   ],
+   "scatterAsteroids": 0,
+   "scatterDebris": 0,
+   "aftermath": "Every gunship had a number painted on it by a child. We counted them. The child was aboard.",
+   "turnLimit": 0,
+   "reinforcements": []
+  },
+  {
+   "id": "cho_con_salvagers",
+   "name": "Salvage Runners",
+   "tier": 0,
+   "sector": 2,
+   "scrap": 26,
+   "turnLimit": 0,
+   "intro": "Torpedo skiffs picking over the dead. They launch, run, and come back. So do we.",
+   "aftermath": "They were cutting name-plates from the hulks. We took the names too.",
+   "units": [
+    {
+     "unit": "torpedo_skiff",
+     "col": 8,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "torpedo_skiff",
+     "col": 8,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "skiff",
+     "col": 7,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 2,
+   "reinforcements": []
+  },
+  {
+   "id": "cho_con_line",
+   "name": "The Held Lane",
+   "tier": 1,
+   "sector": 2,
+   "scrap": 34,
+   "turnLimit": 0,
+   "intro": "Two line frigates abreast, holding the lane their mothers held. Do not swim between them.",
+   "aftermath": "They held formation to the end. Now they hold it in us.",
+   "units": [
+    {
+     "unit": "line_frigate",
+     "col": 8,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "line_frigate",
+     "col": 8,
+     "row": 4,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "gunship",
+     "col": 8,
+     "row": 1,
+     "speed": 0,
+     "facing": "W"
+    },
+    {
+     "unit": "gunship",
+     "col": 8,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "terrain": [
+    {
+     "col": 4,
+     "row": 3,
+     "asteroid": true
+    }
+   ],
+   "scatterAsteroids": 1,
+   "scatterDebris": 2,
+   "reinforcements": []
+  },
+  {
+   "id": "cho_con_avengers",
+   "name": "The Sworn",
+   "tier": 2,
+   "sector": 2,
+   "scrap": 60,
+   "turnLimit": 0,
+   "intro": "Two line frigates and a torpedo skiff, sworn to avenge a ship we ate long ago.",
+   "aftermath": "They swore an oath on the dead. We remember the dead better than they did.",
+   "units": [
+    {
+     "unit": "line_frigate",
+     "col": 8,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "line_frigate",
+     "col": 8,
+     "row": 4,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "torpedo_skiff",
+     "col": 7,
+     "row": 0,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "gunship",
+     "col": 8,
+     "row": 6,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 2,
+   "reinforcements": []
   }
  ]
 }

@@ -120,7 +120,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             Ui.Heading(d, "Salvage", 32, 38, 50, 560, 40);
             Ui.Body(d, offer.Note, 16, 40, 104, 960, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
             Ui.Art(d, "res_scrap", 640, 40, 1f);
-            Ui.Number(d, $"+{offer.Scrap} scrap", 24, 700, 52, 200, 24, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Number(d, $"+{offer.Scrap} {Scrap}", 24, 700, 52, 200, 24, TextAlignmentOptions.Left, Skin.Brass);
             if (offer.Ordinals > 0)
             {
                 Ui.Art(d, CrewIcon, 850, 40, 1f);
@@ -214,7 +214,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 string sign = o.Amount >= 0 ? "+" + o.Amount : o.Amount.ToString();
                 switch (o.Kind)
                 {
-                    case OutcomeKind.Scrap: parts.Add(o.Amount < 0 ? $"Pay {-o.Amount} scrap" : $"{sign} scrap"); break;
+                    case OutcomeKind.Scrap: parts.Add(o.Amount < 0 ? $"Pay {-o.Amount} {Scrap}" : $"{sign} {Scrap}"); break;
                     case OutcomeKind.Ordinals: parts.Add(o.Amount < 0 ? $"Expend {-o.Amount} {content.Faction.CrewName}" : $"{sign} {content.Faction.CrewName}"); break;
                     case OutcomeKind.Approval: parts.Add($"{sign} approval"); break;
                     case OutcomeKind.GainOfficer: parts.Add("An officer comes aboard"); break;
@@ -288,10 +288,10 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             var cfg = content.Config;
             var shop = run.Shop;
             var d = OpenDialog(1760, 960, 0.6f, "shipyard_bg");
-            Ui.Stamp(d, "Shipyard", 14, 40, 24, 400, 20, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Stamp(d, content.Faction.YardName, 14, 40, 24, 400, 20, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Heading(d, "Drydock", 32, 38, 48, 500, 40);
             Ui.Art(d, "res_scrap", 1080, 30, 1f);
-            Ui.Number(d, $"{run.Scrap} scrap", 24, 1136, 42, 260, 24, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Number(d, $"{run.Scrap} {Scrap}", 24, 1136, 42, 260, 24, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Body(d, $"Every service keeps you in dock: the rivals gain {cfg.ShipyardDelayPerPurchase / 10f:0.0} node per purchase. Services bought: {shop.Purchases}.",
                 16, 560, 96, 800, 24, TextAlignmentOptions.TopLeft, Skin.Dim);
             if (!string.IsNullOrEmpty(notice)) Ui.Body(d, $"<color=#f0a040>{notice}</color>", 18, 40, 96, 500, 26);
@@ -315,7 +315,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 }
                 int missing = ship.MaxHull - ship.Hull;
                 int cost = Mathf.Min(missing * cfg.RepairCostPerHull, run.Scrap / Mathf.Max(1, cfg.RepairCostPerHull) * cfg.RepairCostPerHull);
-                Service(d, x, ref y, $"Repair {ship.Name}", missing == 0 ? "Hull is whole." : $"Hull {ship.Hull}/{ship.MaxHull}. {cfg.RepairCostPerHull} scrap a point, as far as the scrap goes.",
+                Service(d, x, ref y, $"Repair {ship.Name}", missing == 0 ? "Hull is whole." : $"Hull {ship.Hull}/{ship.MaxHull}. {cfg.RepairCostPerHull} {Scrap} a point, as far as the {Scrap} goes.",
                     Mathf.Max(cost, missing > 0 ? cfg.RepairCostPerHull : 0), missing > 0, () => Shop(() => RunRules.Repair(run, content, index)));
             }
             // a field run fights with the hold, not a deck: junk and striking cards do nothing there
@@ -364,7 +364,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 var body = Ui.Stamp(row.transform, text, 12, 86, 50, 440, 28, TextAlignmentOptions.TopLeft, Skin.Dim);
                 body.overflowMode = TextOverflowModes.Ellipsis;
                 Tip.On(row, title, () => text + "\n\n" + Gloss.Legend(text));
-                var buy = Ui.Btn(row.transform, $"{shop.PickPrices[i]} scrap", 540, 18, 136, 48, () => Shop(() => RunRules.BuyPick(run, content, index)), 16);
+                var buy = Ui.Btn(row.transform, $"{shop.PickPrices[i]} {Scrap}", 540, 18, 136, 48, () => Shop(() => RunRules.BuyPick(run, content, index)), 16);
                 buy.interactable = run.Scrap >= shop.PickPrices[i];
             }
             for (int i = 0; i < shop.Cards.Count; i++)
@@ -375,7 +375,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 card.Clicked = _ => Shop(() => RunRules.BuyCard(run, index));
                 card.Hovered = v => v.SetSelected(true);
                 card.Unhovered = v => v.SetSelected(false);
-                var buy = Ui.Btn(d, $"{shop.CardPrices[i]} scrap", ccx - 90, 468, 180, 40, () => Shop(() => RunRules.BuyCard(run, index)), 16);
+                var buy = Ui.Btn(d, $"{shop.CardPrices[i]} {Scrap}", ccx - 90, 468, 180, 40, () => Shop(() => RunRules.BuyCard(run, index)), 16);
                 buy.interactable = run.Scrap >= shop.CardPrices[i];
             }
             if (shop.Cards.Count == 0 && shop.Picks.Count == 0) Ui.Body(d, "Sold out.", 18, cx, 180, 300, 26, TextAlignmentOptions.TopLeft, Skin.Dim);
@@ -404,8 +404,8 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
 
             // ---- refits
             float mx = 580, my = run.Field ? Mathf.Max(530, 164 + Mathf.Min(5, shop.Picks.Count) * 90 + 16) : 530;
-            Ui.Stamp(d, run.Field ? $"Refit a module - {cfg.ModuleCost} scrap each. The old module's abilities leave the ship, the new one's join it."
-                : $"Refit a module - {cfg.ModuleCost} scrap each. The old module's cards leave the deck, the new one's join it.", 12, mx, my, 1140, 14, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Stamp(d, run.Field ? $"Refit a module - {cfg.ModuleCost} {Scrap} each. The old module's abilities leave the ship, the new one's join it."
+                : $"Refit a module - {cfg.ModuleCost} {Scrap} each. The old module's cards leave the deck, the new one's join it.", 12, mx, my, 1140, 14, TextAlignmentOptions.Left, Skin.Brass);
             my += 22;
             int roomFor = Mathf.Clamp(Mathf.FloorToInt((1010 - my - 22) / 94f), 1, 4);
             for (int i = 0; i < shop.Modules.Count && i < roomFor; i++)
@@ -433,7 +433,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             var cfg = content.Config;
             var d = OpenDialog(1880, 1040, 0.85f);
             Ui.Heading(d, "Strike a card", 32, 36, 26, 900, 36);
-            Ui.Body(d, $"Click a card to remove it from the deck for good. {cfg.RemoveCardCost} scrap; you have {run.Scrap}.", 16, 38, 70, 1200, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+            Ui.Body(d, $"Click a card to remove it from the deck for good. {cfg.RemoveCardCost} {Scrap}; you have {run.Scrap}.", 16, 38, 70, 1200, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             Ui.Btn(d, "Cancel", 1690, 26, 150, 48, Refresh, 16);
             var entries = Enumerable.Range(0, run.Deck.Count).Where(i => run.Deck[i].Ship >= 0)
                 .OrderBy(i => run.Deck[i].Ship).ThenBy(i => PaperCards.Get(run.Deck[i].Card).Type).ThenBy(i => run.Deck[i].Card).ToList();
@@ -457,8 +457,8 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             var row = Ui.Img(d, "Service", Skin.Slot, x, y, 520, 84, Color.white, true);
             Ui.Heading(row.transform, title, 16, 16, 14, 340, 20, TextAlignmentOptions.Left, available ? Skin.Text : Skin.Faint);
             Ui.Stamp(row.transform, detail, 12, 16, 42, 340, 30, TextAlignmentOptions.TopLeft, Skin.Dim);
-            Tip.On(row, title, () => detail + "\n\n" + Gloss.Legend(title + ". " + detail + " scrap"));
-            var b = Ui.Btn(row.transform, $"{cost} scrap", 364, 18, 140, 48, onClick, 16);
+            Tip.On(row, title, () => detail + "\n\n" + Gloss.Legend(title + ". " + detail + " " + Scrap));
+            var b = Ui.Btn(row.transform, $"{cost} {Scrap}", 364, 18, 140, 48, onClick, 16);
             b.interactable = available && run.Scrap >= cost && cost > 0;
             y += 92;
         }
@@ -494,7 +494,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             var stats = new[]
             {
                 ("Sector reached", run.Sector.ToString()), ("Battles won", run.BattlesWon.ToString()), ("Turns fought", run.TurnsFought.ToString()),
-                ("Scrap", run.Scrap.ToString()), (content.Faction.CrewName + " left", run.Ordinals.ToString()), ("Score", RunRules.Score(run).ToString()),
+                (Cap(Scrap), run.Scrap.ToString()), (content.Faction.CrewName + " left", run.Ordinals.ToString()), ("Score", RunRules.Score(run).ToString()),
             };
             for (int i = 0; i < stats.Length; i++)
             {

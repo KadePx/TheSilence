@@ -50,7 +50,7 @@ namespace Silence.Core.Run
             // craft: what is in your hangar, and what each side launches
             b.Hangar = r.Darts;
             b.PlayerCraft = Ship(UnitLibrary.Get(c.Faction.CraftUnit), OpenSide.Player);
-            b.EnemyCraft = Ship(UnitLibrary.Get(c.Faction.EnemyCraftUnit), OpenSide.Enemy);
+            b.EnemyCraft = Ship(UnitLibrary.Get(EnemyCraftFor(c, enc)), OpenSide.Enemy);
             foreach (var w in b.EnemyCraft.Weapons) w.Damage = Math.Max(1, w.Damage * cfg.FieldEnemyDamagePercent / 100);
             // officers fit for duty, as the hex battle reads them
             var fit = r.Flagship.Alive ? r.Officers.Where(o => !o.Wounded).Select(o => c.Officer(o.Id)).ToList() : new List<OfficerDef>();
@@ -363,6 +363,23 @@ namespace Silence.Core.Run
             { "con_commoncause", "con_commoncause" }, { "con_quietledger", "con_ledger" }, { "con_openhand", "con_openhand" }, { "con_mendersoath", "con_menders" },
             { "asc_handoftheprime", "asc_hand" }, { "asc_finaltally", "asc_tally" }, { "asc_cleanhand", "asc_cleanhand" }, { "asc_titheofnine", "asc_tithe" },
         };
+
+        /// <summary>
+        /// What an encounter's carriers launch: its own fleet's craft. The Chorus fights both the others, so a fleet of
+        /// Concord ships launches gunships and an Ascendancy one darts, whatever the faction's default.
+        /// </summary>
+        public static string EnemyCraftFor(RunContent c, EncounterDef enc)
+        {
+            int con = 0, asc = 0;
+            foreach (var u in enc.Units)
+            {
+                string id = UnitLibrary.Get(u.Unit).Id ?? "";
+                if (id.StartsWith("asc")) asc++; else if (id.StartsWith("con")) con++;
+            }
+            if (c.Faction.Id == "chorus" && con > asc) return "gunship";
+            if (c.Faction.Id == "chorus" && asc > con) return "asc_dart";
+            return c.Faction.EnemyCraftUnit;
+        }
 
         /// <summary>The field art of a hull: its own where it has one, else its unit's.</summary>
         public static string HullArt(HullDef h) => h == null ? "" : h.Art != "" ? h.Art : Ship(UnitLibrary.Get(h.Unit), OpenSide.Player).Art;

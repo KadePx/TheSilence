@@ -358,6 +358,8 @@ namespace Silence.Core.Run
         public string FlagshipUnit = "flagship", EscortUnit = "escort", CraftUnit = "dart", EnemyCraftUnit = "gunship";
         /// <summary>What the crew pool and the hangar craft are called ("Ordinals", "darts").</summary>
         public string CrewName = "Ordinals", CraftName = "darts";
+        /// <summary>What the currency and the dock are called ("scrap", "Shipyard"; the Chorus grows from biomass at a Spawning Ground).</summary>
+        public string ScrapName = "scrap", YardName = "Shipyard";
         /// <summary>The rival on the top race marker (its fleet guards the gate) and the other one.</summary>
         public string RivalName = "Concord", ThirdName = "Chorus";
         public string SectorName = "", OpeningJournal = "";
