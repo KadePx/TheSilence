@@ -89,6 +89,8 @@ namespace Silence.Core.Run
     {
         public string Id = "";
         public string Name = "";
+        /// <summary>What a ship of this hull is called in the fleet (short, for the panels); the hull's name if empty.</summary>
+        public string ShipName = "";
         public string Unit = "";
         /// <summary>Escort, Frigate, Destroyer, Cruiser, Battleship or Carrier.</summary>
         public string Class = "";
@@ -101,6 +103,14 @@ namespace Silence.Core.Run
         public bool Starter;
         /// <summary>What unlocks it, in words; empty when it is open from the start.</summary>
         public string Unlock = "";
+        /// <summary>What it comes with: one card per hardpoint, in order (empty: nothing there).</summary>
+        public List<string> Fit = new List<string>();
+        /// <summary>Shipyards sell it (at <see cref="Price"/> scrap, from <see cref="MinSector"/> on).</summary>
+        public bool Sale;
+        public int Price;
+        /// <summary>A beaten elite or gate fleet can leave one behind to take as a prize.</summary>
+        public bool Prize;
+        public int MinSector = 1;
     }
 
     public sealed class RewardCard
@@ -214,6 +224,10 @@ namespace Silence.Core.Run
         public int RepairCostPerHull = 2, RemoveJunkCost = 20, ModuleCost = 50, RebuildEscortCost = 55, UpgradeCost = 40;
         public int DartCost = 5, OrdinalCost = 3, OrdinalsPerPurchase = 4;
         public int RewardCards = 3;
+        /// <summary>How many living ships the fleet may have, sector by sector (the last holds after).</summary>
+        public List<int> FleetCaps = new List<int> { 3, 5, 6 };
+        /// <summary>A prize joins with this much of its hull, in percent.</summary>
+        public int PrizeHullPercent = 50;
         public int OrdinalsPerVictory = 2;
         /// <summary>Hull each ship regains when the player takes field repairs instead of a reward card.</summary>
         public int FieldRepair = 5;

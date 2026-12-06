@@ -141,10 +141,16 @@
   "sectors": 2,
   "sectorHullPercent": 0,
   "sectorDamage": 0,
-  "fieldEnemyDamagePercent": 175,
-  "fieldEnemyHullPercent": 155,
+  "fieldEnemyDamagePercent": 200,
+  "fieldEnemyHullPercent": 180,
   "sectorRepairPercent": 100,
-  "edictPenaltyOrdinals": 4
+  "edictPenaltyOrdinals": 4,
+  "fleetCaps": [
+   3,
+   5,
+   6
+  ],
+  "prizeHullPercent": 50
  },
  "modules": [
   {
@@ -426,6 +432,180 @@
    "maneuvers": [
     "come_about"
    ]
+  },
+  {
+   "id": "verdict",
+   "name": "Verdict-class frigate",
+   "shipName": "Verdict",
+   "unit": "asc_cruiser",
+   "class": "Frigate",
+   "starter": false,
+   "unlock": "",
+   "text": "The line's workhorse: a short lance under the prow and a battery on each flank.",
+   "hardpoints": [
+    "S",
+    "S",
+    "M",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "short_lance",
+    "escort_guns",
+    "broadside_battery",
+    ""
+   ],
+   "sale": true,
+   "price": 95,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "needle",
+   "name": "Needle",
+   "shipName": "Needle",
+   "unit": "asc_lancer",
+   "class": "Escort",
+   "starter": false,
+   "unlock": "",
+   "text": "A lance skirmisher: fast, thin-skinned, and quick to find a flank.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "short_lance",
+    "seeker_salvo",
+    ""
+   ],
+   "sale": true,
+   "price": 60,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "bastion",
+   "name": "Bastion-class destroyer",
+   "shipName": "Bastion",
+   "unit": "asc_bastion",
+   "class": "Destroyer",
+   "starter": false,
+   "unlock": "",
+   "text": "Slow and heavily plated: plasma along the flanks and mines astern.",
+   "hardpoints": [
+    "S",
+    "M",
+    "M",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "escort_guns",
+    "plasma_battery",
+    "lay_mines",
+    ""
+   ],
+   "sale": true,
+   "price": 120,
+   "prize": false,
+   "minSector": 2
+  },
+  {
+   "id": "ninth_sentence",
+   "name": "Sentence-class battleship",
+   "shipName": "Ninth Sentence",
+   "unit": "ninth_sentence",
+   "class": "Battleship",
+   "starter": false,
+   "unlock": "",
+   "text": "Three lances and a wall of ceramic. It turns like a cathedral.",
+   "hardpoints": [
+    "L",
+    "L",
+    "M",
+    "M",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "lance_volley",
+    "lance_volley",
+    "broadside_battery",
+    "broadside_battery",
+    "vent_plasma",
+    ""
+   ],
+   "sale": true,
+   "price": 240,
+   "prize": false,
+   "minSector": 3
+  },
+  {
+   "id": "captured_frigate",
+   "name": "Captured Concord frigate",
+   "shipName": "Prize Frigate",
+   "unit": "frigate",
+   "class": "Frigate",
+   "starter": false,
+   "unlock": "",
+   "text": "Taken from the Concord and crewed by Ordinals who were told what each panel does.",
+   "hardpoints": [
+    "S",
+    "S",
+    "M",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "deck_guns",
+    "ion_cannon",
+    "ring_barrage",
+    ""
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": true,
+   "minSector": 1
+  },
+  {
+   "id": "captured_skiff",
+   "name": "Captured torpedo skiff",
+   "shipName": "Prize Skiff",
+   "unit": "torpedo_skiff",
+   "class": "Escort",
+   "starter": false,
+   "unlock": "",
+   "text": "A Concord skiff with its torpedo racks still loaded.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "seeker_salvo",
+    "deck_guns",
+    ""
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": true,
+   "minSector": 1
   }
  ],
  "rewards": [

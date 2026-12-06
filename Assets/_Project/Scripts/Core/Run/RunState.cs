@@ -73,6 +73,8 @@ namespace Silence.Core.Run
         public string Upgrade = "";
         /// <summary>For an upgrade on a field run: the item in the hold it improves.</summary>
         public int Item = -1;
+        /// <summary>For a ship: how much of its hull it joins with, in percent (a prize comes in damaged).</summary>
+        public int HullPercent = 100;
     }
 
     /// <summary>An upgrade a ship's weapon carries for the rest of the run (field battles).</summary>

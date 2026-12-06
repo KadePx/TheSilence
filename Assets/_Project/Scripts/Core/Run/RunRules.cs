@@ -1020,7 +1020,7 @@ namespace Silence.Core.Run
             int offered = cfg.RewardCards + (enc.Tier == 2 || killed ? 1 : 0);
             // on the field a second copy of a card is nothing: the fleet is offered refits and upgrades instead
             r.Reward.Cards = r.Field ? new List<DeckCard>() : PickCards(r, c, rng, offered).Select(x => new DeckCard(x.Card, x.Ship)).ToList();
-            r.Reward.Picks = r.Field ? FieldPicks(r, c, rng, offered) : new List<RewardPick>();
+            r.Reward.Picks = r.Field ? FieldPicks(r, c, rng, offered, enc.Tier >= 2 || nemesisFight) : new List<RewardPick>();
             r.Reward.Note = nemesisFight && !killed ? $"{enc.Name} got away. Their escorts did not."
                 : killed ? $"{enc.Name} is dead. {c.Nemesis(r.Nemesis.Id).Epitaph}".Trim() : $"{enc.Name} won in {b.Turns} turns. {enc.Aftermath}".Trim();
             r.Journal.Add($"{enc.Name}: won in {b.Turns} turns.");
@@ -1108,6 +1108,49 @@ namespace Silence.Core.Run
             }
         }
 
+        /// <summary>How many living ships the fleet may have in this sector.</summary>
+        public static int FleetCap(RunState r, RunContent c)
+        {
+            var caps = c.Config.FleetCaps;
+            return caps.Count == 0 ? 6 : caps[Math.Max(0, Math.Min(caps.Count - 1, r.Sector - 1))];
+        }
+
+        public static int LiveShips(RunState r) => r.Ships.Count(s => s.Alive);
+
+        /// <summary>
+        /// A new ship joins the fleet: the hull's unit, at this much of its hull, with what the hull comes with fitted.
+        /// Null on success, otherwise why not (the fleet is at its cap; nothing changes).
+        /// </summary>
+        public static string AddShip(RunState r, RunContent c, string hullId, int hullPercent = 100)
+        {
+            var hull = c.Hulls.Find(h => h.Id == hullId);
+            if (hull == null) return "no such hull";
+            if (LiveShips(r) >= FleetCap(r, c)) return $"the fleet is at its cap of {FleetCap(r, c)} ships for this sector";
+            Fleet.Ensure(r, c);
+            var spec = UnitLibrary.Get(hull.Unit);
+            string baseName = string.IsNullOrEmpty(hull.ShipName) ? hull.Name : hull.ShipName;
+            string name = baseName;
+            for (int n = 2; r.Ships.Any(s => s.Name == name); n++) name = $"{baseName} {Roman(n)}";
+            int max = Math.Max(1, spec.Hull);
+            var ship = new ShipState
+            {
+                Unit = hull.Unit, Name = name, MaxHull = max, Hull = Math.Max(1, max * Math.Max(1, Math.Min(100, hullPercent)) / 100),
+                HullId = hull.Id, Fit = hull.Hardpoints.Select(_ => -1).ToList(),
+            };
+            r.Ships.Add(ship);
+            int index = r.Ships.Count - 1;
+            for (int k = 0; k < hull.Fit.Count && k < hull.Hardpoints.Count; k++)
+                if (Fleet.IsItem(hull.Fit[k])) Fleet.Give(r, c, hull.Fit[k], index, k);
+            r.Journal.Add($"{name} joined the fleet.");
+            return null;
+        }
+
+        static string Roman(int n) => n switch { 2 => "II", 3 => "III", 4 => "IV", 5 => "V", 6 => "VI", 7 => "VII", 8 => "VIII", _ => n.ToString() };
+
+        /// <summary>Hulls a beaten fleet can leave behind as a prize, or a yard can sell, in this sector.</summary>
+        public static List<HullDef> PrizeHulls(RunState r, RunContent c) => c.Hulls.Where(h => h.Prize && h.MinSector <= r.Sector).ToList();
+        public static List<HullDef> SaleHulls(RunState r, RunContent c) => c.Hulls.Where(h => h.Sale && h.MinSector <= r.Sector).ToList();
+
         /// <summary>Every upgrade the fleet could still take: one of each kind for each weapon a living ship carries.</summary>
         public static List<RewardPick> UpgradeOptions(RunState r)
         {
@@ -1141,10 +1184,14 @@ namespace Silence.Core.Run
         /// What a won field battle offers: a refit (a module for a flagship slot, free), an order or an ability no ship
         /// has yet from the reward pool, and upgrades to the weapons the fleet carries for the rest.
         /// </summary>
-        static List<RewardPick> FieldPicks(RunState r, RunContent c, Pcg32 rng, int count)
+        static List<RewardPick> FieldPicks(RunState r, RunContent c, Pcg32 rng, int count, bool prize = false)
         {
             Fleet.Ensure(r, c);
             var picks = new List<RewardPick>();
+            // a beaten elite, gate or commander's fleet leaves a hull behind: take it as a prize, if the fleet has room
+            var prizes = PrizeHulls(r, c);
+            if (prize && prizes.Count > 0 && LiveShips(r) < FleetCap(r, c))
+                picks.Add(new RewardPick { Kind = "ship", Id = rng.Pick(prizes).Id, Ship = -1, HullPercent = c.Config.PrizeHullPercent });
             var modules = new List<ModuleDef>();
             for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
                 modules.AddRange(c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot]));
@@ -1185,6 +1232,15 @@ namespace Silence.Core.Run
             string ship = p.Ship >= 0 && p.Ship < r.Ships.Count ? r.Ships[p.Ship].Name : "The fleet";
             switch (p.Kind)
             {
+                case "ship":
+                {
+                    var hull = c.Hulls.Find(h => h.Id == p.Id);
+                    var spec = UnitLibrary.Get(hull.Unit);
+                    var arms = hull.Fit.Where(Fleet.IsItem).Select(x => FieldBattle.Version(PaperCards.Get(x)).Name).ToList();
+                    string joins = p.HullPercent < 100 ? $"Joins at {Math.Max(1, spec.Hull * p.HullPercent / 100)} of {spec.Hull} hull. " : $"{spec.Hull} hull. ";
+                    return (hull.Name, $"{hull.Class} - fleet {LiveShips(r)} of {FleetCap(r, c)}",
+                        $"{hull.Text} {joins}Comes with {(arms.Count == 0 ? "nothing fitted" : string.Join(", ", arms))}; {hull.Hardpoints.Count} hardpoints.");
+                }
                 case "module":
                 {
                     var m = c.Module(p.Id);
@@ -1229,6 +1285,8 @@ namespace Silence.Core.Run
         {
             switch (p.Kind)
             {
+                case "ship":
+                    return AddShip(r, c, p.Id, p.HullPercent);
                 case "module":
                 {
                     var m = c.Module(p.Id);
@@ -1498,9 +1556,17 @@ namespace Silence.Core.Run
                     shop.Picks.Add(new RewardPick { Kind = "card", Id = x.Card, Ship = x.Ship });
                     shop.PickPrices.Add(x.Price);
                 }
+                // and one hull, while the fleet has room for it
+                var hulls = SaleHulls(r, c);
+                if (hulls.Count > 0 && LiveShips(r) < FleetCap(r, c))
+                {
+                    var hull = rng.Pick(hulls);
+                    shop.Picks.Add(new RewardPick { Kind = "ship", Id = hull.Id, Ship = -1 });
+                    shop.PickPrices.Add(hull.Price);
+                }
                 foreach (var u in Shuffled(UpgradeOptions(r), rng))
                 {
-                    if (shop.Picks.Count >= 4) break;
+                    if (shop.Picks.Count(p => p.Kind != "ship") >= 4) break;
                     if (shop.Picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship && p.Item == u.Item)) continue;
                     shop.Picks.Add(u);
                     shop.PickPrices.Add(c.Config.UpgradeCost);
@@ -1597,6 +1663,7 @@ namespace Silence.Core.Run
         {
             if (r.Phase != RunPhase.Shipyard) return "not at a shipyard";
             if (index < 0 || index >= r.Shop.Picks.Count) return "nothing like that on offer";
+            if (r.Shop.Picks[index].Kind == "ship" && LiveShips(r) >= FleetCap(r, c)) return $"the fleet is at its cap of {FleetCap(r, c)} ships for this sector";
             string err = Pay(r, r.Shop.PickPrices[index]);
             if (err != null) return err;
             ApplyPick(r, c, r.Shop.Picks[index]);

@@ -145,13 +145,15 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                     var p = offer.Picks[i];
                     var (title, where, text) = RunRules.Describe(run, content, p);
                     var b = Ui.Btn(d, "", px + i * (pw + gap), 190 + top, pw, 380, () => PickReward(index));
-                    Color tone = p.Kind == "module" ? Skin.Brass : p.Kind == "upgrade" ? Skin.Good : Skin.Cyan;
-                    Ui.Stamp(b.transform, p.Kind == "module" ? "Refit" : p.Kind == "upgrade" ? "Upgrade" : "New", 12, 18, 18, pw - 36, 14, TextAlignmentOptions.Left, tone).raycastTarget = false;
+                    Color tone = p.Kind == "module" ? Skin.Brass : p.Kind == "upgrade" ? Skin.Good : p.Kind == "ship" ? Skin.BrassLight : Skin.Cyan;
+                    Ui.Stamp(b.transform, p.Kind == "module" ? "Refit" : p.Kind == "upgrade" ? "Upgrade" : p.Kind == "ship" ? "Prize ship" : "New", 12, 18, 18, pw - 36, 14, TextAlignmentOptions.Left, tone).raycastTarget = false;
                     var icon = PickIcon(p);
-                    if (icon != null) Ui.Img(b.transform, "Icon", icon, 18, 40, icon.rect.width, icon.rect.height).raycastTarget = false;
-                    Ui.Heading(b.transform, title, 16, 18, 112, pw - 36, 40).raycastTarget = false;
-                    Ui.Label(b.transform, where.ToUpperInvariant(), Skin.Stencil, 12, Skin.Dim, 18, 158, pw - 36, 30, TextAlignmentOptions.TopLeft).raycastTarget = false;
-                    Ui.Body(b.transform, text, 16, 18, 196, pw - 36, 176, TextAlignmentOptions.TopLeft, Skin.Text).raycastTarget = false;
+                    // a ship's picture is taller than an icon: the words move down to make room
+                    float drop = icon != null && p.Kind == "ship" ? Mathf.Max(0, icon.rect.height - 68) : 0;
+                    if (icon != null) Ui.Img(b.transform, "Icon", icon, p.Kind == "ship" ? Mathf.Round((pw - icon.rect.width) / 2f) : 18, 40, icon.rect.width, icon.rect.height).raycastTarget = false;
+                    Ui.Heading(b.transform, title, 16, 18, 112 + drop, pw - 36, 40).raycastTarget = false;
+                    Ui.Label(b.transform, where.ToUpperInvariant(), Skin.Stencil, 12, Skin.Dim, 18, 158 + drop, pw - 36, 30, TextAlignmentOptions.TopLeft).raycastTarget = false;
+                    Ui.Body(b.transform, text, 16, 18, 196 + drop, pw - 36, 176 - drop, TextAlignmentOptions.TopLeft, Skin.Text).raycastTarget = false;
                 }
             }
             int n = offer.Cards.Count;
@@ -262,6 +264,11 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
         /// <summary>The picture for a pick: the ability's own, or for a refit the first ability the module brings.</summary>
         Sprite PickIcon(RewardPick p)
         {
+            if (p.Kind == "ship")
+            {
+                var hull = content.Hulls.Find(h => h.Id == p.Id);
+                return hull == null ? null : ArtLibrary.Instance.Sprite("iso_" + FieldBattle.Ship(UnitLibrary.Get(hull.Unit), Silence.Core.Open.OpenSide.Player).Art + "_east");
+            }
             string id = p.Kind == "module" ? content.Module(p.Id).Cards.FirstOrDefault() : p.Id;
             if (id == null) return null;
             var v = FieldBattle.Version(PaperCards.Get(id));
@@ -326,8 +333,8 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
 
             // ---- cards
             float cx = 580;
-            Ui.Stamp(d, run.Field ? "Abilities, orders and upgrades for sale" : "Cards for sale", 13, cx, 140, 600, 18, TextAlignmentOptions.Left, Skin.Brass);
-            for (int i = 0; i < shop.Picks.Count && i < 4; i++)
+            Ui.Stamp(d, run.Field ? "Ships, abilities, orders and upgrades for sale" : "Cards for sale", 13, cx, 140, 600, 18, TextAlignmentOptions.Left, Skin.Brass);
+            for (int i = 0; i < shop.Picks.Count && i < 5; i++)
             {
                 // a field run: one row per thing on offer, like the refits below
                 int index = i;
@@ -335,8 +342,15 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 var (title, where, text) = RunRules.Describe(run, content, p);
                 var row = Ui.Img(d, "Pick", Skin.Slot, cx, 164 + i * 90, 690, 84, Color.white, true);
                 var icon = PickIcon(p);
-                if (icon != null) Ui.Img(row.transform, "Icon", icon, 10, 10, icon.rect.width, icon.rect.height).raycastTarget = false;
-                Ui.Stamp(row.transform, (p.Kind == "upgrade" ? "Upgrade" : "New") + " - " + where, 12, 86, 8, 440, 14, TextAlignmentOptions.Left, p.Kind == "upgrade" ? Skin.Good : Skin.Cyan).textWrappingMode = TextWrappingModes.NoWrap;
+                if (icon != null && p.Kind == "ship")
+                {
+                    // the ship, seen through a window the size of an icon
+                    var window = Ui.Box(row.transform, "Window", 6, 6, 72, 72);
+                    window.gameObject.AddComponent<RectMask2D>();
+                    Ui.Img(window, "Icon", icon, Mathf.Round((72 - icon.rect.width) / 2f), Mathf.Round((72 - icon.rect.height) / 2f), icon.rect.width, icon.rect.height).raycastTarget = false;
+                }
+                else if (icon != null) Ui.Img(row.transform, "Icon", icon, 10, 10, icon.rect.width, icon.rect.height).raycastTarget = false;
+                Ui.Stamp(row.transform, (p.Kind == "upgrade" ? "Upgrade" : p.Kind == "ship" ? "Ship" : "New") + " - " + where, 12, 86, 8, 440, 14, TextAlignmentOptions.Left, p.Kind == "upgrade" ? Skin.Good : Skin.Cyan).textWrappingMode = TextWrappingModes.NoWrap;
                 Ui.Heading(row.transform, title, 16, 86, 26, 440, 20);
                 var body = Ui.Stamp(row.transform, text, 12, 86, 50, 440, 28, TextAlignmentOptions.TopLeft, Skin.Dim);
                 body.overflowMode = TextOverflowModes.Ellipsis;
@@ -380,11 +394,12 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             }
 
             // ---- refits
-            float mx = 580, my = 530;
+            float mx = 580, my = run.Field ? Mathf.Max(530, 164 + Mathf.Min(5, shop.Picks.Count) * 90 + 16) : 530;
             Ui.Stamp(d, run.Field ? $"Refit a module - {cfg.ModuleCost} scrap each. The old module's abilities leave the ship, the new one's join it."
                 : $"Refit a module - {cfg.ModuleCost} scrap each. The old module's cards leave the deck, the new one's join it.", 12, mx, my, 1140, 14, TextAlignmentOptions.Left, Skin.Brass);
             my += 22;
-            for (int i = 0; i < shop.Modules.Count && i < 4; i++)
+            int roomFor = Mathf.Clamp(Mathf.FloorToInt((1010 - my - 22) / 94f), 1, 4);
+            for (int i = 0; i < shop.Modules.Count && i < roomFor; i++)
             {
                 var m = content.Module(shop.Modules[i]);
                 int slot = cfg.Slots.IndexOf(m.Slot);

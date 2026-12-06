@@ -157,9 +157,15 @@
   "sectors": 2,
   "sectorHullPercent": 0,
   "sectorDamage": 0,
-  "fieldEnemyDamagePercent": 120,
-  "fieldEnemyHullPercent": 100,
-  "sectorRepairPercent": 100
+  "fieldEnemyDamagePercent": 145,
+  "fieldEnemyHullPercent": 130,
+  "sectorRepairPercent": 100,
+  "fleetCaps": [
+   3,
+   5,
+   6
+  ],
+  "prizeHullPercent": 50
  },
  "modules": [
   {
@@ -411,6 +417,180 @@
    "maneuvers": [
     "come_about"
    ]
+  },
+  {
+   "id": "picket_skiff",
+   "name": "Skiff",
+   "shipName": "Skiff",
+   "unit": "skiff",
+   "class": "Escort",
+   "starter": false,
+   "unlock": "",
+   "text": "One hull and an outrigger: cheap, quick, and easy to replace.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "deck_guns",
+    "seeker_salvo",
+    ""
+   ],
+   "sale": true,
+   "price": 50,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "line_frigate",
+   "name": "Line frigate",
+   "shipName": "Line Frigate",
+   "unit": "line_frigate",
+   "class": "Frigate",
+   "starter": false,
+   "unlock": "",
+   "text": "The Concord's line ship: guns all round and a barrage ring.",
+   "hardpoints": [
+    "S",
+    "S",
+    "M",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "deck_guns",
+    "outrider_guns",
+    "ring_barrage",
+    ""
+   ],
+   "sale": true,
+   "price": 95,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "menders_oath",
+   "name": "Hearth tender",
+   "shipName": "Hearth",
+   "unit": "menders_oath",
+   "class": "Carrier",
+   "starter": false,
+   "unlock": "",
+   "text": "A yard ship that came to fight: drones that mend, and a wing of gunships.",
+   "hardpoints": [
+    "S",
+    "M",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "deck_guns",
+    "launch_wing",
+    "patch_crews",
+    "ring_shield"
+   ],
+   "sale": true,
+   "price": 130,
+   "prize": false,
+   "minSector": 2
+  },
+  {
+   "id": "common_cause",
+   "name": "Common Cause",
+   "shipName": "Common Cause",
+   "unit": "common_cause",
+   "class": "Cruiser",
+   "starter": false,
+   "unlock": "",
+   "text": "A gun-ring cruiser the Council voted for twice: once to build, once to arm.",
+   "hardpoints": [
+    "L",
+    "M",
+    "M",
+    "S",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ],
+   "fit": [
+    "mass_driver",
+    "ring_barrage",
+    "ion_lance",
+    "deck_guns",
+    "ring_shield",
+    ""
+   ],
+   "sale": true,
+   "price": 230,
+   "prize": false,
+   "minSector": 3
+  },
+  {
+   "id": "captured_cruiser",
+   "name": "Captured lance-cruiser",
+   "shipName": "Prize Lancer",
+   "unit": "asc_cruiser",
+   "class": "Frigate",
+   "starter": false,
+   "unlock": "",
+   "text": "Taken from the Ascendancy. The crew voted to keep the lance.",
+   "hardpoints": [
+    "S",
+    "S",
+    "M",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "short_lance",
+    "escort_guns",
+    "broadside_battery",
+    ""
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": true,
+   "minSector": 1
+  },
+  {
+   "id": "captured_blade",
+   "name": "Captured Blade",
+   "shipName": "Prize Blade",
+   "unit": "asc_blade",
+   "class": "Escort",
+   "starter": false,
+   "unlock": "",
+   "text": "An Ascendancy needle-hull, its Ordinal crew put off at the nearest station.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "escort_guns",
+    "short_lance",
+    ""
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": true,
+   "minSector": 1
   }
  ],
  "rewards": [

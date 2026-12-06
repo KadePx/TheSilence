@@ -66,6 +66,8 @@ namespace Silence.Data
             public int hailEdictDamage, hailEdictScrapPercent, hailBoardTurns, sabotageCost, sabotageAmount, healOfficerCost, hazardChance, hazardScrapPercent, eventsPerSector, edictPenaltyOrdinals, sectors, sectorHullPercent, sectorDamage, sectorRepairPercent, fieldEnemyDamagePercent, fieldEnemyHullPercent;
             public string[] slots;
             public string[] starterModules;
+            public int[] fleetCaps;
+            public int prizeHullPercent;
             public CardDto[] starterCards;
         }
 
@@ -84,9 +86,10 @@ namespace Silence.Data
         [Serializable]
         class HullDto
         {
-            public string id, name, unit, @class, text, unlock;
-            public string[] hardpoints, maneuvers;
-            public bool starter;
+            public string id, name, shipName, unit, @class, text, unlock;
+            public string[] hardpoints, maneuvers, fit;
+            public bool starter, sale, prize;
+            public int price, minSector;
         }
 
         [Serializable] class RewardDto { public string card; public int ship; public string requiresModule; public int weight; public int price; }
@@ -180,6 +183,8 @@ namespace Silence.Data
                 FieldEnemyHullPercent = c.fieldEnemyHullPercent > 0 ? c.fieldEnemyHullPercent : 100,
                 SectorRepairPercent = c.sectorRepairPercent > 0 ? c.sectorRepairPercent : 60,
                 Slots = new List<string>(c.slots), StarterModules = new List<string>(c.starterModules),
+                FleetCaps = c.fleetCaps != null && c.fleetCaps.Length > 0 ? new List<int>(c.fleetCaps) : new List<int> { 3, 5, 6 },
+                PrizeHullPercent = c.prizeHullPercent > 0 ? c.prizeHullPercent : 50,
             };
             foreach (var s in c.starterCards) content.Config.StarterCards.Add(new DeckCard(s.card, s.ship));
             foreach (var m in dto.modules)
@@ -192,8 +197,9 @@ namespace Silence.Data
                 foreach (var h in dto.hulls)
                     content.Hulls.Add(new HullDef
                     {
-                        Id = h.id, Name = h.name ?? h.id, Unit = h.unit ?? "", Class = h.@class ?? "", Text = h.text ?? "", Unlock = h.unlock ?? "",
+                        Id = h.id, Name = h.name ?? h.id, ShipName = string.IsNullOrEmpty(h.shipName) ? (h.name ?? h.id) : h.shipName, Unit = h.unit ?? "", Class = h.@class ?? "", Text = h.text ?? "", Unlock = h.unlock ?? "",
                         Hardpoints = new List<string>(h.hardpoints ?? new string[0]), Maneuvers = new List<string>(h.maneuvers ?? new string[0]), Starter = h.starter,
+                        Fit = new List<string>(h.fit ?? new string[0]), Sale = h.sale, Prize = h.prize, Price = h.price, MinSector = Math.Max(1, h.minSector),
                     });
             foreach (var r in dto.rewards)
                 content.Rewards.Add(new RewardCard { Card = r.card, Ship = r.ship, RequiresModule = r.requiresModule ?? "", Weight = r.weight, Price = r.price });

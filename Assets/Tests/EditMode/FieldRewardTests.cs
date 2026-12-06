@@ -180,7 +180,7 @@ namespace Silence.Tests
             Assert.IsNull(RunRules.Travel(r, c, yard.Id));
             Assert.AreEqual(RunPhase.Shipyard, r.Phase);
             Assert.IsEmpty(r.Shop.Cards, "no hex cards for sale on the field");
-            Assert.AreEqual(4, r.Shop.Picks.Count);
+            Assert.AreEqual(4, r.Shop.Picks.Count(p => p.Kind != "ship"), "two abilities or orders and two upgrades, and a hull");
             Assert.AreEqual(r.Shop.Picks.Count, r.Shop.PickPrices.Count);
             Assert.GreaterOrEqual(r.Shop.Picks.Count(p => p.Kind == "upgrade"), 2);
             int up = r.Shop.Picks.FindIndex(p => p.Kind == "upgrade");
@@ -190,7 +190,7 @@ namespace Silence.Tests
             Assert.IsNull(RunRules.BuyPick(r, c, up));
             Assert.AreEqual(200 - c.Config.UpgradeCost, r.Scrap);
             Assert.AreEqual(1, r.Hold.Sum(i => i.Upgrades.Count));
-            Assert.AreEqual(3, r.Shop.Picks.Count);
+            Assert.AreEqual(3, r.Shop.Picks.Count(p => p.Kind != "ship"));
             Assert.AreEqual(1, r.Shop.Purchases, "it takes dock time like any service");
             int card = r.Shop.Picks.FindIndex(p => p.Kind == "card");
             if (card >= 0)

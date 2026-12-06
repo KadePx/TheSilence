@@ -93,7 +93,9 @@ namespace Silence.Core.Run
                     {
                         // on the field: more damage first, then any upgrade, then an order; it leaves the refits alone
                         var picks = r.Reward.Picks;
-                        int take = picks.FindIndex(p => p.Kind == "upgrade" && p.Upgrade == "damage");
+                        // a prize ship first: a bigger fleet is the surest way to win
+                        int take = picks.FindIndex(p => p.Kind == "ship");
+                        if (take < 0) take = picks.FindIndex(p => p.Kind == "upgrade" && p.Upgrade == "damage");
                         if (take < 0) take = picks.FindIndex(p => p.Kind == "upgrade");
                         if (take < 0) take = picks.FindIndex(p => p.Kind == "card");
                         RunRules.TakeFieldReward(r, c, take);
@@ -142,6 +144,8 @@ namespace Silence.Core.Run
                     if (RunRules.ConcordAhead(r) && r.Scrap >= c.Config.SabotageCost + 20) RunRules.Sabotage(r, c);
                     while (r.Ordinals <= r.MaxOrdinals - c.Config.OrdinalsPerPurchase && RunRules.BuyOrdinals(r, c) == null) { }
                     // with scrap to spare, one upgrade from the yard (a field run)
+                    int hull = r.Shop.Picks.FindIndex(p => p.Kind == "ship");
+                    if (hull >= 0 && r.Scrap >= r.Shop.PickPrices[hull] + 30 && RunRules.LiveShips(r) < RunRules.FleetCap(r, c)) RunRules.BuyPick(r, c, hull);
                     int up = r.Shop.Picks.FindIndex(p => p.Kind == "upgrade" && p.Upgrade == "damage");
                     if (up < 0) up = r.Shop.Picks.FindIndex(p => p.Kind == "upgrade");
                     if (up >= 0 && r.Scrap >= r.Shop.PickPrices[up] + 20) RunRules.BuyPick(r, c, up);

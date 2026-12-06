@@ -161,6 +161,17 @@ namespace Silence.Core.Run
             return item;
         }
 
+        /// <summary>A new item fitted to this hardpoint of this ship if it fits there, otherwise wherever that ship has room, otherwise loose in the hold.</summary>
+        public static ItemState Give(RunState r, RunContent c, string card, int ship, int socket)
+        {
+            var item = New(r, card);
+            var s = r.Ships[ship];
+            var hull = HullOf(c, s);
+            if (socket >= 0 && socket < s.Fit.Count && s.Fit[socket] < 0 && Fits(SizeOf(card), hull.Hardpoints[socket])) s.Fit[socket] = item.Id;
+            else AutoFit(r, c, item, ship);
+            return item;
+        }
+
         /// <summary>A new item into the hold, fitted to the first ship with room for it (this one first, then the flagship, then the rest).</summary>
         public static ItemState Add(RunState r, RunContent c, string card, int ship)
         {

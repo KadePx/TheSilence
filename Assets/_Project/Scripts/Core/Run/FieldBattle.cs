@@ -86,7 +86,9 @@ namespace Silence.Core.Run
                     s.Shields = s.MaxShields;
                 }
                 int k = mine.Count;
-                int y = k == 0 ? 0 : (k % 2 == 1 ? -1 : 1) * ((k + 1) / 2) * 7500;
+                // the flagship in the middle, the rest either side of it; closer together when the line is long
+                int step = r.Ships.Count(x => x.Alive) > 3 ? 5000 : 7500;
+                int y = k == 0 ? 0 : (k % 2 == 1 ? -1 : 1) * ((k + 1) / 2) * step;
                 mine.Add(b.Add(s, k == 0 ? -18000 : -19500, y, 0, 2));
             }
 

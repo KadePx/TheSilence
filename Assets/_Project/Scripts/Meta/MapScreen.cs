@@ -178,7 +178,7 @@ namespace Silence.Meta
                 var card = Ui.Panel(fleetRoot, "Ship " + ship.Name, 0, y, FleetW, h);
                 var t = card.transform;
                 Ui.Heading(t, ship.Name, 16, 16, 12, 200, 20, TextAlignmentOptions.Left, ship.Alive ? Skin.Text : Skin.Faint);
-                Ui.Stamp(t, flag ? "Flagship" : "Escort", 12, 190, 16, 94, 14, TextAlignmentOptions.Right, Skin.BrassDark);
+                Ui.Stamp(t, flag ? "Flagship" : run.Field ? Silence.Core.Run.Fleet.HullOf(content, ship).Class : "Escort", 12, 190, 16, 94, 14, TextAlignmentOptions.Right, Skin.BrassDark);
                 y += h + 8;
                 if (!ship.Alive)
                 {

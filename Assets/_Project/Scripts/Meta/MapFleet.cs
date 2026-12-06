@@ -21,8 +21,10 @@ namespace Silence.Meta
     {
         /// <summary>The item picked up to fit somewhere, or -1.</summary>
         int fleetPick = -1;
+        /// <summary>The ship whose hardpoints are shown.</summary>
+        int fleetShip;
 
-        const float FleetDialogW = 1880, FleetDialogH = 1040, RowH = 72, ShipsW = 1220, HoldX = 1272, HoldW = 576;
+        const float FleetDialogW = 1880, FleetDialogH = 1040, RowH = 72, TabsX = 32, TabW = 300, ShipX = 344, ShipsW = 912, HoldX = 1272, HoldW = 576;
 
         void ShowFleet()
         {
@@ -37,8 +39,11 @@ namespace Silence.Meta
             if (!string.IsNullOrEmpty(notice)) Ui.Body(d, notice, 16, 38, 108, 1500, 20, TextAlignmentOptions.TopLeft, Skin.Bad);
             Ui.Btn(d, "Close", 1690, 26, 150, 48, () => { fleetPick = -1; Refresh(); }, 16);
 
-            float y = 136;
-            for (int s = 0; s < run.Ships.Count; s++) y = ShipBlock(d, s, y, picked) + 16;
+            // the ships down the left, the one picked on the right of them
+            if (fleetShip < 0 || fleetShip >= run.Ships.Count) fleetShip = 0;
+            Ui.Stamp(d, $"Fleet - {RunRules.LiveShips(run)} of {RunRules.FleetCap(run, content)} ships", 12, TabsX, 136, TabW, 16, TextAlignmentOptions.Left, Skin.Brass);
+            for (int s = 0; s < run.Ships.Count; s++) ShipTab(d, s, 158 + s * 92, picked);
+            ShipBlock(d, fleetShip, 136, picked);
 
             // the hold, and the orders the fleet carries
             Ui.Stamp(d, $"In the hold - {Fleet.Loose(run).Count}", 12, HoldX, 136, HoldW, 16);
@@ -68,13 +73,35 @@ namespace Silence.Meta
             }
         }
 
+        /// <summary>A ship in the list on the left: its name, class and hull; lit when it has room for what is picked up.</summary>
+        void ShipTab(RectTransform d, int s, float y, ItemState picked)
+        {
+            var ship = run.Ships[s];
+            var hull = Fleet.HullOf(content, ship);
+            var tab = Ui.Well(d, "Tab " + ship.Name, TabsX, y, TabW, 84);
+            if (s == fleetShip) tab.color = Skin.BrassLight;
+            var t = tab.transform;
+            Ui.Heading(t, ship.Name, 16, 14, 10, TabW - 28, 20, TextAlignmentOptions.Left, ship.Alive ? Skin.Text : Skin.Faint);
+            Ui.Stamp(t, s == 0 ? $"Flagship - {hull.Class}" : hull.Class, 12, 14, 34, TabW - 28, 14);
+            if (ship.Alive)
+            {
+                Ui.Bar(t, "Hull", 14, 56, 190, 16, ship.MaxHull > 0 ? (float)ship.Hull / ship.MaxHull : 0f, Skin.Good);
+                Ui.Number(t, $"{ship.Hull}/{ship.MaxHull}", 12, 212, 58, 80, 14, TextAlignmentOptions.Left, Skin.Good);
+                bool room = picked != null && Enumerable.Range(0, hull.Hardpoints.Count).Any(k => k < ship.Fit.Count && ship.Fit[k] != picked.Id && Fleet.Fits(Fleet.SizeOf(picked.Card), hull.Hardpoints[k]));
+                if (room) Ui.Stamp(t, "Fits here", 12, TabW - 120, 34, 106, 14, TextAlignmentOptions.Right, Skin.Cyan);
+            }
+            else Ui.Stamp(t, "Lost", 12, 14, 58, 100, 14, TextAlignmentOptions.Left, Skin.Bad);
+            int index = s;
+            Clickable(tab, () => { fleetShip = index; ShowFleet(); });
+        }
+
         /// <summary>One ship: its picture, name, hull and class, and a row for each hardpoint. Returns the y below it.</summary>
         float ShipBlock(RectTransform d, int s, float y, ItemState picked)
         {
             var ship = run.Ships[s];
             var hull = Fleet.HullOf(content, ship);
             float h = 52 + hull.Hardpoints.Count * (RowH + 4);
-            var plate = Ui.Plate(d, "Ship " + ship.Name, 32, y, ShipsW, h);
+            var plate = Ui.Plate(d, "Ship " + ship.Name, ShipX, y, ShipsW, h);
             var t = plate.transform;
             string art = "iso_" + FieldBattle.Ship(UnitLibrary.Get(ship.Unit), OpenSide.Player).Art + "_east";
             var sprite = ArtLibrary.Instance.Sprite(art);
@@ -86,7 +113,7 @@ namespace Silence.Meta
                 if (!ship.Alive) pic.color = new Color(0.35f, 0.35f, 0.35f, 1f);
             }
             Ui.Heading(t, ship.Name, 24, 18, 12, 520, 30);
-            Ui.Stamp(t, $"{hull.Class} - {hull.Name}", 12, 18 + Mathf.Min(520, ship.Name.Length * 16 + 30), 20, 600, 16);
+            Ui.Stamp(t, $"{hull.Class} - {hull.Name}", 12, 18 + Mathf.Min(320, ship.Name.Length * 16 + 30), 20, 300, 16);
             if (ship.Alive)
             {
                 Ui.Bar(t, "Hull", ShipsW - 330, 18, 220, 18, ship.MaxHull > 0 ? (float)ship.Hull / ship.MaxHull : 0f, Skin.Good);
