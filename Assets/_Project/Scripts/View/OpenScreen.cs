@@ -405,6 +405,20 @@ namespace Silence.View
             return s != null ? s : ArtLibrary.Instance.Sprite($"iso_{art}_{Facing(heading)}");
         }
 
+        /// <summary>How big a hull draws on the table, by its class: every ship picture is drawn at the same 128 px,
+        /// so an escort is shrunk and a battleship grown to keep the line readable at a glance.</summary>
+        static float ClassScale(string art)
+        {
+            switch (art)
+            {
+                case "asc_battleship": return 1.3f;
+                case "asc_cruiser": case "con_longpromise": case "cho_cantor": case "cho_brood": return 1f;
+                case "con_frigate": case "con_outrider": case "cho_chorister": return 0.85f;
+                case "asc_blade": case "asc_escort": case "con_skiff": return 0.7f;
+                default: return 1f;
+            }
+        }
+
         static string Facing(int heading)
         {
             var d = Dir(heading);
@@ -482,7 +496,7 @@ namespace Silence.View
                 var at = Model(sh.Pos);
                 if (s != null)
                 {
-                    float w = s.rect.width * scale, h = s.rect.height * scale;
+                    float k = scale * ClassScale(ship.Art), w = Mathf.Round(s.rect.width * k), h = Mathf.Round(s.rect.height * k);
                     sh.Img.sprite = s; // kept even under a model: it sizes the selection brackets
                     Ui.Place(sh.Img.rectTransform, Mathf.Round(at.x - w / 2f), Mathf.Round(at.y - h / 2f), w, h);
                 }
@@ -515,7 +529,7 @@ namespace Silence.View
                 {
                     var gsprite = ShipSprite(ship.Art, gh) ?? s;
                     var ga = Model(new Vector2(end.X, end.Y));
-                    float gw = gsprite.rect.width * scale, ghh = gsprite.rect.height * scale;
+                    float gk = scale * ClassScale(ship.Art), gw = Mathf.Round(gsprite.rect.width * gk), ghh = Mathf.Round(gsprite.rect.height * gk);
                     sh.Ghost.sprite = gsprite;
                     Ui.Place(sh.Ghost.rectTransform, Mathf.Round(ga.x - gw / 2f), Mathf.Round(ga.y - ghh / 2f), gw, ghh);
                 }
@@ -831,7 +845,7 @@ namespace Silence.View
                 if (i == helm && !busy)
                 {
                     Ring(under, sh.Pos, ship.Radius + 180f, new Color(col.r, col.g, col.b, 0.6f), 1f, 3);
-                    Brackets(Model(sh.Pos), sh.Img.sprite != null ? sh.Img.sprite.rect.size * (scale * 0.36f) + new Vector2(10f, 10f) : new Vector2(40f, 40f), CallSignCol);
+                    Brackets(Model(sh.Pos), sh.Img.sprite != null ? sh.Img.sprite.rect.size * (scale * ClassScale(ship.Art) * 0.36f) + new Vector2(10f, 10f) : new Vector2(40f, 40f), CallSignCol);
                 }
                 under.Line(Polar(sh.Pos, heading, ship.Radius), Polar(sh.Pos, heading, ship.Radius + 420f), 3f, col);
 
