@@ -118,6 +118,25 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void EveryBossAndRivalShipHasItsOwnArtAndLogEntry()
+        {
+            // the encounter files name units by their library key, not their spec id
+            var units = new[] { "common_cause", "quiet_ledger", "open_hand", "menders_oath", "hand_of_the_prime", "final_tally", "clean_hand", "tithe_of_nine" };
+            Assert.AreEqual(units.Length, FieldBattle.UniqueArt.Count);
+            foreach (var u in units)
+            {
+                var spec = Silence.Core.Battle.UnitLibrary.Get(u);
+                Assert.IsTrue(FieldBattle.UniqueArt.TryGetValue(spec.Id, out var art), u);
+                Assert.AreEqual(art, FieldBattle.Ship(spec, OpenSide.Enemy).Art, u);
+                var e = FleetLog.Entry(art);
+                Assert.IsNotNull(e, art);
+                Assert.IsTrue(e.Role == "Gate boss" || e.Role == "Rival", art);
+                Assert.IsFalse(FleetLog.HasRare(art), "a commander's own ship is one of a kind");
+            }
+            Assert.AreEqual(FieldBattle.UniqueArt.Count, FieldBattle.UniqueArt.Values.Distinct().Count(), "no two share a picture");
+        }
+
+        [Test]
         public void EveryShipInABattleGoesInTheLogOnce()
         {
             var c = ContentLoader.Load(ContentLoader.Concord);

@@ -356,10 +356,18 @@ namespace Silence.Core.Run
             if (!any) yield return new OpenWeapon { Name = "Point guns", Fore = true, Sides = true, Range = 9000, Damage = 3 };
         }
 
+        /// <summary>The gate bosses' and rival commanders' ships, each drawn on its own: unit id to field art.</summary>
+        public static readonly System.Collections.Generic.Dictionary<string, string> UniqueArt = new System.Collections.Generic.Dictionary<string, string>
+        {
+            { "con_commoncause", "con_commoncause" }, { "con_quietledger", "con_ledger" }, { "con_openhand", "con_openhand" }, { "con_mendersoath", "con_menders" },
+            { "asc_handoftheprime", "asc_hand" }, { "asc_finaltally", "asc_tally" }, { "asc_cleanhand", "asc_cleanhand" }, { "asc_titheofnine", "asc_tithe" },
+        };
+
         /// <summary>The field model for a unit: its own iso set where one exists, else the nearest by faction and size.</summary>
         static string Art(UnitSpec spec)
         {
             string id = spec.Id ?? "";
+            if (UniqueArt.TryGetValue(id, out var unique)) return unique;
             switch (id)
             {
                 case "asc_cruiser": case "asc_blade": case "con_frigate": case "con_skiff": return id;

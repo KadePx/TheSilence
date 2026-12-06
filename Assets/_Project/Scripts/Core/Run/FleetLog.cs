@@ -10,6 +10,8 @@ namespace Silence.Core.Run
     {
         public string Art, Name, Faction, Class, Text;
         public bool Rare;
+        /// <summary>"Gate boss" or "Rival" for a commander's own ship; empty for a line hull.</summary>
+        public string Role = "";
     }
 
     /// <summary>
@@ -34,6 +36,14 @@ namespace Silence.Core.Run
             Ship("cho_cantor", "The First Cantor", "Chorus", "Cruiser", "The Chorus's synapse hub, ringed in violet resin."),
             Ship("cho_brood", "Brood Cantor", "Chorus", "Carrier", "A long ceramic hull that carries motes for the line."),
             Ship("cho_chorister", "Chorister", "Chorus", "Frigate", "A chain of bells along a bone-white spine."),
+            Boss("asc_hand", "Hand of the Prime", "Ascendancy", "Carrier", "Gate boss", "The Prime's own super-carrier: flight decks down both flanks and a crown of fins over the bridge."),
+            Boss("asc_tally", "Final Tally", "Ascendancy", "Frigate", "Rival", "Inquisitor-Adjunct Seraphine Vael's frigate, built round one long Audit Lance."),
+            Boss("asc_cleanhand", "Clean Hand", "Ascendancy", "Frigate", "Rival", "Lictor-Captain Dorn Achter's frigate: fast, twin prongs, guns only forward."),
+            Boss("asc_tithe", "Tithe of Nine", "Ascendancy", "Carrier", "Rival", "Vat-Master Ioun Rell's vat-ship: rows of glowing vats and bays of darts."),
+            Boss("con_commoncause", "Common Cause", "Concord", "Cruiser", "Gate boss", "A gun-ring cruiser the Council voted into being."),
+            Boss("con_ledger", "Quiet Ledger", "Concord", "Frigate", "Rival", "Captain Ilse Marrow's survey frigate and its long Survey Driver."),
+            Boss("con_openhand", "Open Hand", "Concord", "Carrier", "Rival", "Wing-Speaker Tobiah Rask's tender, its decks full of gunships."),
+            Boss("con_menders", "Mender's Oath", "Concord", "Carrier", "Rival", "Engineer-Prime Dessa Koyl's yard ship: a thick prow plate and crane arms."),
             Rare("asc_battleship", "Gilded Sentence", "Ascendancy", "Battleship"),
             Rare("asc_cruiser", "Gilded lance cruiser", "Ascendancy", "Cruiser"),
             Rare("asc_blade", "Gilded Blade", "Ascendancy", "Escort"),
@@ -45,6 +55,9 @@ namespace Silence.Core.Run
 
         static LogEntry Ship(string art, string name, string faction, string cls, string text)
             => new LogEntry { Art = art, Name = name, Faction = faction, Class = cls, Text = text };
+
+        static LogEntry Boss(string art, string name, string faction, string cls, string role, string text)
+            => new LogEntry { Art = art, Name = name, Faction = faction, Class = cls, Role = role, Text = text };
 
         static LogEntry Rare(string art, string name, string faction, string cls) => new LogEntry
         {
