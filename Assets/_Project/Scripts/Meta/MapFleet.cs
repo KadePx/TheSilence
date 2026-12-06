@@ -79,7 +79,7 @@ namespace Silence.Meta
             var ship = run.Ships[s];
             var hull = Fleet.HullOf(content, ship);
             var tab = Ui.Well(d, "Tab " + ship.Name, TabsX, y, TabW, 84);
-            if (s == fleetShip) tab.color = Skin.BrassLight;
+            if (s == fleetShip) Ui.Accent(tab, Skin.BrassLight);
             var t = tab.transform;
             Ui.Heading(t, ship.Name, 16, 14, 10, TabW - 28, 20, TextAlignmentOptions.Left, ship.Alive ? Skin.Text : Skin.Faint);
             Ui.Stamp(t, s == 0 ? $"Flagship - {hull.Class}" : hull.Class, 12, 14, 34, TabW - 28, 14);
@@ -167,7 +167,7 @@ namespace Silence.Meta
         {
             var a = Fleet.Ability(item);
             var well = Ui.Well(parent, "Item " + item.Card, x, y, w, RowH);
-            if (picked || lit) well.color = picked ? Skin.BrassLight : Skin.Alpha(Skin.Cyan, 1f);
+            if (picked || lit) Ui.Accent(well, picked ? Skin.BrassLight : Skin.Alpha(Skin.Cyan, 1f));
             var t = well.transform;
             SizeChip(t, socket, 10, 22);
             var icon = Ui.Art(t, "card_" + a.Art, 52, 4);
@@ -191,7 +191,8 @@ namespace Silence.Meta
         Image EmptyRow(Transform parent, float x, float y, float w, string socket, bool lit)
         {
             var well = Ui.Well(parent, "Empty", x, y, w, RowH);
-            well.color = lit ? Skin.Alpha(Skin.Cyan, 1f) : new Color(0.7f, 0.7f, 0.7f, 1f);
+            if (lit) Ui.Accent(well, Skin.Alpha(Skin.Cyan, 1f));
+            else if (!Ui.GlassMode) well.color = new Color(0.7f, 0.7f, 0.7f, 1f);
             SizeChip(well.transform, socket, 10, 22);
             Ui.Body(well.transform, (socket == Fleet.System ? "Empty system hardpoint" : $"Empty {Fleet.SizeName(socket).ToLowerInvariant()} weapon hardpoint") + (lit ? " - click to fit here" : ""), 16, 128, 26, w - 160, 24,
                 TextAlignmentOptions.TopLeft, lit ? Skin.Cyan : Skin.Faint);

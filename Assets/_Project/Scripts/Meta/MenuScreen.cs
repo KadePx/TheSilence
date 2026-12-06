@@ -18,6 +18,7 @@ namespace Silence.Meta
         string seed = "";
         bool seedFocused;
         Image seedWell;
+        Color seedBase;
 
         void Awake()
         {
@@ -39,7 +40,7 @@ namespace Silence.Meta
             Ui.Stamp(root, "It was broadcast to everyone at once", 24, 0, 300, Ui.RefW, 28, TextAlignmentOptions.Center, Skin.Brass);
 
             Music.Play("music_menu");
-            var panel = Ui.Plate(root, "Panel", 710, 386, 500, 520);
+            var panel = Ui.Plate(root, "Panel", 710, 386, 500, 440);
             float y = 34;
             var cont = Ui.Btn(panel.transform, "Continue run", 50, y, 400, 70, OnContinue, 34);
             cont.interactable = Game.HasSave;
@@ -51,14 +52,14 @@ namespace Silence.Meta
             Ui.Btn(panel.transform, "Settings", 50, y, 400, 60, ShowSettings, 30);
             y += 70;
             Ui.Btn(panel.transform, "Quit", 50, y, 400, 60, Quit, 30);
-            y += 74;
-            message = Ui.Body(panel.transform, "", 15, 50, y, 400, 40, TextAlignmentOptions.Top, Skin.Dim);
+            message = Ui.Body(root, "", 15, 760, 386 + 440 + 12, 400, 40, TextAlignmentOptions.Top, Skin.Dim);
 
             // the seed: one quiet line under the panel; the details are on hover
             var seedRow = Ui.Box(root, "Seed", 760, 930, 400, 34);
             Ui.Stamp(seedRow, "Seed", 12, 0, 10, 60, 14, TextAlignmentOptions.Left, Skin.Faint);
             seedWell = Ui.Well(seedRow, "SeedWell", 60, 0, 190, 34);
             seedWell.raycastTarget = true;
+            seedBase = seedWell.color;
             var relay = seedWell.gameObject.AddComponent<PointerRelay>();
             relay.Click = _ => { seedFocused = true; ShowSeed(); };
             Tip.On(seedWell, "Seed", "The same seed gives the same map, fights and rewards. Click to type one.");
@@ -95,7 +96,7 @@ namespace Silence.Meta
         void ShowSeed()
         {
             seedText.text = seed + (seedFocused ? "<color=#c9a24a>_</color>" : "");
-            seedWell.color = seedFocused ? new Color(1.3f, 1.2f, 0.9f) : Color.white;
+            seedWell.color = seedFocused ? seedBase * new Color(1.6f, 1.5f, 1.2f, 1f) : seedBase;
         }
 
         void OnContinue()

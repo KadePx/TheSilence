@@ -85,6 +85,14 @@ namespace Silence.View
 
         public static Image Img(Transform parent, string name, Sprite sprite, float x, float y, float w, float h, Color? color = null, bool sliced = false)
         {
+            // In glass, the steel rows and the header bar become glass too; callers still decide what takes clicks.
+            if (GlassMode && sliced && sprite != null && (sprite == Skin.Slot || sprite == Skin.Header))
+            {
+                bool header = sprite == Skin.Header;
+                var g = GlassPane(parent, name, x, y, w, h, header ? 0.9f : 0.6f, header ? 0.5f : 0.3f);
+                g.raycastTarget = false;
+                return g;
+            }
             var rt = Box(parent, name, x, y, w, h);
             var img = rt.gameObject.AddComponent<Image>();
             img.sprite = sprite;
@@ -96,9 +104,9 @@ namespace Silence.View
 
         /// <summary>
         /// The holo-deck look the battle screen has, for every other screen: dark glass with a thin cyan edge in place
-        /// of steel plates, wells and buttons. Off: the steel and brass kit.
+        /// of steel plates, wells and buttons. On by default (Kade chose it, 2026-12-05); off: the steel and brass kit.
         /// </summary>
-        public static bool GlassMode;
+        public static bool GlassMode = true;
 
         public static readonly Color GlassEdge = new Color(0.36f, 0.86f, 1f, 0.55f), GlassText = new Color(0.36f, 0.86f, 1f);
 
@@ -111,9 +119,26 @@ namespace Silence.View
             return g;
         }
 
+        /// <summary>
+        /// Light up a plate, well or row (picked, a valid target). Steel takes the colour as a tint; glass keeps its dark
+        /// fill, warms it a little and draws the edge in the colour, so the text on it stays readable.
+        /// </summary>
+        public static void Accent(Image pane, Color c)
+        {
+            var edge = GlassMode ? pane.transform.Find("Edge")?.GetComponent<Image>() : null;
+            if (edge == null)
+            {
+                pane.color = c;
+                return;
+            }
+            edge.color = new Color(c.r, c.g, c.b, 1f);
+            var f = pane.color;
+            pane.color = new Color(f.r + c.r * 0.12f, f.g + c.g * 0.12f, f.b + c.b * 0.12f, f.a);
+        }
+
         public static Image Plate(Transform parent, string name, float x, float y, float w, float h)
         {
-            if (GlassMode) return GlassPane(parent, name, x, y, w, h, 0.9f, 0.7f);
+            if (GlassMode) return GlassPane(parent, name, x, y, w, h, 0.96f, 0.7f);
             var img = Img(parent, name, Skin.Plate, x, y, w, h, Color.white, true);
             img.type = Image.Type.Tiled; // tile the centre so the grime stays 1:1 instead of stretching
             img.raycastTarget = true; // plates block clicks on the board beneath
