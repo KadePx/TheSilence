@@ -9,10 +9,10 @@ L = ImageFont.truetype(fonts + "SilenceLabel.ttf", 12)
 # (picture, name, class, status)  status: "in game" = field art now, "picture" = one picture only, "new" = made today
 rows = [
  ("THE ASCENDANCY", (236, 228, 210), [
-  (iso + "iso_asc_battleship_east.png", "Ninth Sentence", "Battleship", "in game"),
-  (iso + "iso_asc_cruiser_east.png", "Sentence", "Cruiser", "in game"),
-  (iso + "iso_asc_blade_east.png", "Blade", "Escort", "in game"),
-  (iso + "iso_asc_escort_east.png", "Needle", "Escort", "in game"),
+  (hc + "asc_redraw_ninth_sentence.png", "Ninth Sentence", "Battleship", "redrawn"),
+  (hc + "asc_redraw_sentence.png", "Sentence", "Cruiser", "redrawn"),
+  (hc + "asc_redraw_blade.png", "Blade", "Escort", "redrawn"),
+  (hc + "asc_redraw_needle.png", "Needle", "Escort", "redrawn"),
   (hc + "asc_concept_0.png", "Edict", "Cruiser", "picture"),
   (hc + "asc_concept_2.png", "Waymind", "Cruiser", "picture"),
   (hc + "asc_concept_1.png", "Reliquary", "Carrier", "picture"),
@@ -51,7 +51,7 @@ Ht = TOP + sum(60 + CH for _ in rows) + PAD
 img = Image.new("RGB", (W, Ht), (11, 14, 20))
 d = ImageDraw.Draw(img)
 d.text((PAD + 8, 24), "THE SILENCE - EXAMPLE FLEET", font=H, fill=(236, 240, 245))
-d.text((PAD + 760, 38), "Cyan: field art in the game now.   Brass: one picture.   Green: redrawn today (the Chorus as built ships).", font=B, fill=(150, 160, 175))
+d.text((PAD + 760, 38), "Green: redrawn at 128 for ships already in the game.   Brass: one picture, not in the game yet.", font=B, fill=(150, 160, 175))
 status_col = {"in game": (90, 220, 255), "picture": (201, 162, 74), "new": (120, 220, 120), "redrawn": (120, 220, 120)}
 y = TOP
 for title, col, ships in rows:
