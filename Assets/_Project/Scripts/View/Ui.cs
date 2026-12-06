@@ -94,8 +94,26 @@ namespace Silence.View
             return img;
         }
 
+        /// <summary>
+        /// The holo-deck look the battle screen has, for every other screen: dark glass with a thin cyan edge in place
+        /// of steel plates, wells and buttons. Off: the steel and brass kit.
+        /// </summary>
+        public static bool GlassMode;
+
+        public static readonly Color GlassEdge = new Color(0.36f, 0.86f, 1f, 0.55f), GlassText = new Color(0.36f, 0.86f, 1f);
+
+        static Image GlassPane(Transform parent, string name, float x, float y, float w, float h, float fill, float edge)
+        {
+            var g = Img(parent, name, Skin.Pixel, x, y, w, h, new Color(0.02f, 0.06f, 0.09f, fill));
+            g.raycastTarget = true;
+            var e = Img(g.transform, "Edge", Skin.Frame, 0, 0, w, h, new Color(GlassEdge.r, GlassEdge.g, GlassEdge.b, edge), true);
+            e.raycastTarget = false;
+            return g;
+        }
+
         public static Image Plate(Transform parent, string name, float x, float y, float w, float h)
         {
+            if (GlassMode) return GlassPane(parent, name, x, y, w, h, 0.9f, 0.7f);
             var img = Img(parent, name, Skin.Plate, x, y, w, h, Color.white, true);
             img.type = Image.Type.Tiled; // tile the centre so the grime stays 1:1 instead of stretching
             img.raycastTarget = true; // plates block clicks on the board beneath
@@ -104,6 +122,12 @@ namespace Silence.View
 
         public static Image Well(Transform parent, string name, float x, float y, float w, float h)
         {
+            if (GlassMode)
+            {
+                var g = GlassPane(parent, name, x, y, w, h, 0.55f, 0.22f);
+                g.raycastTarget = false;
+                return g;
+            }
             var img = Img(parent, name, Skin.Well, x, y, w, h, Color.white, true);
             img.type = Image.Type.Tiled;
             return img;
@@ -112,6 +136,7 @@ namespace Silence.View
         /// <summary>A small floating plate (tooltips, fleet cards, chips with content).</summary>
         public static Image Panel(Transform parent, string name, float x, float y, float w, float h)
         {
+            if (GlassMode) return GlassPane(parent, name, x, y, w, h, 0.85f, 0.5f);
             var img = Img(parent, name, Skin.Panel, x, y, w, h, Color.white, true);
             img.raycastTarget = true;
             return img;
@@ -139,9 +164,20 @@ namespace Silence.View
             return img;
         }
 
+        /// <summary>
+        /// Larger small print: text asked for at 12 px (the stencil label font or small body text) is drawn in the body
+        /// font at its native 16 px instead, so nothing is smaller than 16 px. Headings and numbers are unchanged.
+        /// </summary>
+        public static bool BigText;
+
         public static TextMeshProUGUI Label(Transform parent, string text, TMP_FontAsset font, float size, Color color,
             float x, float y, float w, float h, TextAlignmentOptions align = TextAlignmentOptions.TopLeft, float bias = 0.15f)
         {
+            if (BigText && size < 16 && (font == Skin.Stencil || font == Skin.Body))
+            {
+                font = Skin.Body;
+                size = 16;
+            }
             var rt = Box(parent, "Text", Mathf.Round(x), Mathf.Round(y), Mathf.Round(w), Mathf.Round(h));
             var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
             t.font = font;
@@ -192,6 +228,7 @@ namespace Silence.View
         /// <summary>Chamfered steel button with a brass label; brass with dark text when highlighted.</summary>
         public static Button Btn(Transform parent, string label, float x, float y, float w, float h, Action onClick, float fontSize = 26f)
         {
+            if (GlassMode) return GlassBtn(parent, label, x, y, w, h, onClick, fontSize);
             var img = Img(parent, "Button " + label, Skin.Button, x, y, w, h, Color.white, true);
             img.raycastTarget = true;
             var btn = img.gameObject.AddComponent<Button>();
@@ -216,6 +253,55 @@ namespace Silence.View
                     onClick();
                 });
             return btn;
+        }
+
+        /// <summary>A key of light, as on the battle screen: glass with a lit edge and the label in cyan.</summary>
+        static Button GlassBtn(Transform parent, string label, float x, float y, float w, float h, Action onClick, float fontSize)
+        {
+            var img = GlassPane(parent, "Button " + label, x, y, w, h, 0.85f, 0.75f);
+            var btn = img.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            var colors = btn.colors;
+            colors.normalColor = new Color(0.85f, 0.85f, 0.85f, 1f);
+            colors.highlightedColor = Color.white;
+            colors.pressedColor = new Color(0.55f, 0.55f, 0.55f, 1f);
+            colors.selectedColor = colors.normalColor;
+            colors.disabledColor = new Color(0.35f, 0.35f, 0.35f, 0.5f);
+            colors.colorMultiplier = 1f;
+            colors.fadeDuration = 0.05f;
+            btn.colors = colors;
+            btn.navigation = new Navigation { mode = Navigation.Mode.None };
+            var t = Heading(img.transform, label, fontSize, 0, 0, w, h, TextAlignmentOptions.Center, GlassText);
+            Stretch(t.rectTransform);
+            img.gameObject.AddComponent<GlassLabelDim>().Init(btn, t);
+            if (onClick != null)
+                btn.onClick.AddListener(() =>
+                {
+                    Sfx.Play("sfx_click");
+                    onClick();
+                });
+            return btn;
+        }
+
+        /// <summary>Dims a glass button's label while the button cannot be pressed.</summary>
+        sealed class GlassLabelDim : MonoBehaviour
+        {
+            Button button;
+            TextMeshProUGUI label;
+            bool was = true;
+
+            public void Init(Button b, TextMeshProUGUI t)
+            {
+                button = b;
+                label = t;
+            }
+
+            void LateUpdate()
+            {
+                if (button == null || label == null || button.interactable == was) return;
+                was = button.interactable;
+                label.color = was ? GlassText : new Color(GlassText.r, GlassText.g, GlassText.b, 0.3f);
+            }
         }
 
         public static void SetButtonLabel(Button b, string text)
