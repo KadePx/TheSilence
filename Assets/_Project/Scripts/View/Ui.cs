@@ -22,12 +22,21 @@ namespace Silence.View
         /// </summary>
         public static int PixelScale => Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(Screen.width / RefW, Screen.height / RefH)));
 
-        /// <summary>Layout pixels of screen beyond each side (x) and beyond the top and bottom (y) of the centred 1920x1080 layout.</summary>
-        public static float ExtraX => Mathf.Max(0f, Mathf.Floor((Screen.width / (float)PixelScale - RefW) / 2f));
-        public static float ExtraY => Mathf.Max(0f, Mathf.Floor((Screen.height / (float)PixelScale - RefH) / 2f));
+        /// <summary>
+        /// A mock-up: fill the screen's height with the layout even when that is a fraction (1.33x at 1440p), so
+        /// nothing is small, at the cost of uneven pixels. Off: whole-number scaling only.
+        /// </summary>
+        public static bool FitScale;
 
-        /// <summary>Orthographic size that draws world sprites (32 PPU) at exactly <see cref="PixelScale"/>.</summary>
-        public static float WorldHalfHeight => Screen.height / (2f * 32f * PixelScale);
+        /// <summary>Screen pixels per layout pixel: <see cref="PixelScale"/>, or the exact fit when <see cref="FitScale"/> is on.</summary>
+        public static float Scale => FitScale ? Mathf.Max(1f, Mathf.Min(Screen.width / RefW, Screen.height / RefH)) : PixelScale;
+
+        /// <summary>Layout pixels of screen beyond each side (x) and beyond the top and bottom (y) of the centred 1920x1080 layout.</summary>
+        public static float ExtraX => Mathf.Max(0f, Mathf.Floor((Screen.width / Scale - RefW) / 2f));
+        public static float ExtraY => Mathf.Max(0f, Mathf.Floor((Screen.height / Scale - RefH) / 2f));
+
+        /// <summary>Orthographic size that draws world sprites (32 PPU) at exactly <see cref="Scale"/>.</summary>
+        public static float WorldHalfHeight => Screen.height / (2f * 32f * Scale);
 
         public static Canvas Canvas(string name, int order = 0)
         {
@@ -38,7 +47,7 @@ namespace Silence.View
             canvas.pixelPerfect = true; // pixel fonts and plates stay on whole pixels
             var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
-            scaler.scaleFactor = PixelScale;
+            scaler.scaleFactor = Scale;
             scaler.referencePixelsPerUnit = 32f;
             go.AddComponent<PixelScaler>();
             go.AddComponent<GraphicRaycaster>();
@@ -391,6 +400,7 @@ namespace Silence.View
         CanvasScaler scaler;
         RectTransform[] bars;
         int w, h;
+        bool fit;
         /// <summary>This canvas draws to the screen's edges.</summary>
         public bool Fills;
 
@@ -426,7 +436,7 @@ namespace Silence.View
 
         void LateUpdate()
         {
-            if (Screen.width != w || Screen.height != h || artShown != artVersion) Apply();
+            if (Screen.width != w || Screen.height != h || fit != Ui.FitScale || artShown != artVersion) Apply();
             for (int i = 0; i < 4; i++) bars[i].SetAsLastSibling();
         }
 
@@ -434,7 +444,8 @@ namespace Silence.View
         {
             w = Screen.width;
             h = Screen.height;
-            int k = Ui.PixelScale;
+            fit = Ui.FitScale;
+            float k = Ui.Scale;
             scaler.scaleFactor = k;
             var cam = Camera.main;
             if (cam != null && cam.orthographic) cam.orthographicSize = Ui.WorldHalfHeight;

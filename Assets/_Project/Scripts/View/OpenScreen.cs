@@ -161,7 +161,7 @@ namespace Silence.View
             var input = catcher.gameObject.AddComponent<BoardInput>();
             input.Move = e => OnPointer(e, false);
             input.Click = e => OnPointer(e, true);
-            input.Drag = e => { camF += new Vector2(-e.delta.x, e.delta.y) / Ui.PixelScale; ClampCam(); ViewChanged(); };
+            input.Drag = e => { camF += new Vector2(-e.delta.x, e.delta.y) / Ui.Scale; ClampCam(); ViewChanged(); };
             input.Scroll = e => { if ((e.scrollDelta.y > 0) == (scale == 1)) Zoom(Layout(e.position)); };
             input.Exit = () => { if (hoverShip != -1 || helmPreview != -1 || movePreview != null) { hoverShip = -1; helmPreview = -1; movePreview = null; Redraw(); } };
 
