@@ -81,7 +81,7 @@ Craft: **Kestrel** (fighter), **Hauler-bomber** (bomber), **Gunship** (gunboat, 
 
 One mind speaking through many bodies. The only faction that can hear the Silence. Unlocked after the first win (as the spec says).
 
-**Look:** colonial sea organisms, not insects. Siphonophores, jellyfish bells, coral and ribbed sails; translucent violet membranes over a pale bone lattice, teal synapse threads, glowing nodes. No claws, fangs, mandibles or chitin carapaces (those read as Warhammer hive fleets). Pink ichor, no fire.
+**Look (changed Dec 5, after the example fleet):** ships, not creatures. Kade did not like fully creature-like ships: Chorus hulls are built things made of alien materials, with alien shapes. Think grown or cast hulls: pale bone-white ceramic and dark violet glassy resin, asymmetric curved forms, ribbed vanes and fin-sails, translucent violet panels lit teal from inside, teal synapse lines running along the seams. They still read as hull plates, seams, engines and weapon mounts. Jellyfish bells, siphonophore chains and coral can inspire the silhouette, not be the ship. No claws, fangs, mandibles or chitin carapaces (those read as Warhammer hive fleets), and no faces. Pink ichor, no fire. The three Chorus ships in the game today (Cantor, Brood, Chorister) and the example pictures are the old creature look and will be redrawn.
 
 **How it plays:**
 - **Synapse:** ships within 10 spans of the Cantor get +1 damage and regrow 1 hull a turn. Ships outside it go **Feral**: their actions cost 1 less, but they pick their own targets.
@@ -192,6 +192,20 @@ Unlocks are permanent and shown on the faction's page in the menu, with the goal
 
 - **New art:** about 37 hulls without field art (the 8 with 16 facings today: asc battleship, blade, cruiser, escort; con frigate, longpromise, outrider, skiff), plus 12 craft and about 30 new weapon icons.
 - **PixelLab:** roughly 30 to 40 generations per hull for 16 facings, so about 1,100 to 1,500 for hulls, plus about 100 for icons. 258 are left this month (resets Dec 26), so this runs over two or three months of allowance. Hulls can enter the game in waves: two new starters and four line hulls per faction first.
+
+### Next art wave (ready to run when generations allow)
+
+The example fleet (`ArtSource/HullConcepts/example_fleet.png`) left two redraws. Each batch is one `create_1_direction_object` at size 128: 4 pictures for 10 generations, using `item_descriptions`.
+
+| Batch | Pictures | Cost |
+| --- | --- | --- |
+| Concord redraw | Skiff, Outrider, Line frigate, Long Promise at 128, in the style of the Council Ark and Tidewall pictures | 10 |
+| Chorus ships 1 | First Cantor, Brood Cantor, Chorister, Requiem | 10 |
+| Chorus ships 2 | Canticle Cantor, Dirge Cantor, Descant, Fugue | 10 |
+
+Chorus prompt base: *"Chorus warship, side 3/4 view facing right, pixel art space ship on dark background: an alien-built ship, not a creature. Hull of pale bone-white ceramic and dark violet glassy resin, asymmetric curved forms, ribbed vanes and fin-sails, translucent violet panels lit teal from inside, teal light along the seams, visible engines and weapon mounts; no eyes, no faces, no claws, no teeth, no tentacles."* Per ship: the Cantor is a ring of resin vanes round a glowing teal core; the Brood carries rows of violet pod bays; the Chorister is a long ribbed lance hull; the Requiem a huge cathedral-of-vanes battleship with a bone keel.
+
+Then field art: 25 generations per hull for 8 facings (the other 8 are rotsprite in-betweens). The four Concord ships and three Chorus ships already in the game come first, about 175 generations.
 
 ## Phases
 

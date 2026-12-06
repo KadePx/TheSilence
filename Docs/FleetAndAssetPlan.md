@@ -62,6 +62,8 @@ Each faction gets 5 capital hulls covering the same five roles, so fleets are co
 
 ### The Chorus
 
+Superseded look (Dec 5): Chorus units are alien-built ships, not creatures; see the Chorus look in `FleetExpansionPlan.md`. Ignore chitin and mandibles below.
+
 | Unit | Type | Size | Notes |
 | --- | --- | --- | --- |
 | Chorister Lancer | Escort | 64 px | Narrow body, one spine |
