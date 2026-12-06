@@ -371,6 +371,73 @@
      ]
     }
    ]
+  },
+  {
+   "id": "lost_brood",
+   "title": "A Lost Brood",
+   "art": "event_convoy",
+   "body": "A brood of ours, budded by some other Cantor long ago and left behind. It has been waiting a long time for a song.",
+   "choices": [
+    {
+     "label": "Sing to it.",
+     "tag": "A brood joins",
+     "result": "It turns toward us as if it had always been ours. It always was.",
+     "outcomes": [
+      {
+       "kind": "GainShip",
+       "amount": 70,
+       "id": "bud_brood",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Take it into us.",
+     "tag": "+6 biomass",
+     "result": "It does not resist.",
+     "outcomes": [
+      {
+       "kind": "Ordinals",
+       "amount": 6,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wild_chorister",
+   "title": "A Wild Chorister",
+   "art": "event_convoy",
+   "body": "A Chorister drifting alone, feral, snapping at its own tendrils.",
+   "choices": [
+    {
+     "label": "Bring it back into the song.",
+     "tag": "Rivals gain 0.3 node, a chorister joins",
+     "result": "It takes a long time to remember us. Then it does.",
+     "outcomes": [
+      {
+       "kind": "RivalsAdvance",
+       "amount": 3,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "GainShip",
+       "amount": 80,
+       "id": "bud_chorister",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Leave it to its hunger.",
+     "tag": "No effect",
+     "result": "Some of us are only animals now.",
+     "outcomes": []
+    }
+   ]
   }
  ]
 }

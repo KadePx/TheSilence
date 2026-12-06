@@ -2411,7 +2411,11 @@ namespace Silence.View
         /// <summary>The end-of-fight Continue: a run's battle goes back to the map with its result.</summary>
         public void Continue()
         {
-            if (mode == Mode.Over && finishedField != null) finishedField(battle);
+            // once only: a second click (or the autopilot) while the map loads must not finish the battle twice
+            if (mode != Mode.Over || finishedField == null) return;
+            var finish = finishedField;
+            finishedField = null;
+            finish(battle);
         }
 
         // ---------------------------------------------------------------- playback

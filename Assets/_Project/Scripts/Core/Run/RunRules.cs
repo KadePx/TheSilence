@@ -309,8 +309,8 @@ namespace Silence.Core.Run
                         int roll = rng.NextInt(100);
                         if (roll < 46) n.Kind = NodeKind.Battle;
                         else if (roll < 76) n.Kind = NodeKind.Event;
-                        else if (roll < 90) n.Kind = layer >= 3 ? NodeKind.Elite : NodeKind.Battle;
-                        else n.Kind = layer >= 3 && layer <= last - 3 && !yardHere ? NodeKind.Shipyard : NodeKind.Event;
+                        else if (roll < 86) n.Kind = layer >= 3 ? NodeKind.Elite : NodeKind.Battle;
+                        else n.Kind = layer >= 2 && layer <= last - 3 && !yardHere ? NodeKind.Shipyard : NodeKind.Event;
                         if (n.Kind == NodeKind.Shipyard) yardHere = true;
                     }
                     r.Nodes.Add(n);
@@ -320,6 +320,8 @@ namespace Silence.Core.Run
                 {
                     // A yard is always within reach halfway across, so a mauled fleet has somewhere to go.
                     if (layer == last / 2 && !nodes.Any(n => n.Kind == NodeKind.Shipyard)) nodes[rng.NextInt(nodes.Count)].Kind = NodeKind.Shipyard;
+                    // and one a third of the way, so a fleet can grow early
+                    if (layer == Math.Max(2, last / 3) && layer != last / 2 && !nodes.Any(n => n.Kind == NodeKind.Shipyard)) nodes[rng.NextInt(nodes.Count)].Kind = NodeKind.Shipyard;
                     // Every written event appears at most once per sector; further unknowns are fights.
                     foreach (var n in nodes)
                     {
@@ -1175,6 +1177,14 @@ namespace Silence.Core.Run
 
         static string Roman(int n) => n switch { 2 => "II", 3 => "III", 4 => "IV", 5 => "V", 6 => "VI", 7 => "VII", 8 => "VIII", _ => n.ToString() };
 
+        /// <summary>The hull an event gives: the one it names, or one the yards sell in this sector, chosen from the seed and the node.</summary>
+        public static HullDef EventHull(RunState r, RunContent c, string id)
+        {
+            if (!string.IsNullOrEmpty(id)) return c.Hulls.Find(h => h.Id == id);
+            var sale = SaleHulls(r, c);
+            return sale.Count == 0 ? null : sale[(int)(((ulong)r.Seed + (ulong)r.NodesVisited * 7UL) % (ulong)sale.Count)];
+        }
+
         /// <summary>Hulls a beaten fleet can leave behind as a prize, or a yard can sell, in this sector.</summary>
         public static List<HullDef> PrizeHulls(RunState r, RunContent c) => c.Hulls.Where(h => h.Prize && h.MinSector <= r.Sector).ToList();
         public static List<HullDef> SaleHulls(RunState r, RunContent c) => c.Hulls.Where(h => h.Sale && h.MinSector <= r.Sector).ToList();
@@ -1476,10 +1486,25 @@ namespace Silence.Core.Run
                     case OutcomeKind.AddCard:
                         if (o.Ship < r.Ships.Count && r.Ships[o.Ship].Alive)
                         {
-                            r.Deck.Add(new DeckCard(o.Id, o.Ship));
+                            // on the field a weapon or system goes into the hold; an order into the deck
+                            if (r.Field && Fleet.IsItem(o.Id)) Fleet.Add(r, c, o.Id, o.Ship);
+                            else r.Deck.Add(new DeckCard(o.Id, o.Ship));
                             effects.Add($"gained {PaperCards.Get(o.Id).Name}");
                         }
                         break;
+                    case OutcomeKind.GainShip:
+                    {
+                        var hull = EventHull(r, c, o.Id);
+                        string err = hull == null ? "no hull" : AddShip(r, c, hull.Id, o.Amount > 0 ? o.Amount : 100);
+                        if (err == null) effects.Add($"{r.Ships[r.Ships.Count - 1].Name} joins the fleet");
+                        else
+                        {
+                            // no room: it is stripped for what it is worth instead
+                            r.Scrap += 40;
+                            effects.Add("no room in the fleet, so it is stripped: +40 scrap");
+                        }
+                        break;
+                    }
                     case OutcomeKind.AddJunk:
                         for (int i = 0; i < Math.Max(1, o.Amount); i++) r.Deck.Add(new DeckCard(o.Id, -1));
                         effects.Add($"{PaperCards.Get(o.Id).Name} added to the deck");
@@ -1586,12 +1611,13 @@ namespace Silence.Core.Run
                 }
                 // and one hull, while the fleet has room for it
                 var hulls = SaleHulls(r, c);
-                if (hulls.Count > 0 && LiveShips(r) < FleetCap(r, c))
-                {
-                    var hull = rng.Pick(hulls);
-                    shop.Picks.Add(new RewardPick { Kind = "ship", Id = hull.Id, Ship = -1 });
-                    shop.PickPrices.Add(hull.Price);
-                }
+                rng.Shuffle(hulls);
+                if (LiveShips(r) < FleetCap(r, c))
+                    foreach (var hull in hulls.Take(2))
+                    {
+                        shop.Picks.Add(new RewardPick { Kind = "ship", Id = hull.Id, Ship = -1 });
+                        shop.PickPrices.Add(hull.Price);
+                    }
                 foreach (var u in Shuffled(UpgradeOptions(r), rng))
                 {
                     if (shop.Picks.Count(p => p.Kind != "ship") >= 4) break;

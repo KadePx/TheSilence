@@ -98,7 +98,7 @@ namespace Silence.Meta
             y += speechH + 22;
             // Their ship, beside what is known about it.
             var hull = ArtLibrary.Instance.Sprite(UnitLibrary.Get(def.Ship).Id + "_E");
-            float shipW = 0;
+            float shipW = 0, shipBottom = y + (hull != null ? 240 : 0);
             if (hull != null)
             {
                 shipW = 250;
@@ -106,16 +106,20 @@ namespace Silence.Meta
                 Ui.Img(dock.transform, "Ship", hull, Mathf.Round((240 - hull.rect.width * 2f) / 2f), Mathf.Round((206 - hull.rect.height * 2f) / 2f), hull.rect.width * 2f, hull.rect.height * 2f);
                 Ui.Stamp(dock.transform, UnitLibrary.Get(def.Ship).Name, 12, 0, 206, 240, 14, TextAlignmentOptions.Center, Skin.Dim);
             }
-            Ui.Stamp(d, "Dossier", 12, tx, y, 300, 14, TextAlignmentOptions.Left, Skin.Brass);
-            y += 22;
-            foreach (string line in dossier)
+            // the dossier sits on the commander's portrait; what they have learned from you stays in view
+            Tip.On(d.Find("Comms")?.GetComponent<UnityEngine.UI.Image>(), def.Name, string.Join("\n\n", dossier), Gloss.Danger);
+            var learned = dossier.Where(l => l.StartsWith("Scar") || l.StartsWith("Refit")).ToList();
+            if (learned.Count > 0) Ui.Stamp(d, "What they learned", 12, tx, y, 300, 14, TextAlignmentOptions.Left, Skin.Warn);
+            if (learned.Count > 0) y += 22;
+            foreach (string line in learned)
             {
                 var text = Ui.Body(d, line, 16, tx, y, tw - shipW, 40, TextAlignmentOptions.TopLeft, line.StartsWith("Scar") || line.StartsWith("Refit") ? Skin.Warn : Skin.Dim);
                 text.ForceMeshUpdate();
                 y += Mathf.Max(20f, Mathf.Ceil(text.preferredHeight)) + 6;
             }
 
-            y = Mathf.Max(y + 10, 490);
+            // the fleet starts under the portrait and the ship, with no gap where the dossier used to be
+            y = Mathf.Max(y + 10, Mathf.Max(shipBottom, 110 + 272 + 90));
             Ui.Stamp(d, "Enemy fleet", 12, 40, y, 300, 14, TextAlignmentOptions.Left, Skin.Brass);
             y += 22;
             y = FleetRows(d, units, 40, y, w - 80);

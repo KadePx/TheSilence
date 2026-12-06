@@ -13,7 +13,7 @@ namespace Silence.Meta
         void ShowBriefing()
         {
             var f = content.Faction;
-            const float w = 1500, h = 820;
+            const float w = 1500, h = 720;
             var d = OpenDialog(w, h, 0.86f);
             // Laid out like an event: the picture on the left, the words beside it.
             var well = Ui.Well(d, "ArtWell", 34, 34, 700, 396);
@@ -28,10 +28,8 @@ namespace Silence.Meta
             var tips = new[]
             {
                 ("Jump", "Click a ringed node to go there. The map only goes forward."),
-                ("Race", $"Every jump moves the {f.RivalName} and the {f.ThirdName} along the track at the top. Long fights and time in dock move them further."),
-                ("Fall behind", $"If the {f.RivalName} gets a node ahead it mines the lanes, and it reinforces the gate if it arrives first. Dotted jump lanes and false beacons win ground back."),
+                ("Race", $"Every jump moves the {f.RivalName} and the {f.ThirdName} along the track at the top. Fall a node behind and they mine the lanes."),
                 ("Hunted", "The red crosshair is a commander waiting for you. Their ship breaks off when it is hurt, and comes back knowing how you fight."),
-                ("Hazards", "A violet label under a fight is a storm, a nebula or a dense field. It changes the rules of that fight and pays more salvage."),
             };
             float y = 490;
             foreach (var (head, body) in tips)

@@ -208,16 +208,7 @@ namespace Silence.Meta
             Ui.Btn(fleetRoot, run.Field ? $"Fleet and hold - {run.Hold.Count}" : $"Deck - {run.Deck.Count} cards", 0, y, FleetW, 40, ShowDeck, 16);
             y += 50;
 
-            // The journal: only the last few lines, and only once there is something to say.
-            var told = run.Journal.Where(l => !l.StartsWith("Relic: ") && !l.StartsWith("Edict of the Prime: ")).ToList();
-            var lines = told.Skip(Math.Max(0, told.Count - 3)).ToList();
-            if (lines.Count == 0) return;
-            var log = Ui.Panel(fleetRoot, "Journal", 0, y, FleetW, 200);
-            var text = Ui.Label(log.transform, string.Join("\n", lines), Skin.Stencil, 12, Skin.Dim, 16, 14, FleetW - 32, 172, TextAlignmentOptions.TopLeft);
-            text.lineSpacing = 30f;
-            text.overflowMode = TextOverflowModes.Truncate;
-            text.ForceMeshUpdate();
-            log.rectTransform.sizeDelta = new Vector2(FleetW, Mathf.Min(200f, Mathf.Ceil(text.preferredHeight) + 28f));
+            // the journal is not kept on screen: what happened is in the run-over screen and on hover here
         }
 
         // ---------------------------------------------------------------- race track
@@ -227,7 +218,7 @@ namespace Silence.Meta
             Ui.Clear(trackRoot);
             var t = trackRoot;
             float w = Ui.RefW - LeftW - 22;
-            Ui.Label(t, "THE RACE", Skin.Stencil, 12, Skin.BrassDark, 18, 14, 300, 14, TextAlignmentOptions.Left);
+            Ui.Label(t, "RACE TO THE GATE", Skin.Stencil, 12, Skin.BrassDark, 18, 14, 300, 14, TextAlignmentOptions.Left);
             float x0 = 320, x1 = w - 130, yLine = 46;
             int length = RunRules.TrackLength(run);
             Ui.Fill(t, "Line", x0, yLine - 1, x1 - x0, 3, Skin.Faint);
@@ -248,10 +239,11 @@ namespace Silence.Meta
             Tip.On(raceTip.GetComponent<Image>(), "The race", () => Gloss.Explain(Gloss.Find("race")) +
                 $"\n\nNow: {rival} {(run.ConcordProgress - run.PlayerProgress) / 10f:+0.0;-0.0;0.0} node, {third} {(run.ChorusProgress - run.PlayerProgress) / 10f:+0.0;-0.0;0.0} node, relative to you.", Gloss.Race);
             raceTip.transform.SetAsFirstSibling();
-            Ui.Label(t, Lead(rival, run.ConcordProgress), Skin.Body, 16, Skin.Dim, 18, 34, 300, 16, TextAlignmentOptions.TopLeft).textWrappingMode = TextWrappingModes.NoWrap;
-            Ui.Label(t, Lead(third, run.ChorusProgress), Skin.Body, 16, Skin.Dim, 18, 54, 300, 16, TextAlignmentOptions.TopLeft).textWrappingMode = TextWrappingModes.NoWrap;
+            // one line: are you ahead or behind; the numbers are on hover
+            int worst = Math.Max(run.ConcordProgress, run.ChorusProgress) - run.PlayerProgress;
+            Ui.Label(t, worst > 0 ? "<color=#d9573f>Behind</color>" : worst == 0 ? "<color=#f0a040>Level</color>" : "<color=#8cc47a>Ahead</color>", Skin.Heading, 16, Skin.Text, 18, 36, 140, 20, TextAlignmentOptions.Left);
             if (run.Nemesis.Hunting)
-                Ui.Stamp(t, $"{content.Nemesis(run.Nemesis.Id).Name.Split(' ').Last()} hunts you - rank {Roman(run.Nemesis.Rank)}", 12, 96, 14, 214, 14, TextAlignmentOptions.Right, Skin.Bad);
+                Ui.Stamp(t, $"Hunted by {content.Nemesis(run.Nemesis.Id).Name.Split(' ').Last()}", 12, 130, 40, 180, 14, TextAlignmentOptions.Left, Skin.Bad);
         }
 
         string Lead(string name, int progress)
@@ -400,9 +392,13 @@ namespace Silence.Meta
                     () => NodeTip(node, can, here, jumpTo), node.Kind == NodeKind.Battle || node.Kind == NodeKind.Event || node.Kind == NodeKind.Shipyard ? Gloss.Command : Gloss.Danger);
                 string label = NemesisHere(n) ? "Nemesis" : n.Kind == NodeKind.Nemesis ? "Battle" : KindName(n.Kind);
                 bool hazardous = !string.IsNullOrEmpty(n.Hazard) && !NemesisHere(n) && (n.Kind == NodeKind.Battle || n.Kind == NodeKind.Elite || n.Kind == NodeKind.Nemesis);
-                if (hazardous && !n.Visited) Ui.Stamp(mapRoot, Hazards.Name(n.Hazard), 12, p.x - 80, p.y + size / 2f + 24, 160, 14, TextAlignmentOptions.Center, Skin.Hex("b48cf0"));
-                Ui.Stamp(mapRoot, jumpTo ? label + " - jump" : label, 12, p.x - 80, p.y + size / 2f + (n.Id == run.CurrentNode ? 16 : 8), 160, 14, TextAlignmentOptions.Center,
-                    jumpTo ? Skin.Cyan : NemesisHere(n) ? Skin.Bad : can ? Skin.BrassLight : Skin.Dim);
+                // only the nodes you can go to, and the ones that stand out, are labelled; the icon says the rest
+                bool special = n.Kind == NodeKind.Boss || NemesisHere(n) || n.Kind == NodeKind.Elite;
+                bool labelled = can || jumpTo || special;
+                if (hazardous && !n.Visited && labelled) Ui.Stamp(mapRoot, Hazards.Name(n.Hazard), 12, p.x - 80, p.y + size / 2f + 24, 160, 14, TextAlignmentOptions.Center, Skin.Hex("b48cf0"));
+                if (labelled)
+                    Ui.Stamp(mapRoot, jumpTo ? label + " - jump" : label, 12, p.x - 80, p.y + size / 2f + (n.Id == run.CurrentNode ? 16 : 8), 160, 14, TextAlignmentOptions.Center,
+                        jumpTo ? Skin.Cyan : NemesisHere(n) ? Skin.Bad : can ? Skin.BrassLight : Skin.Dim);
             }
 
             if (run.CurrentNode < 0)

@@ -39,32 +39,31 @@ namespace Silence.Meta
             Ui.Stamp(root, "It was broadcast to everyone at once", 24, 0, 300, Ui.RefW, 28, TextAlignmentOptions.Center, Skin.Brass);
 
             Music.Play("music_menu");
-            var panel = Ui.Plate(root, "Panel", 710, 386, 500, 600);
+            var panel = Ui.Plate(root, "Panel", 710, 386, 500, 520);
             float y = 34;
             var cont = Ui.Btn(panel.transform, "Continue run", 50, y, 400, 70, OnContinue, 34);
             cont.interactable = Game.HasSave;
             y += 86;
             Ui.Btn(panel.transform, "New run", 50, y, 400, 70, OnNewRun, 34);
-            y += 80;
-
-            Ui.Stamp(panel.transform, "Seed", 13, 54, y + 14, 80, 18);
-            seedWell = Ui.Well(panel.transform, "SeedWell", 120, y, 200, 46);
-            seedWell.raycastTarget = true;
-            var relay = seedWell.gameObject.AddComponent<PointerRelay>();
-            relay.Click = _ => { seedFocused = true; ShowSeed(); };
-            seedText = Ui.Number(panel.transform, "", 26, 132, y + 6, 180, 34, TextAlignmentOptions.Left, Skin.Text);
-            Ui.Btn(panel.transform, "Random", 330, y, 120, 46, () => { seed = Game.RandomSeed().ToString(); ShowSeed(); }, 22);
-            y += 54;
-            Ui.Body(panel.transform, "The same seed gives the same map, fights and rewards. Click the box to type one.", 14, 54, y, 400, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
-            y += 56;
-
-            Ui.Btn(panel.transform, "Skirmish", 50, y, 400, 60, () => { BattleLauncher.Clear(); BattleLauncher.OpenPrototype = true; SceneManager.LoadScene(Game.BattleScene); }, 30);
+            y += 86;
+            Ui.Btn(panel.transform, "Practice battle", 50, y, 400, 60, () => { BattleLauncher.Clear(); BattleLauncher.OpenPrototype = true; SceneManager.LoadScene(Game.BattleScene); }, 30);
             y += 70;
             Ui.Btn(panel.transform, "Settings", 50, y, 400, 60, ShowSettings, 30);
             y += 70;
             Ui.Btn(panel.transform, "Quit", 50, y, 400, 60, Quit, 30);
-            y += 72;
-            message = Ui.Body(panel.transform, Game.HasSave ? "A run is in progress." : "", 15, 50, y, 400, 40, TextAlignmentOptions.Top, Skin.Dim);
+            y += 74;
+            message = Ui.Body(panel.transform, "", 15, 50, y, 400, 40, TextAlignmentOptions.Top, Skin.Dim);
+
+            // the seed: one quiet line under the panel; the details are on hover
+            var seedRow = Ui.Box(root, "Seed", 760, 930, 400, 34);
+            Ui.Stamp(seedRow, "Seed", 12, 0, 10, 60, 14, TextAlignmentOptions.Left, Skin.Faint);
+            seedWell = Ui.Well(seedRow, "SeedWell", 60, 0, 190, 34);
+            seedWell.raycastTarget = true;
+            var relay = seedWell.gameObject.AddComponent<PointerRelay>();
+            relay.Click = _ => { seedFocused = true; ShowSeed(); };
+            Tip.On(seedWell, "Seed", "The same seed gives the same map, fights and rewards. Click to type one.");
+            seedText = Ui.Number(seedRow, "", 24, 72, 4, 170, 28, TextAlignmentOptions.Left, Skin.Dim);
+            Ui.Btn(seedRow, "New", 260, 0, 90, 34, () => { seed = Game.RandomSeed().ToString(); ShowSeed(); }, 16);
 
             // The hex board is no longer on the menu. Its code stays (Core/Battle, BattleScreen, the hex tutorial), and
             // the game as it was on the grid is also saved as the grid-final tag. A run saved on the hex board still continues there.

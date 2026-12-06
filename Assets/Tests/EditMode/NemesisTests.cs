@@ -663,11 +663,18 @@ namespace Silence.Tests
             Assert.AreEqual(Hazards.All.Length, kinds.Count);
             Assert.That(hazards * 100 / fights, Is.InRange(12, 40));
 
-            var at = RunRules.NewRun(3, c);
-            var node = at.Nodes.First(n => n.Hazard != "" && n.Kind != NodeKind.Nemesis);
-            Assert.IsTrue(WalkTo(at, node.Id));
-            Assert.AreEqual(node.Hazard, at.PendingHazard);
-            Assert.AreEqual(c.Config.HazardScrapPercent, at.PendingRewardPercent);
+            // a hazard fight the walk reaches as the node's own fight (not a hail or an ambush on the way)
+            bool checkedOne = false;
+            for (long seed = 3; seed <= 30 && !checkedOne; seed++)
+            {
+                var at = RunRules.NewRun(seed, c);
+                var node = at.Nodes.First(n => n.Hazard != "" && n.Kind != NodeKind.Nemesis);
+                if (!WalkTo(at, node.Id) || at.CurrentNode != node.Id || at.Phase != RunPhase.Battle || at.PendingHazard == "") continue;
+                Assert.AreEqual(node.Hazard, at.PendingHazard);
+                Assert.AreEqual(c.Config.HazardScrapPercent, at.PendingRewardPercent);
+                checkedOne = true;
+            }
+            Assert.IsTrue(checkedOne, "some seed walks into a hazard fight");
         }
 
         [Test]

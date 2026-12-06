@@ -532,6 +532,86 @@
      "outcomes": []
     }
    ]
+  },
+  {
+   "id": "silent_verdict",
+   "title": "A Silent Verdict",
+   "art": "event_convoy",
+   "body": "A Verdict-class frigate drifts with its lights out. Its Ordinals are at their stations, waiting for an order that never came.",
+   "choices": [
+    {
+     "label": "Give them one.",
+     "tag": "Expend 4 Ordinals, a frigate joins",
+     "result": "Four of ours go across to tell them. The frigate falls in astern.",
+     "outcomes": [
+      {
+       "kind": "Ordinals",
+       "amount": -4,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "GainShip",
+       "amount": 100,
+       "id": "verdict",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Strip it and move on.",
+     "tag": "+35 scrap",
+     "result": "Its plating will do more good on ours.",
+     "outcomes": [
+      {
+       "kind": "Scrap",
+       "amount": 35,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "needle_wreck",
+   "title": "Needles in the Ice",
+   "art": "event_convoy",
+   "body": "Two Needle skirmishers frozen into a comet's tail, one cracked open, one whole and cold.",
+   "choices": [
+    {
+     "label": "Cut the whole one free.",
+     "tag": "Rivals gain 0.4 node, an escort joins",
+     "result": "It takes a day to cut it loose and warm it. It flies.",
+     "outcomes": [
+      {
+       "kind": "RivalsAdvance",
+       "amount": 4,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "GainShip",
+       "amount": 70,
+       "id": "needle",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Take the cracked one's stores.",
+     "tag": "+3 darts",
+     "result": "Darts, still racked, still numbered.",
+     "outcomes": [
+      {
+       "kind": "Darts",
+       "amount": 3,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
   }
  ]
 }

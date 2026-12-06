@@ -24,7 +24,7 @@ namespace Silence.Meta
         /// <summary>The ship whose hardpoints are shown.</summary>
         int fleetShip;
 
-        const float FleetDialogW = 1880, FleetDialogH = 1040, RowH = 72, TabsX = 32, TabW = 300, ShipX = 344, ShipsW = 912, HoldX = 1272, HoldW = 576;
+        const float FleetDialogW = 1880, FleetDialogH = 1040, RowH = 72, TabsX = 32, TabW = 300, ShipX = 344, ShipsW = 952, HoldX = 1312, HoldW = 536, ArtW = 230, RowX = 258;
 
         void ShowFleet()
         {
@@ -34,7 +34,7 @@ namespace Silence.Meta
             if (picked == null) fleetPick = -1;
             string hint = picked != null
                 ? $"Fitting {Fleet.Ability(picked).Name}, a {Fleet.SizeName(Fleet.SizeOf(picked.Card)).ToLowerInvariant()} {(Fleet.SizeOf(picked.Card) == Fleet.System ? "system" : "weapon")}: click a lit hardpoint, or click it again to keep it where it is."
-                : "Each ship fights with what is fitted to its hardpoints. Click a weapon in the hold, then a lit hardpoint, to fit it. A small weapon fits any weapon hardpoint, a medium one a medium or large, a large one only a large; systems go in system hardpoints.";
+                : "Click a weapon, then a lit hardpoint, to move it. Hover a size for what fits.";
             Ui.Body(d, hint, 16, 38, 66, 1500, 40, TextAlignmentOptions.TopLeft, picked != null ? Skin.BrassLight : Skin.Dim);
             if (!string.IsNullOrEmpty(notice)) Ui.Body(d, notice, 16, 38, 108, 1500, 20, TextAlignmentOptions.TopLeft, Skin.Bad);
             Ui.Btn(d, "Close", 1690, 26, 150, 48, () => { fleetPick = -1; Refresh(); }, 16);
@@ -100,18 +100,24 @@ namespace Silence.Meta
         {
             var ship = run.Ships[s];
             var hull = Fleet.HullOf(content, ship);
-            float h = 52 + hull.Hardpoints.Count * (RowH + 4);
+            float h = Mathf.Max(52 + hull.Hardpoints.Count * (RowH + 4), 340);
             var plate = Ui.Plate(d, "Ship " + ship.Name, ShipX, y, ShipsW, h);
             var t = plate.transform;
             string art = "iso_" + FieldBattle.Ship(UnitLibrary.Get(ship.Unit), OpenSide.Player).Art + "_east";
             var sprite = ArtLibrary.Instance.Sprite(art);
-            var pic = Ui.Art(t, art, 14, 52, sprite != null && sprite.rect.width * 2 <= 190 ? 2f : 1f);
+            // the ship as large as its column allows, and under it what the hull itself brings
+            bool big = sprite != null && sprite.rect.width * 2 <= ArtW && sprite.rect.height * 2 <= h - 120;
+            var pic = Ui.Art(t, art, 14, 52, big ? 2f : 1f);
             if (pic.enabled)
             {
                 var size = pic.rectTransform.sizeDelta;
-                pic.rectTransform.anchoredPosition = new Vector2(Mathf.Round(14 + (190 - size.x) / 2f), -Mathf.Round(52 + Mathf.Max(0, (h - 60 - size.y) / 2f)));
+                pic.rectTransform.anchoredPosition = new Vector2(Mathf.Round(14 + (ArtW - size.x) / 2f), -Mathf.Round(52 + Mathf.Max(0, (h - 110 - size.y) / 2f)));
                 if (!ship.Alive) pic.color = new Color(0.35f, 0.35f, 0.35f, 1f);
             }
+            var spec = UnitLibrary.Get(ship.Unit);
+            int speed = hull.Speed > 0 ? hull.Speed : spec.MaxSpeed * 2;
+            Ui.Stamp(t, $"Shields {spec.Shields}   Speed {speed}", 12, 18, h - 54, ArtW, 14, TextAlignmentOptions.Left, Skin.Dim);
+            Ui.Stamp(t, $"Armor {spec.Armor[0]} fore, {spec.Armor[1]} sides, {spec.Armor[2]} aft", 12, 18, h - 34, ArtW, 14, TextAlignmentOptions.Left, Skin.Dim);
             Ui.Heading(t, ship.Name, 24, 18, 12, 520, 30);
             Ui.Stamp(t, $"{hull.Class} - {hull.Name}", 12, 18 + Mathf.Min(320, ship.Name.Length * 16 + 30), 20, 300, 16);
             if (ship.Alive)
@@ -130,8 +136,8 @@ namespace Silence.Meta
                 bool lit = picked != null && ship.Alive && Fleet.Fits(Fleet.SizeOf(picked.Card), size) && picked.Id != id;
                 float ry = 52 + k * (RowH + 4);
                 var row = item != null
-                    ? ItemRow(t, item, 214, ry, ShipsW - 232, size, item.Id == fleetPick, lit, ship.Alive)
-                    : EmptyRow(t, 214, ry, ShipsW - 232, size, lit);
+                    ? ItemRow(t, item, RowX, ry, ShipsW - RowX - 18, size, item.Id == fleetPick, lit, ship.Alive)
+                    : EmptyRow(t, RowX, ry, ShipsW - RowX - 18, size, lit);
                 if (!ship.Alive) continue;
                 Clickable(row, () =>
                 {
@@ -146,7 +152,7 @@ namespace Silence.Meta
                     else if (id >= 0) { fleetPick = id; ShowFleet(); }
                 });
                 if (item != null)
-                    Ui.Btn(row.transform, "To hold", ShipsW - 232 - 128, 20, 112, 32, () =>
+                    Ui.Btn(row.transform, "To hold", ShipsW - RowX - 18 - 128, 20, 112, 32, () =>
                     {
                         fleetPick = -1;
                         Commit(Fleet.Unmount(run, s, socket));

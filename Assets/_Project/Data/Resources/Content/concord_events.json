@@ -511,6 +511,92 @@
      "outcomes": []
     }
    ]
+  },
+  {
+   "id": "free_crews",
+   "title": "Free Crews",
+   "art": "event_market",
+   "body": "A crew whose ship was voted out of the fleet years ago has kept it flying anyway. They have heard where you are going.",
+   "choices": [
+    {
+     "label": "Vote them back in.",
+     "tag": "-1 approval, a frigate joins",
+     "result": "The motion passes narrowly. They paint the fleet's mark back on before the vote is counted.",
+     "outcomes": [
+      {
+       "kind": "Approval",
+       "amount": -1,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "GainShip",
+       "amount": 100,
+       "id": "line_frigate",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Buy their spares.",
+     "tag": "Pay 20 scrap, every ship +5 hull",
+     "result": "They are proud of their spares, and they should be.",
+     "outcomes": [
+      {
+       "kind": "Scrap",
+       "amount": -20,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "HullAll",
+       "amount": 5,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "salvage_skiff",
+   "title": "A Skiff on the Beacon",
+   "art": "event_convoy",
+   "body": "A distress beacon, and under it a skiff with no crew and half a hull. Its log says they were picked up. It does not say by whom.",
+   "choices": [
+    {
+     "label": "Crew it.",
+     "tag": "-3 crew, an escort joins",
+     "result": "Three volunteers. There are always three volunteers.",
+     "outcomes": [
+      {
+       "kind": "Ordinals",
+       "amount": -3,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "GainShip",
+       "amount": 60,
+       "id": "picket_skiff",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Tow it for parts.",
+     "tag": "+30 scrap",
+     "result": "It comes apart easily, the way skiffs do.",
+     "outcomes": [
+      {
+       "kind": "Scrap",
+       "amount": 30,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
   }
  ]
 }

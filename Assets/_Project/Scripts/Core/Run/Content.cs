@@ -41,6 +41,8 @@ namespace Silence.Core.Run
         Scrap, Ordinals, HullFlagship, HullAll, MaxHullFlagship, Darts,
         AddCard, AddJunk, RemoveJunk, RivalsAdvance, EnrageBoss, StartBattle,
         Approval, GainOfficer, HealOfficers, GainRelic,
+        /// <summary>A ship joins the fleet: the hull in Id (empty: one the yards sell in this sector), at Amount percent of its hull (0: whole).</summary>
+        GainShip,
     }
 
     public sealed class EventOutcome

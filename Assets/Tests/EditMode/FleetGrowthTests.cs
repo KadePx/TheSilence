@@ -153,5 +153,63 @@ namespace Silence.Tests
             Assert.AreEqual(500 - hull.Price, r.Scrap);
             Assert.AreEqual(hull.Id, r.Ships.Last().HullId);
         }
+        [Test]
+        public void AnEventCanGiveAShipAndStripsItForScrapWhenTheFleetIsFull([Values("ascendancy", "concord", "chorus")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            var ev = c.Events.Where(e => e.Choices.Any(x => x.Outcomes.Any(o => o.Kind == OutcomeKind.GainShip))).ToList();
+            Assert.GreaterOrEqual(ev.Count, 2, "events that give ships");
+            foreach (var e in ev)
+                foreach (var o in e.Choices.SelectMany(x => x.Outcomes).Where(o => o.Kind == OutcomeKind.GainShip))
+                    Assert.IsNotNull(RunRules.EventHull(RunRules.NewRun(1, c), c, o.Id), e.Id);
+            var give = ev[0];
+            int pick = give.Choices.FindIndex(x => x.Outcomes.Any(o => o.Kind == OutcomeKind.GainShip));
+            var r = FieldRun(c, 9);
+            r.Ordinals = r.MaxOrdinals;
+            r.Approval = 3;
+            r.Phase = RunPhase.Event;
+            r.EventId = give.Id;
+            int ships = r.Ships.Count;
+            Assert.IsNull(RunRules.ChooseEvent(r, c, pick));
+            Assert.AreEqual(ships + 1, r.Ships.Count);
+            StringAssert.Contains("joins the fleet", r.EventResult);
+
+            var full = FieldRun(c, 9);
+            full.Ordinals = full.MaxOrdinals;
+            full.Approval = 3;
+            while (RunRules.LiveShips(full) < RunRules.FleetCap(full, c)) Assert.IsNull(RunRules.AddShip(full, c, RunRules.SaleHulls(full, c)[0].Id));
+            full.Phase = RunPhase.Event;
+            full.EventId = give.Id;
+            int scrap = full.Scrap, count = full.Ships.Count;
+            Assert.IsNull(RunRules.ChooseEvent(full, c, pick));
+            Assert.AreEqual(count, full.Ships.Count);
+            Assert.AreEqual(scrap + 40 + give.Choices[pick].Outcomes.Where(o => o.Kind == OutcomeKind.Scrap).Sum(o => o.Amount), full.Scrap, "stripped instead");
+        }
+
+        [Test]
+        public void EveryMapHasAShipyardEarlyAndOneHalfway([Values("ascendancy", "concord", "chorus")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            for (long seed = 1; seed <= 20; seed++)
+            {
+                var r = RunRules.NewRun(seed, c);
+                int last = r.BossLayer;
+                Assert.IsTrue(r.Nodes.Any(n => n.Kind == NodeKind.Shipyard && n.Layer <= System.Math.Max(2, last / 3)), $"seed {seed}: a yard by a third of the way");
+                Assert.IsTrue(r.Nodes.Any(n => n.Kind == NodeKind.Shipyard && n.Layer == last / 2), $"seed {seed}: and halfway");
+            }
+        }
+
+        [Test]
+        public void AFieldShipyardSellsTwoDifferentHulls()
+        {
+            var c = ContentLoader.Load();
+            var r = FieldRun(c, 7);
+            var yard = r.Nodes.First(n => n.Kind == NodeKind.Shipyard);
+            r.CurrentNode = r.Nodes.First(n => n.Next.Contains(yard.Id)).Id;
+            Assert.IsNull(RunRules.Travel(r, c, yard.Id));
+            var hulls = r.Shop.Picks.Where(p => p.Kind == "ship").Select(p => p.Id).ToList();
+            Assert.AreEqual(System.Math.Min(2, RunRules.SaleHulls(r, c).Count), hulls.Count);
+            Assert.AreEqual(hulls.Count, hulls.Distinct().Count());
+        }
     }
 }

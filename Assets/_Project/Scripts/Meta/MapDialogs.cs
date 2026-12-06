@@ -220,6 +220,12 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                     case OutcomeKind.GainOfficer: parts.Add("An officer comes aboard"); break;
                     case OutcomeKind.HealOfficers: parts.Add("Wounded officers return to duty"); break;
                     case OutcomeKind.GainRelic: parts.Add("Gain a relic"); break;
+                    case OutcomeKind.GainShip:
+                    {
+                        var hull = RunRules.EventHull(run, content, o.Id);
+                        parts.Add(hull != null ? $"{hull.Class} joins the fleet" : "A ship joins the fleet");
+                        break;
+                    }
                     case OutcomeKind.HullFlagship: parts.Add($"Flagship {sign} hull"); break;
                     case OutcomeKind.HullAll: parts.Add($"Every ship {sign} hull"); break;
                     case OutcomeKind.MaxHullFlagship: parts.Add($"Flagship {sign} max hull"); break;
@@ -312,10 +318,11 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 Service(d, x, ref y, $"Repair {ship.Name}", missing == 0 ? "Hull is whole." : $"Hull {ship.Hull}/{ship.MaxHull}. {cfg.RepairCostPerHull} scrap a point, as far as the scrap goes.",
                     Mathf.Max(cost, missing > 0 ? cfg.RepairCostPerHull : 0), missing > 0, () => Shop(() => RunRules.Repair(run, content, index)));
             }
-            Service(d, x, ref y, "Strip out junk", run.JunkCount() == 0 ? "No junk cards in the deck." : $"Removes one of {run.JunkCount()} junk cards for good.",
-                cfg.RemoveJunkCost, run.JunkCount() > 0, () => Shop(() => RunRules.RemoveJunk(run, content)));
+            // a field run fights with the hold, not a deck: junk and striking cards do nothing there
             int keep = run.Deck.Count(card => card.Ship >= 0);
-            Service(d, x, ref y, "Strike a card", keep > cfg.MinDeckSize ? "Remove any one card for good. A thin deck draws its best cards more often." : $"The deck is at its floor of {cfg.MinDeckSize} cards.",
+            if (!run.Field) Service(d, x, ref y, "Strip out junk", run.JunkCount() == 0 ? "No junk cards in the deck." : $"Removes one of {run.JunkCount()} junk cards for good.",
+                cfg.RemoveJunkCost, run.JunkCount() > 0, () => Shop(() => RunRules.RemoveJunk(run, content)));
+            if (!run.Field) Service(d, x, ref y, "Strike a card", keep > cfg.MinDeckSize ? "Remove any one card for good. A thin deck draws its best cards more often." : $"The deck is at its floor of {cfg.MinDeckSize} cards.",
                 cfg.RemoveCardCost, keep > cfg.MinDeckSize, ShowStrikePicker);
             var fct = content.Faction;
             string craft = fct.CraftName.TrimEnd('s');
@@ -385,9 +392,9 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 Ui.Bar(d, "Hull", fx, fy + 32, 430, 18, frac, frac > 0.34f ? Skin.Good : Skin.Bad);
                 fy += 66;
             }
-            Ui.Body(d, $"{content.Faction.CrewName} {run.Ordinals}/{run.MaxOrdinals}     {Cap(content.Faction.CraftName)} {run.Darts}/{run.MaxDarts}\nDeck {run.Deck.Count} cards, {run.JunkCount()} junk", 17, fx, fy, 440, 50, TextAlignmentOptions.TopLeft, Skin.Dim);
+            Ui.Body(d, $"{content.Faction.CrewName} {run.Ordinals}/{run.MaxOrdinals}     {Cap(content.Faction.CraftName)} {run.Darts}/{run.MaxDarts}\n" + (run.Field ? $"Fleet {RunRules.LiveShips(run)} of {RunRules.FleetCap(run, content)} ships" : $"Deck {run.Deck.Count} cards, {run.JunkCount()} junk"), 17, fx, fy, 440, 50, TextAlignmentOptions.TopLeft, Skin.Dim);
             fy += 58;
-            for (int slot = 0; slot < run.Modules.Count; slot++)
+            for (int slot = 0; slot < run.Modules.Count && !run.Field; slot++)
             {
                 var fitted = content.Module(run.Modules[slot]);
                 Ui.Stamp(d, fitted.Slot, 11, fx, fy + 3, 110, 16);
