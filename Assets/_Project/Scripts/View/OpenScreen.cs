@@ -83,7 +83,7 @@ namespace Silence.View
         readonly Dictionary<int, (Vector2 Pos, int Target, bool Mine)> flying = new Dictionary<int, (Vector2, int, bool)>();
         /// <summary>What kind each salvo in flight is ("seeker", "cluster", "mine"; absent: a plain one), for how it is drawn.</summary>
         readonly Dictionary<int, string> flyStyle = new Dictionary<int, string>();
-        static readonly Color PlasmaCol = Skin.Hex("ff8a3c"), IonCol = Skin.Hex("8fe8ff");
+        static readonly Color PlasmaCol = Skin.Hex("ff8a3c"), IonCol = Skin.Hex("8fe8ff"), AcidCol = Skin.Hex("9bd84a"), HushCol = Skin.Hex("c27ccc");
         Vector2 pointer;
 
         float exX, exY;
@@ -1105,6 +1105,8 @@ namespace Silence.View
             if (ship.Burning > 0) list.Add(("st_fire", ship.Burning.ToString(), Skin.Warn, $"Burning {ship.Burning}"));
             if (ship.Ionised > 0) list.Add(("st_ion", ship.Ionised.ToString(), Skin.Cyan, $"Ionised {ship.Ionised}"));
             if (ship.Marked > 0) list.Add(("st_mark", ship.Marked.ToString(), Skin.Bad, $"Marked {ship.Marked}"));
+            if (ship.Corroded > 0) list.Add(("st_acid", ship.Corroded.ToString(), AcidCol, $"Corroded {ship.Corroded}"));
+            if (ship.Hushed > 0) list.Add(("st_hush", ship.Hushed.ToString(), HushCol, "Hushed"));
             string sides = "", names = "";
             for (int a = 0; a < 4; a++)
             {
@@ -1845,10 +1847,15 @@ namespace Silence.View
             => weapon != null && (weapon.IndexOf("lance", System.StringComparison.OrdinalIgnoreCase) >= 0 || weapon.IndexOf("beam", System.StringComparison.OrdinalIgnoreCase) >= 0);
 
         /// <summary>Plasma: a slow, fat bolt that glows and leaves its heat hanging in the air behind it.</summary>
-        IEnumerator PlasmaShot(Shown from, Shown target)
+        IEnumerator PlasmaShot(Shown from, Shown target) => Bolt(from, target, PlasmaCol);
+
+        /// <summary>Acid: the same slow bolt in bilious green, splashing where it lands.</summary>
+        IEnumerator AcidShot(Shown from, Shown target) => Bolt(from, target, AcidCol);
+
+        IEnumerator Bolt(Shown from, Shown target, Color boltCol)
         {
             Sfx.Play("sfx_battery");
-            SparkBurst(from.Pos, 5, PlasmaCol, 0.2f);
+            SparkBurst(from.Pos, 5, boltCol, 0.2f);
             const float life = 0.42f;
             for (float t = 0; t < life; t += Time.deltaTime)
             {
@@ -1862,14 +1869,14 @@ namespace Silence.View
                     if (kk < 0f) continue;
                     var p = Vector2.Lerp(a, b, kk);
                     float r = (i == 0 ? 15f + Mathf.Sin(t * 60f) * 3f : 12f - i * 1.6f) * scale;
-                    var c = i == 0 ? PlasmaCol : WithA(PlasmaCol, 0.5f - i * 0.08f);
+                    var c = i == 0 ? boltCol : WithA(boltCol, 0.5f - i * 0.08f);
                     over.Quad(p + new Vector2(-r, 0), p + new Vector2(0, -r * 0.7f), p + new Vector2(r, 0), p + new Vector2(0, r * 0.7f), c);
                     if (i == 0) over.Quad(p + new Vector2(-r * 0.45f, 0), p + new Vector2(0, -r * 0.3f), p + new Vector2(r * 0.45f, 0), p + new Vector2(0, r * 0.3f), Color.white);
                 }
                 yield return null;
             }
-            RingBurst(target.Pos, 1100f, PlasmaCol, 0.5f);
-            SparkBurst(target.Pos, 10, PlasmaCol, 0.6f);
+            RingBurst(target.Pos, 1100f, boltCol, 0.5f);
+            SparkBurst(target.Pos, 10, boltCol, 0.6f);
         }
 
         /// <summary>
@@ -2542,6 +2549,7 @@ namespace Silence.View
                             if (landed >= 0) { flying.Remove(landed); flyStyle.Remove(landed); }
                         }
                         else if (e.Type == OpenDamage.Plasma) yield return PlasmaShot(sh, target);
+                        else if (e.Type == OpenDamage.Acid) yield return AcidShot(sh, target);
                         else if (e.Type == OpenDamage.Ion) yield return IonShot(sh, target, battle.Ships[e.ShipId].Radius, e.Text != null && e.Text.IndexOf("coil", System.StringComparison.OrdinalIgnoreCase) >= 0);
                         else if (e.Text != null && e.Text.IndexOf("driver", System.StringComparison.OrdinalIgnoreCase) >= 0) yield return SlugShot(sh, target, col);
                         else if (IsBeam(e.Text))

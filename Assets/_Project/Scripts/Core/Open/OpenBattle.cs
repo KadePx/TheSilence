@@ -12,7 +12,7 @@ namespace Silence.Core.Open
     /// <summary>Why a shot can or cannot be taken.</summary>
     public enum Shot { Clear, OutOfArc, OutOfRange, Blocked }
 
-    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie, Flak, Mine }
+    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie, Flak, Mine, Hush }
 
     /// <summary>What an ability or order is aimed at.</summary>
     public enum OpenTarget { None, Enemy, Ally }
@@ -25,7 +25,7 @@ namespace Silence.Core.Open
     /// Plasma: sets the ship Burning if it gets past the shields. Ion: no hull damage, but it takes twice its damage
     /// off the shields of the side it hits and leaves the ship Ionised.
     /// </summary>
-    public enum OpenDamage { Kinetic, Lance, Plasma, Ion }
+    public enum OpenDamage { Kinetic, Lance, Plasma, Ion, Acid }
 
     /// <summary>
     /// What the player's relics change in a fight on the field. All whole numbers; zero changes nothing. They count
@@ -111,6 +111,12 @@ namespace Silence.Core.Open
         /// <summary>Size of the base, in thousandths of a span. Two bases never overlap.</summary>
         public int Radius;
         public int Hull, MaxHull;
+        /// <summary>Corroded: each stack takes 1 armor off every side, for the rest of the fight.</summary>
+        public int Corroded;
+        /// <summary>Hushed: for this many of its turns an enemy does not move.</summary>
+        public int Hushed;
+        /// <summary>A Chorus Cantor: its side's ships within this reach are in synapse (+1 damage, regrow 1 hull a turn). 0: none.</summary>
+        public int SynapseReach;
         /// <summary>Shields on each arc, indexed by <see cref="OpenArc"/>: a hit takes from the arc it comes in on.</summary>
         public int[] ShieldArcs = new int[4];
         /// <summary>The strongest arc's shields; setting it sets every arc.</summary>
@@ -376,6 +382,18 @@ namespace Silence.Core.Open
         /// Flak from a ship: the other side's salvoes within reach are shot down (nearest first, at most so many) and
         /// every craft of theirs there is hit. Returns how many things it hit.
         /// </summary>
+        /// <summary>Extra damage a ship in synapse does.</summary>
+        public int SynapseBonus = 1;
+
+        /// <summary>Whether a ship is within reach of a living Cantor of its own side (a Cantor is in its own synapse).</summary>
+        public bool InSynapse(OpenShip ship)
+        {
+            if (ship == null || !ship.Alive) return false;
+            foreach (var s in Ships)
+                if (s.Alive && s.Side == ship.Side && s.SynapseReach > 0 && OpenMath.Dist(s.Pos, ship.Pos) <= s.SynapseReach) return true;
+            return false;
+        }
+
         public int Flak(OpenShip src, int reach, int damage, string name, int salvoes)
         {
             int down = 0;
@@ -855,6 +873,20 @@ namespace Silence.Core.Open
                 case OpenKind.Mine:
                     LayMine(src, card.Weapon);
                     break;
+                case OpenKind.Hush:
+                {
+                    // the song: every enemy ship within reach is Hushed and holds still through its next turn
+                    int hushed = 0;
+                    foreach (var s in Ships)
+                    {
+                        if (!s.Alive || s.Side == src.Side || s.IsCraft || OpenMath.Dist(s.Pos, src.Pos) - s.Radius > card.Reach) continue;
+                        s.Hushed = Math.Max(s.Hushed, card.Amount);
+                        hushed++;
+                        Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Hushed, Text = "HUSHED" });
+                    }
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Amount = hushed, Text = hushed > 0 ? $"SONG  {hushed} HUSHED" : "SONG  NONE IN REACH" });
+                    break;
+                }
                 case OpenKind.Burn:
                     // more to move this turn: before moving or after, the ring grows by that much
                     src.MoveLeft += card.Amount * OpenMath.Span;
@@ -996,7 +1028,16 @@ namespace Silence.Core.Open
             // every enemy moves as your ships do, each to the spot it declared; then the fleet comes round to face; then your guards fire
             var facings = new List<(OpenShip Ship, int Heading)>();
             foreach (var s in Ships)
-                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) facings.Add((s, OpenAi.Manoeuvre(this, s)));
+                if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft)
+                {
+                    if (s.Hushed > 0)
+                    {
+                        s.Hushed--;
+                        s.MovedThisTurn = 0;
+                        facings.Add((s, s.Heading));
+                    }
+                    else facings.Add((s, OpenAi.Manoeuvre(this, s)));
+                }
             foreach (var (s, heading) in facings) SetHeading(s, heading);
             foreach (var s in Ships)
             {
@@ -1036,6 +1077,11 @@ namespace Silence.Core.Open
                 s.MoveLeft = MoveRange(s);
                 s.FaceBonus = 0;
                 s.AP = ionised ? Math.Max(1, s.MaxAP - 1) : s.MaxAP; // an ionised ship of yours has an action fewer
+                if (InSynapse(s) && s.Hull < s.MaxHull)
+                {
+                    s.Hull++;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = 1, Text = "REGROWS 1" });
+                }
                 s.Guarding = false;
                 s.BraceArmor = 0;
                 foreach (var a in s.Abilities)
@@ -1309,6 +1355,7 @@ namespace Silence.Core.Open
                 damage += r.Focus;
             }
             if (target.Marked > 0) damage += MarkBonus;
+            if (shooter != null && !shooter.IsCraft && InSynapse(shooter)) damage += SynapseBonus;
             if (mine && target.Burning > 0) damage += Perks.BurningBonus;
             if (mine && target.Ionised > 0) damage += Perks.IonisedBonus;
             if (shooter != null && shooter.Side == OpenSide.Enemy && shooter.Ionised > 0) damage -= 1;
@@ -1323,7 +1370,7 @@ namespace Silence.Core.Open
             int rest = damage - r.Absorbed;
             r.Past = rest > 0;
             bool lance = weapon != null && weapon.Type == OpenDamage.Lance;
-            int plate = target.Breached[arc] ? 0 : target.Armor[arc];
+            int plate = target.Breached[arc] ? 0 : Math.Max(0, target.Armor[arc] - target.Corroded);
             r.Armored = lance ? 0 : Math.Min(rest, rest > 0 ? plate + target.BraceArmor + target.Evading : 0);
             r.Hull = Math.Min(target.Hull, rest - r.Armored);
             return r;
@@ -1365,6 +1412,13 @@ namespace Silence.Core.Open
                     int stacks = Math.Max(0, weapon.Stacks + (mine ? Perks.PlasmaStacks : 0) - ward);
                     target.Burning += stacks;
                     if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Burning, Text = $"BURNING {target.Burning}" });
+                }
+                if (weapon.Type == OpenDamage.Acid && (r.Past || r.Armored > 0))
+                {
+                    // acid that reaches the plating eats it: armor off every side, for the rest of the fight
+                    int stacks = Math.Max(0, weapon.Stacks - ward);
+                    target.Corroded += stacks;
+                    if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Corroded, Text = $"CORRODED {target.Corroded}" });
                 }
                 if (weapon.Type == OpenDamage.Ion)
                 {

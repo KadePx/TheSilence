@@ -234,6 +234,10 @@ namespace Silence.Core.Run
         public List<int> FleetCaps = new List<int> { 3, 5, 6 };
         /// <summary>A prize joins with this much of its hull, in percent.</summary>
         public int PrizeHullPercent = 50;
+        /// <summary>The Chorus: the flagship's synapse reaches this many spans (0: no synapse).</summary>
+        public int SynapseReach;
+        /// <summary>The Chorus: every living ship regrows this much hull after a won fight.</summary>
+        public int RegrowAfterFight;
         public int OrdinalsPerVictory = 2;
         /// <summary>Hull each ship regains when the player takes field repairs instead of a reward card.</summary>
         public int FieldRepair = 5;

@@ -196,6 +196,33 @@ namespace Silence.Core.Open
             Text = "Lay a mine astern. It goes off when an enemy ship moves within 2 spans: 5 dmg to every ship within 3 spans, yours too. +1 Heat. Rests 2 turns.",
         };
 
+        public static OpenCard AcidSpit() => new OpenCard
+        {
+            Art = "acid_spit", Name = "Acid Spit", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Acid Spit", Fore = true, Sides = true, Range = 12000, Damage = 3, Type = OpenDamage.Acid, Stacks = 1, Source = "other" },
+            Text = "3 dmg, fore or side arcs, range 12. Past its shields, the target is Corroded 1. +1 Heat.",
+        };
+
+        public static OpenCard AcidMaw() => new OpenCard
+        {
+            Art = "acid_maw", Name = "Acid Maw", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 2, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Acid Maw", Fore = true, Range = 7000, Damage = 6, Type = OpenDamage.Acid, Stacks = 2, Source = "other" },
+            Text = "6 dmg, fore arc, range 7. Past its shields, the target is Corroded 2. +2 Heat.",
+        };
+
+        public static OpenCard BileLance() => new OpenCard
+        {
+            Art = "bile_lance", Name = "Bile Lance", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 2, Heat = 3, Target = OpenTarget.Enemy,
+            Weapon = new OpenWeapon { Name = "Bile Lance", Fore = true, Range = 20000, Damage = 7, Type = OpenDamage.Acid, Stacks = 1, Source = "lance" },
+            Text = "7 dmg, fore arc, range 20. Past its shields, the target is Corroded 1. +3 Heat.",
+        };
+
+        public static OpenCard SongPulse() => new OpenCard
+        {
+            Art = "song_pulse", Name = "Song Pulse", Kind = OpenKind.Hush, Type = CardType.Weapon, Cost = 1, Heat = 1, Amount = 1, Reach = 8000, Cooldown = 2,
+            Text = "Every enemy ship within 8 spans is Hushed: it holds still through its next turn. +1 Heat. Rests 2 turns.",
+        };
+
         public static OpenCard RingShield() => new OpenCard
         {
             Art = "ring_shield", Name = "Ring Shield", Kind = OpenKind.Shields, Type = CardType.Defense, Cost = 1, Amount = 3, Cooldown = 1,

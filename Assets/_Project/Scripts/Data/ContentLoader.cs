@@ -14,8 +14,10 @@ namespace Silence.Data
     /// </summary>
     public static class ContentLoader
     {
-        public const string Ascendancy = "ascendancy", Concord = "concord";
-        public static readonly string[] Factions = { Ascendancy, Concord };
+        public const string Ascendancy = "ascendancy", Concord = "concord", Chorus = "chorus";
+        public static readonly string[] Factions = { Ascendancy, Concord, Chorus };
+        /// <summary>The factions that can still be played on the old hex board (the Chorus only ever fought on the field).</summary>
+        public static readonly string[] HexFactions = { Ascendancy, Concord };
 
         static readonly Dictionary<string, RunContent> cached = new Dictionary<string, RunContent>();
 
@@ -67,7 +69,7 @@ namespace Silence.Data
             public string[] slots;
             public string[] starterModules;
             public int[] fleetCaps;
-            public int prizeHullPercent;
+            public int prizeHullPercent, synapseReach, regrowAfterFight;
             public CardDto[] starterCards;
         }
 
@@ -185,6 +187,7 @@ namespace Silence.Data
                 Slots = new List<string>(c.slots), StarterModules = new List<string>(c.starterModules),
                 FleetCaps = c.fleetCaps != null && c.fleetCaps.Length > 0 ? new List<int>(c.fleetCaps) : new List<int> { 3, 5, 6 },
                 PrizeHullPercent = c.prizeHullPercent > 0 ? c.prizeHullPercent : 50,
+                SynapseReach = c.synapseReach, RegrowAfterFight = c.regrowAfterFight,
             };
             foreach (var s in c.starterCards) content.Config.StarterCards.Add(new DeckCard(s.card, s.ship));
             foreach (var m in dto.modules)

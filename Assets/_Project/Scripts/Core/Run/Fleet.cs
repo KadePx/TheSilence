@@ -38,6 +38,7 @@ namespace Silence.Core.Run
             ["broadside_battery"] = Medium, ["raking_beam"] = Medium, ["ion_lance"] = Medium, ["plasma_battery"] = Medium,
             ["storm_coil"] = Medium, ["cluster_torpedo"] = Medium, ["lay_mines"] = Medium, ["ring_barrage"] = Medium,
             ["cutting_beam"] = Medium, ["outrider_torpedo"] = Medium,
+            ["bile_lance"] = Large, ["acid_maw"] = Medium, ["song_pulse"] = Medium,
         };
 
         /// <summary>A hull for a unit with no hull of its own in the content: a cruiser's hardpoints.</summary>

@@ -125,7 +125,7 @@ namespace Silence.Meta
         {
             var shade = Ui.Fill(root, "PickerShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.8f));
             shade.raycastTarget = true;
-            const float w = 1240, h = 800;
+            const float w = 1800, h = 800;
             var d = Ui.Plate(shade.transform, "Picker", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
             Ui.Stamp(d, $"New run - seed {seedValue}", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Heading(d, "Choose your fleet", 32, 38, 48, 800, 36);
@@ -136,13 +136,19 @@ namespace Silence.Meta
                 var content = ContentLoader.Load(id);
                 var f = content.Faction;
                 string faction = id;
+                // the Chorus answers only after a first win
+                bool locked = id == ContentLoader.Chorus && Game.Profile.Wins == 0;
                 var b = Ui.Btn(d, "", x, 120, 570, 640, () => ShowStarterPicker(seedValue, faction, 0, shade.gameObject));
+                b.interactable = !locked;
+                if (locked) Ui.Stamp(b.transform, "Locked - win a run to hear it", 12, 26, 26, 520, 14, TextAlignmentOptions.Left, Skin.Bad).raycastTarget = false;
                 var flag = Silence.Core.Battle.UnitLibrary.Get(f.FlagshipUnit);
                 var escort = Silence.Core.Battle.UnitLibrary.Get(f.EscortUnit);
                 // The flagship at twice size, on the same kind of well the battle screen puts ships in.
                 var well = Ui.Well(b.transform, "Ship", 24, 24, 522, 290);
                 well.raycastTarget = false;
-                var sprite = ArtLibrary.Instance.Sprite(flag.Id + "_E128") ?? ArtLibrary.Instance.Sprite(flag.Id + "_E");
+                // the Chorus's old hex sprite reads as an insect; its field organism is the one to show
+                var sprite = (id == ContentLoader.Chorus ? ArtLibrary.Instance.Sprite("iso_" + flag.Id + "_east") : null)
+                    ?? ArtLibrary.Instance.Sprite(flag.Id + "_E128") ?? ArtLibrary.Instance.Sprite(flag.Id + "_E") ?? ArtLibrary.Instance.Sprite("iso_" + flag.Id + "_east");
                 if (sprite != null)
                 {
                     float sw = sprite.rect.width * 2f, sh = sprite.rect.height * 2f;

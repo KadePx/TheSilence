@@ -86,6 +86,7 @@ namespace Silence.Core.Run
                     s.MaxShields += RunRules.RelicSum(r, c, x => x.Shields) + fit.Sum(o => o.ShieldBonus);
                     s.MaxSpeed = Math.Max(2, s.MaxSpeed);
                     s.Shields = s.MaxShields;
+                    s.SynapseReach = cfg.SynapseReach * OpenMath.Span;
                 }
                 int k = mine.Count;
                 // the flagship in the middle, the rest either side of it; closer together when the line is long
@@ -357,6 +358,7 @@ namespace Silence.Core.Run
             switch (id)
             {
                 case "asc_cruiser": case "asc_blade": case "con_frigate": case "con_skiff": return id;
+                case "cho_cantor": case "cho_brood": case "cho_chorister": return id;
             }
             bool concord = id.StartsWith("con");
             if (spec.Kind != UnitKind.Capital) return concord ? "con_skiff" : "asc_escort";
@@ -456,6 +458,7 @@ namespace Silence.Core.Run
                 case OpenKind.Flak: return $"Flak: {a.Amount} dmg to every enemy craft within {a.Reach / 1000} spans, and every salvo there is shot down.{heat}{rest}";
                 case OpenKind.Burn: return $"Move {a.Amount} spans further this turn.{heat}";
                 case OpenKind.Mine: return MineText(a);
+                case OpenKind.Hush: return $"Every enemy ship within {a.Reach / 1000} spans is Hushed: it holds still through its next turn.{heat}{rest}";
                 default: return a.Text;
             }
         }
@@ -469,6 +472,7 @@ namespace Silence.Core.Run
             if (w.Type == OpenDamage.Ion && w.Stacks > 0) text += $" The target is Ionised {w.Stacks}.";
             if (w.Type == OpenDamage.Plasma && w.Stacks > 0) text += $" Past its shields, the target is Burning {w.Stacks}.";
             if (w.Type == OpenDamage.Lance) text += " Ignores armor.";
+            if (w.Type == OpenDamage.Acid && w.Stacks > 0) text += $" Past its shields, the target is Corroded {w.Stacks}.";
             if (w.Blast > 0) text += $" Bursts: {w.BlastDamage} dmg to every other ship within {Spans(w.Blast)} spans of the target, yours too.";
             if (w.Missile) text += w.Seeker
                 ? $" Seeker: flies {w.Speed / 1000} a turn, steers round wrecks, and takes the nearest enemy if its target is gone."
@@ -526,6 +530,10 @@ namespace Silence.Core.Run
                 case "seeker_salvo": return OpenContent.SeekerSalvo();
                 case "cluster_torpedo": return OpenContent.ClusterTorpedo();
                 case "lay_mines": return OpenContent.LayMines();
+                case "acid_spit": return OpenContent.AcidSpit();
+                case "acid_maw": return OpenContent.AcidMaw();
+                case "bile_lance": return OpenContent.BileLance();
+                case "song_pulse": return OpenContent.SongPulse();
             }
             foreach (var e in d.Effects)
             {

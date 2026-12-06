@@ -1,0 +1,429 @@
+{
+ "hailReplies": [
+  {
+   "id": "charter",
+   "effect": "edict",
+   "label": "Read them the charter: stand down, or be boarded under it.",
+   "tag": "Charter",
+   "ordinals": 0,
+   "approval": 0
+  },
+  {
+   "id": "fire",
+   "effect": "fire",
+   "label": "All batteries.",
+   "tag": "First strike",
+   "ordinals": 0,
+   "approval": 0
+  },
+  {
+   "id": "jam",
+   "effect": "board",
+   "label": "Put it to a vote: every relay in the fleet jams theirs.",
+   "tag": "Council",
+   "ordinals": 0,
+   "approval": 1
+  },
+  {
+   "id": "taunt",
+   "effect": "taunt",
+   "label": "Read their losses into the open record. Every name.",
+   "tag": "Taunt",
+   "ordinals": 0,
+   "approval": 0,
+   "requiresHistory": true
+  },
+  {
+   "id": "silence",
+   "effect": "silence",
+   "label": "Close the channel.",
+   "tag": "Silence",
+   "ordinals": 0,
+   "approval": 0
+  }
+ ],
+ "nemeses": [
+  {
+   "id": "vael",
+   "name": "Inquisitor-Adjunct Seraphine Vael",
+   "title": "The Auditor",
+   "ship": "final_tally",
+   "portrait": "portrait_vael",
+   "trait": "Marksman: her lance reaches 5 hexes.",
+   "tactic": "Final Tally keeps her bow on you and fires the Audit Lance down it. Get out of her fore arc before it fires.",
+   "hailFirst": "First Cantor. You are carrying four hundred and eleven persons not entered in any ledger. I am here to correct the ledger.",
+   "hailEscaped": "You cost me {scar}. It has been entered against your name, with interest. Shall we settle?",
+   "hailStandoff": "An inconclusive result. I have never filed one before. I do not intend to file a second.",
+   "hailFinal": "The audit closes today. Final Tally does not withdraw, and you will not be given the chance.",
+   "trophy": "vaels_seal",
+   "scrap": 34,
+   "rank1": [
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "rank2": [
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "rank3": [
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_cruiser",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "epitaph": "The audit is closed. Nobody in the Ascendancy will be told how it balanced.",
+   "retortEdict": "You read me a charter. I have audited charters. They burn at the same temperature as everything else.",
+   "retortFire": "Unprovoked fire on an officer of the Inquisition. Entered. Signed. Carried forward.",
+   "retortBoard": "You jammed my relay by committee. How many of you did it take to agree?",
+   "retortSilence": "No statement. The record will show you had the opportunity.",
+   "retortTaunt": "You have published my deficit. No auditor leaves a ledger in that state. I will remain."
+  },
+  {
+   "id": "achter",
+   "name": "Lictor-Captain Dorn Achter",
+   "title": "The Scourge",
+   "ship": "clean_hand",
+   "portrait": "portrait_achter",
+   "trait": "Relentless: Clean Hand fires two turns in three, and she is fast.",
+   "tactic": "Clean Hand and her Blades come straight in and shoot only forward. Turn them: a Blade that has to come about is a Blade that is not firing.",
+   "hailFirst": "A ship that votes. I have executed captains for less than asking. Yours asks everybody.",
+   "hailEscaped": "You gave me {scar}. I had the crew responsible spaced. Then I came to thank you in person.",
+   "hailStandoff": "You would not close and I could not catch you. One of us was a coward. I have had mine shot.",
+   "hailFinal": "No signal to withdraw has been loaded. I had the codes burned. Run out your guns.",
+   "trophy": "achters_bell",
+   "scrap": 34,
+   "rank1": [
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "rank2": [
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "rank3": [
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_blade",
+     "col": 8,
+     "row": 6,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "epitaph": "Clean Hand's crew were found at their posts. They had not been given leave to abandon ship.",
+   "retortEdict": "Boarded under your charter. Come and board me. Bring all forty delegates.",
+   "retortFire": "Finally. Somebody on that ship who does not need a second.",
+   "retortBoard": "My Blades cannot hear me. They do not need to. They know what I would say.",
+   "retortSilence": "Quiet. I have had quieter crews. I had them shot too.",
+   "retortTaunt": "You show my ship her own wound. Good. Now she will not let me leave either."
+  },
+  {
+   "id": "rell",
+   "name": "Vat-Master Ioun Rell",
+   "title": "The Shepherd",
+   "ship": "tithe_of_nine",
+   "portrait": "portrait_rell",
+   "trait": "Shepherd: launches two darts at a time and calls Joint Fire.",
+   "tactic": "Tithe of Nine hangs back and spends darts. Kill them as they launch, or go through them for the vat-ship.",
+   "hailFirst": "I grow four hundred a week. I will spend all of them on you and be whole again by the end of the month. Can your Council say the same?",
+   "hailEscaped": "You left me {scar}, and took two hundred of mine. I have regrown them. I gave them your ship to hate.",
+   "hailStandoff": "We spent the same and neither of us bought anything. I can afford that. You cannot.",
+   "hailFinal": "The vats are empty and every one of them is in the air. There is nothing left to save, so I am not leaving.",
+   "trophy": "rells_vat_key",
+   "scrap": 34,
+   "rank1": [
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_dart",
+     "col": 7,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "rank2": [
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_dart",
+     "col": 7,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_dart",
+     "col": 8,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "rank3": [
+    {
+     "unit": "asc_cruiser",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_dart",
+     "col": 7,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_dart",
+     "col": 8,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_dart",
+     "col": 8,
+     "row": 1,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "epitaph": "The vats will be relit. It will be a month before anything walks out of them.",
+   "retortEdict": "Stand down? They would not know how. I never grew that into them.",
+   "retortFire": "You fire on children. Mine are nine days old. I will make more.",
+   "retortBoard": "You have cut me off from them. They will be so frightened. That is on you.",
+   "retortSilence": "You will not even speak to me. They always spoke to me, in the vats.",
+   "retortTaunt": "You read them their names. They never had names. Now I have to stay and explain."
+  }
+ ],
+ "relics": [
+  {
+   "id": "vaels_seal",
+   "name": "Vael's Seal",
+   "text": "+1 command on the first turn of every battle.",
+   "trophy": true,
+   "firstTurnCommand": 1
+  },
+  {
+   "id": "achters_bell",
+   "name": "Clean Hand's Bell",
+   "text": "Flagship heat cap +2.",
+   "trophy": true,
+   "heatCap": 2
+  },
+  {
+   "id": "rells_vat_key",
+   "name": "Rell's Vat Key",
+   "text": "The hangar holds 2 more gunships.",
+   "trophy": true,
+   "maxDarts": 2
+  },
+  {
+   "id": "reef_charts",
+   "name": "Reef Charts",
+   "text": "Both rival fleets move a little slower on every jump.",
+   "rivalRate": -1
+  },
+  {
+   "id": "tithe_ledger",
+   "name": "Tithe Ledger",
+   "text": "+25 percent scrap from every battle.",
+   "scrapPercent": 25
+  },
+  {
+   "id": "vat_seal",
+   "name": "Muster Roll",
+   "text": "+2 crew after every victory.",
+   "ordinalsPerVictory": 2
+  },
+  {
+   "id": "cold_core",
+   "name": "Cold Core",
+   "text": "Flagship heat cap +2.",
+   "heatCap": 2
+  },
+  {
+   "id": "aegis_lattice",
+   "name": "Aegis Lattice",
+   "text": "Flagship shields +1 on every arc.",
+   "shields": 1
+  },
+  {
+   "id": "quartermasters_writ",
+   "name": "Quartermaster's Writ",
+   "text": "Field repairs mend 3 more hull.",
+   "fieldRepair": 3
+  },
+  {
+   "id": "gate_codes",
+   "name": "Old Gate Codes",
+   "text": "Jump lanes cost no hull.",
+   "freeJumps": true
+  },
+  {
+   "id": "lost_compass",
+   "name": "The Lost Compass",
+   "text": "Mined lanes cost the fleet nothing.",
+   "mineProof": true
+  },
+  {
+   "id": "singing_shard",
+   "name": "Singing Shard",
+   "text": "Flagship +4 maximum hull.",
+   "flagshipHull": 4
+  },
+  {
+   "id": "slow_fuse",
+   "name": "Slow Fuse",
+   "text": "Your plasma leaves 1 more Burning.",
+   "fieldOnly": true,
+   "plasmaStacks": 1
+  },
+  {
+   "id": "grounding_rods",
+   "name": "Grounding Rods",
+   "text": "Your ion leaves 1 more Ionised.",
+   "fieldOnly": true,
+   "ionStacks": 1
+  },
+  {
+   "id": "ember_sights",
+   "name": "Ember Sights",
+   "text": "Your hits on a Burning ship do 1 more.",
+   "fieldOnly": true,
+   "burningBonus": 1
+  },
+  {
+   "id": "dead_circuit",
+   "name": "Dead Circuit",
+   "text": "Your hits on an Ionised ship do 1 more.",
+   "fieldOnly": true,
+   "ionisedBonus": 1
+  },
+  {
+   "id": "gunnery_tables",
+   "name": "Gunnery Tables",
+   "text": "Your focus fire does 1 more.",
+   "fieldOnly": true,
+   "focus": 1
+  },
+  {
+   "id": "boarding_sights",
+   "name": "Boarding Sights",
+   "text": "Your guns do 1 more at point blank.",
+   "fieldOnly": true,
+   "pointBlank": 1
+  },
+  {
+   "id": "long_glass",
+   "name": "The Long Glass",
+   "text": "Your lances lose nothing at long range.",
+   "fieldOnly": true,
+   "lanceNoLong": true
+  },
+  {
+   "id": "gyro_cradle",
+   "name": "Gyro Cradle",
+   "text": "A ship of yours that has not moved reaches 1 span further.",
+   "fieldOnly": true,
+   "steadyReach": 1
+  },
+  {
+   "id": "ghost_wake",
+   "name": "Ghost Wake",
+   "text": "Evading gives your ships 1 more armor.",
+   "fieldOnly": true,
+   "evading": 1
+  },
+  {
+   "id": "ash_seals",
+   "name": "Ash Seals",
+   "text": "Burning and Ionised set on your ships are 1 smaller.",
+   "fieldOnly": true,
+   "statusWard": 1
+  },
+  {
+   "id": "spotting_arc",
+   "name": "Spotting Arc",
+   "text": "Your ion hits leave the target Marked 1: the next hit on it does 1 more.",
+   "fieldOnly": true,
+   "ionMarks": 1
+  },
+  {
+   "id": "pyre_charge",
+   "name": "Pyre Charge",
+   "text": "When a Burning enemy is destroyed, enemies within 3 spans are Burning 2.",
+   "fieldOnly": true,
+   "burnSpread": 2
+  }
+ ]
+}

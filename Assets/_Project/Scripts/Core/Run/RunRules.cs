@@ -1039,6 +1039,9 @@ namespace Silence.Core.Run
                 rng.Shuffle(pool);
                 r.Reward.RelicChoices = pool.Take(2).Select(x => x.Id).ToList();
             }
+            if (cfg.RegrowAfterFight > 0)
+                foreach (var s in r.Ships.Where(s => s.Alive))
+                    s.Hull = Math.Min(s.MaxHull, s.Hull + cfg.RegrowAfterFight);
             r.Reward.Active = true;
             r.Reward.Scrap = scrap;
             r.Reward.Ordinals = Math.Max(0, ordinals);

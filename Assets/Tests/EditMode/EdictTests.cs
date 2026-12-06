@@ -288,7 +288,7 @@ namespace Silence.Tests
         [Test]
         public void EveryDriftFightOpensInReachWithNobodyInTheRock()
         {
-            foreach (string id in ContentLoader.Factions)
+            foreach (string id in ContentLoader.HexFactions)
             {
                 var f = ContentLoader.Load(id);
                 foreach (var enc in f.Encounters.Where(e => e.Sector == 2))

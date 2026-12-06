@@ -1,0 +1,133 @@
+using System.Linq;
+using NUnit.Framework;
+using Silence.Core.Open;
+using Silence.Core.Run;
+using Silence.Data;
+
+namespace Silence.Tests
+{
+    /// <summary>The Chorus: acid that corrodes armor, a song that hushes, synapse round the Cantor, and a run it can play.</summary>
+    public class ChorusTests
+    {
+        static OpenShip Sitter(int armor = 3) => new OpenShip
+        {
+            Name = "Sitter", Art = "asc_escort", Side = OpenSide.Enemy, MaxSpeed = 4, Radius = 500, Hull = 30, MaxHull = 30,
+            Armor = new[] { armor, armor, armor, armor }, Agility = 90,
+        };
+
+        static OpenBattle Duel(out OpenShip flag, out OpenShip target, int distance = 6000, int armor = 3)
+        {
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
+            flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            flag.MaxAP = 6;
+            target = b.Add(Sitter(armor), distance, 0, 180, 0);
+            return b;
+        }
+
+        [Test]
+        public void AcidCorrodesArmorOnEverySideForTheRestOfTheFight()
+        {
+            var b = Duel(out var flag, out var target);
+            var maw = b.Grant(flag, OpenContent.AcidMaw());
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, maw, OpenChoice.At(target.Id)));
+            Assert.AreEqual(2, target.Corroded);
+            Assert.AreEqual(27, target.Hull, "6 dmg less 3 armor");
+            var guns = b.Grant(flag, new OpenCard { Name = "Guns", Kind = OpenKind.Fire, Cost = 1, Target = OpenTarget.Enemy, Weapon = new OpenWeapon { Name = "Guns", Fore = true, Sides = true, Range = 20000, Damage = 5 } });
+            Assert.IsNull(b.Use(flag.Id, guns, OpenChoice.At(target.Id)));
+            Assert.AreEqual(23, target.Hull, "the armor counts 2 less on every side now: 5 less 1");
+        }
+
+        [Test]
+        public void AcidThatTheShieldsStopLeavesNoCorrosion()
+        {
+            var b = Duel(out var flag, out var target);
+            target.Shields = target.MaxShields = 10;
+            var spit = b.Grant(flag, OpenContent.AcidSpit());
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, spit, OpenChoice.At(target.Id)));
+            Assert.AreEqual(0, target.Corroded);
+        }
+
+        [Test]
+        public void TheSongHushesEnemiesInReachAndTheyHoldStill()
+        {
+            var b = Duel(out var flag, out var target, 7000);
+            target.Weapons.Add(new OpenWeapon { Name = "Guns", Fore = true, Sides = true, Range = 3000, Damage = 1 });
+            var far = b.Add(Sitter(), 30000, 10000, 180, 0);
+            far.Weapons.Add(new OpenWeapon { Name = "Guns", Fore = true, Sides = true, Range = 3000, Damage = 1 });
+            var song = b.Grant(flag, OpenContent.SongPulse());
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, song, OpenChoice.None));
+            Assert.AreEqual(1, target.Hushed);
+            Assert.AreEqual(0, far.Hushed, "out of reach");
+            var at = target.Pos;
+            b.EndTurn();
+            Assert.AreEqual(at, target.Pos, "a hushed ship holds still");
+            Assert.AreEqual(0, target.Hushed, "for one turn");
+        }
+
+        [Test]
+        public void ShipsInSynapseHitHarderAndRegrow()
+        {
+            var b = Duel(out var flag, out var target, 6000, 0);
+            flag.SynapseReach = 10000;
+            var near = b.Add(new OpenShip { Name = "Near", Side = OpenSide.Player, Radius = 500, Hull = 10, MaxHull = 16, MaxSpeed = 6, Armor = new[] { 0, 0, 0, 0 } }, 0, 6000, 0, 0);
+            var away = b.Add(new OpenShip { Name = "Away", Side = OpenSide.Player, Radius = 500, Hull = 10, MaxHull = 16, MaxSpeed = 6, Armor = new[] { 0, 0, 0, 0 } }, -20000, -18000, 0, 0);
+            Assert.IsTrue(b.InSynapse(flag), "the Cantor is in its own synapse");
+            Assert.IsTrue(b.InSynapse(near));
+            Assert.IsFalse(b.InSynapse(away));
+            Assert.IsFalse(b.InSynapse(target), "the other side has no Cantor");
+            var guns = new OpenWeapon { Name = "Guns", Fore = true, Sides = true, Aft = true, Range = 40000, Damage = 4 };
+            Assert.AreEqual(5, b.Resolve(near.Pos, near, 4, target, "guns", false, guns).Hull);
+            Assert.AreEqual(4, b.Resolve(away.Pos, away, 4, target, "guns", false, guns).Hull);
+            b.Start();
+            int before = near.Hull;
+            Assert.AreEqual(11, before, "regrows 1 as the turn begins");
+            b.EndTurn();
+            Assert.AreEqual(before + 1, near.Hull, "and 1 each turn after");
+            Assert.AreEqual(10, away.Hull);
+        }
+
+        [Test]
+        public void TheChorusContentIsWholeAndItsRunsPlay()
+        {
+            var c = ContentLoader.Load(ContentLoader.Chorus);
+            Assert.AreEqual("chorus", c.Faction.Id);
+            Assert.Greater(c.Config.SynapseReach, 0);
+            Assert.GreaterOrEqual(Unlocks.Starters(c).Count, 4);
+            foreach (var h in c.Hulls)
+                for (int k = 0; k < h.Fit.Count; k++)
+                    if (h.Fit[k] != "") Assert.IsTrue(Fleet.Fits(Fleet.SizeOf(h.Fit[k]), h.Hardpoints[k]), $"{h.Id}: {h.Fit[k]}");
+            foreach (var m in c.Modules) foreach (var card in m.Cards) Assert.IsTrue(FieldBattle.Works(card), card);
+            foreach (var rw in c.Rewards) Assert.IsTrue(FieldBattle.Works(rw.Card), rw.Card);
+            int won = 0, sector2 = 0;
+            for (long seed = 1; seed <= 6; seed++)
+            {
+                var r = RunRules.NewRun(seed, c, "first_cantor");
+                r.Field = true;
+                Assert.AreEqual("cho_cantor", r.Flagship.Unit);
+                for (int step = 0; step < 500 && r.Phase != RunPhase.Over; step++) RunBot.Step(r, c);
+                Assert.AreEqual(RunPhase.Over, r.Phase, $"seed {seed} finishes");
+                if (r.Result == RunResult.Victory) won++;
+                if (r.Sector >= 2) sector2++;
+            }
+            TestContext.WriteLine($"chorus bot runs: {won} won of 6, {sector2} reached sector 2");
+        }
+
+        [Test]
+        public void TheCantorCarriesSynapseIntoBattle()
+        {
+            var c = ContentLoader.Load(ContentLoader.Chorus);
+            var r = RunRules.NewRun(3, c, "first_cantor");
+            r.Field = true;
+            Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
+            if (r.Phase != RunPhase.Battle) return;
+            var b = FieldBattle.Build(r, c);
+            var flag = b.Ships.First(s => s.Flagship);
+            Assert.AreEqual(c.Config.SynapseReach * OpenMath.Span, flag.SynapseReach);
+            Assert.IsTrue(flag.Abilities.Any(a => a.Kind == OpenKind.Hush));
+            Assert.IsTrue(flag.Abilities.Any(a => a.Weapon != null && a.Weapon.Type == OpenDamage.Acid));
+        }
+    }
+}

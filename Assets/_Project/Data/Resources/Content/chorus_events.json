@@ -1,0 +1,376 @@
+{
+ "events": [
+  {
+   "id": "drifting_hulk",
+   "title": "A Drifting Hulk",
+   "art": "event_convoy",
+   "body": "A dead Concord hauler turns slowly in the dark. Its holds are full of things that were alive.\n\nWe are hungry.",
+   "choices": [
+    {
+     "label": "Take it into us.",
+     "tag": "Biomass, hull",
+     "result": "We take it in. It is not enough, but it is something.",
+     "outcomes": [
+      {
+       "kind": "Ordinals",
+       "amount": 6,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "HullAll",
+       "amount": 4,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Strip its plating for scrap.",
+     "tag": "+30 scrap",
+     "result": "Plating, wire, a reactor shell. We will grow around it.",
+     "outcomes": [
+      {
+       "kind": "Scrap",
+       "amount": 30,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "the_voice",
+   "title": "The Voice",
+   "art": "event_convoy",
+   "body": "For a moment the voice beyond the Reef is very clear. It says our name. It says it again, closer.\n\nSome of us want to answer.",
+   "choices": [
+    {
+     "label": "Let them answer.",
+     "tag": "Rivals lose ground, junk",
+     "result": "Our song bends the dark. The others falter in it. Something in us does not come back the same.",
+     "outcomes": [
+      {
+       "kind": "RivalsAdvance",
+       "amount": -8,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "AddJunk",
+       "amount": 1,
+       "id": "hull_breach",
+       "ship": -1
+      }
+     ]
+    },
+    {
+     "label": "Keep the song closed.",
+     "tag": "Nothing",
+     "result": "We do not answer. The voice waits. It is good at waiting.",
+     "outcomes": []
+    }
+   ]
+  },
+  {
+   "id": "spawning_pool",
+   "title": "A Warm Pool",
+   "art": "event_convoy",
+   "body": "A gas giant's moon, warm under the ice. A good place to grow.",
+   "choices": [
+    {
+     "label": "Grow here a while.",
+     "tag": "Hull, rivals gain",
+     "result": "We grow. The others do not wait for us.",
+     "outcomes": [
+      {
+       "kind": "HullAll",
+       "amount": 8,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "RivalsAdvance",
+       "amount": 4,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Take only what we can carry.",
+     "tag": "Biomass",
+     "result": "Enough to keep us singing.",
+     "outcomes": [
+      {
+       "kind": "Ordinals",
+       "amount": 4,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lost_mote",
+   "title": "Lost Motes",
+   "art": "event_convoy",
+   "body": "A cloud of motes drifts alone, cut off from some other Cantor long ago. They have forgotten how to be part of anything.",
+   "choices": [
+    {
+     "label": "Sing to them.",
+     "tag": "Motes",
+     "result": "They remember. They come home.",
+     "outcomes": [
+      {
+       "kind": "Darts",
+       "amount": 3,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Eat them.",
+     "tag": "Biomass",
+     "result": "They do not remember how to be afraid, either.",
+     "outcomes": [
+      {
+       "kind": "Ordinals",
+       "amount": 5,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "derelict_relic",
+   "title": "Something Old",
+   "art": "event_convoy",
+   "body": "An Antecessor structure, dark and dead. Something inside it is still warm.",
+   "choices": [
+    {
+     "label": "Reach in.",
+     "tag": "A relic",
+     "result": "We take it. It is cold in us for a long time.",
+     "outcomes": [
+      {
+       "kind": "GainRelic",
+       "amount": 1,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Leave it.",
+     "tag": "+20 scrap",
+     "result": "We take the outer plating and leave what sleeps.",
+     "outcomes": [
+      {
+       "kind": "Scrap",
+       "amount": 20,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "black_market",
+   "title": "Lanternhouse",
+   "art": "event_market",
+   "body": "A hollow rock strung with lights, flying no colours. It sells to anyone. The harbourmaster has never sold to us before, and keeps very still while we speak.",
+   "choices": [
+    {
+     "label": "Take what is under the counter.",
+     "tag": "Pay 45 scrap",
+     "result": "It is wrapped in a flag none of us remembers. We take it in.",
+     "outcomes": [
+      {
+       "kind": "Scrap",
+       "amount": -45,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "GainRelic",
+       "amount": 0,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Have their fitters cut out what is dead in us.",
+     "tag": "Pay 20 scrap",
+     "result": "They work fast and do not look at what they cut.",
+     "outcomes": [
+      {
+       "kind": "Scrap",
+       "amount": -20,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "RemoveJunk",
+       "amount": 2,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Take the ones nobody will miss.",
+     "tag": "+5 biomass",
+     "result": "Nobody comes looking for them.",
+     "outcomes": [
+      {
+       "kind": "Ordinals",
+       "amount": 5,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Leave.",
+     "tag": "No effect",
+     "result": "They will have moved by the time anyone asks.",
+     "outcomes": []
+    }
+   ]
+  },
+  {
+   "id": "hunting_song",
+   "title": "A Hunting Song",
+   "art": "event_convoy",
+   "body": "An Ascendancy picket sits alone at the edge of the Reef, its lights low. It has not seen us.",
+   "choices": [
+    {
+     "label": "Sing it to sleep and take it.",
+     "tag": "Biomass, scrap",
+     "result": "It goes quiet. Then it is part of us.",
+     "outcomes": [
+      {
+       "kind": "Ordinals",
+       "amount": 4,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "Scrap",
+       "amount": 20,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Let it watch the wrong way.",
+     "tag": "Rivals lose ground",
+     "result": "It reports nothing. Its fleet waits for a report that does not come.",
+     "outcomes": [
+      {
+       "kind": "RivalsAdvance",
+       "amount": -5,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "molt",
+   "title": "Molting",
+   "art": "event_convoy",
+   "body": "The Cantor's bell has grown too tight. It wants to shed.",
+   "choices": [
+    {
+     "label": "Let it shed.",
+     "tag": "+4 max hull, lose time",
+     "result": "The new bell is larger and still soft. The others gain on us while it hardens.",
+     "outcomes": [
+      {
+       "kind": "MaxHullFlagship",
+       "amount": 4,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "RivalsAdvance",
+       "amount": 4,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Hold it in.",
+     "tag": "Hull",
+     "result": "It aches. We go on.",
+     "outcomes": [
+      {
+       "kind": "HullFlagship",
+       "amount": 4,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "concord_listener",
+   "title": "A Listener",
+   "art": "event_convoy",
+   "body": "A Concord survey skiff has been following us for a day, recording our song. Its crew have stopped arguing. They are only listening now.",
+   "choices": [
+    {
+     "label": "Take them in. They want to hear more.",
+     "tag": "Biomass, junk",
+     "result": "They come willingly. Something of their arguing comes with them.",
+     "outcomes": [
+      {
+       "kind": "Ordinals",
+       "amount": 6,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "AddJunk",
+       "amount": 1,
+       "id": "hull_breach",
+       "ship": -1
+      }
+     ]
+    },
+    {
+     "label": "Let them go home and tell it.",
+     "tag": "Rivals gain",
+     "result": "They will tell the Council what they heard. The Council will vote on whether to believe it.",
+     "outcomes": [
+      {
+       "kind": "RivalsAdvance",
+       "amount": 3,
+       "id": "",
+       "ship": 0
+      },
+      {
+       "kind": "Scrap",
+       "amount": 15,
+       "id": "",
+       "ship": 0
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

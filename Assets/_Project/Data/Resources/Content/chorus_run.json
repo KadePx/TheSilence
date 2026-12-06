@@ -1,0 +1,720 @@
+{
+ "faction": {
+  "id": "chorus",
+  "name": "The Chorus",
+  "blurb": "One mind in many bodies. The First Cantor sings, and every organism near it hits harder and heals. No shipyards: we regrow, and we take what we break.",
+  "flagshipUnit": "cho_cantor",
+  "escortUnit": "cho_chorister",
+  "craftUnit": "cho_mote",
+  "enemyCraftUnit": "asc_dart",
+  "crewName": "Biomass",
+  "craftName": "motes",
+  "rivalName": "Ascendancy",
+  "thirdName": "Concord",
+  "sectorName": "Sector I - The Ion Reef",
+  "openingJournal": "The broadcast reached all of us at once. We heard it longer than the others did. We turn toward the Ion Reef.",
+  "bossName": "High Inquisitor Calix Mor",
+  "bossShip": "Ascendancy - Ninth Sentence",
+  "bossPortrait": "portrait_mor",
+  "bossHail": "\"Chorus. A swarm that thinks it is a mind. The Prime has a word for things like you, and the word is fuel.\"\n\n\"The Ninth Sentence holds this gate. Sing if you like. It changes nothing.\"",
+  "bossHailEnraged": "\"You ate the convoy. Nine thousand. The Prime will want them counted back, organism by organism.\"",
+  "winAhead": "The Ninth Sentence comes apart and we take what is left of it into us. The gate is open, and none of the others has passed it. The voice beyond it is louder now.",
+  "winBehind": "The Ninth Sentence comes apart, but the Prime's fleet went through while Mor held us here. We are through the Ion Reef, and we are not first.",
+  "winThirdAhead": "Something else came through before us. We know its shape. We are not the only ones it called.",
+  "outpaced": "Mor held the gate until the Prime's fleet was through. We turn back. The voice does not stop calling.",
+  "lostAhead": "The First Cantor falls silent and the Chorus scatters into the dark, a thousand animals that remember being one. The Ascendancy reaches the gate unopposed.",
+  "lostBehind": "The First Cantor falls silent. Somewhere another Cantor is already growing, and it will hear the same voice.",
+  "hasCouncil": false,
+  "startApproval": 0,
+  "maxApproval": 0,
+  "starterOfficers": [],
+  "maxOfficers": 0,
+  "briefing": "Nine days ago every receiver heard four seconds of nothing. We heard more. Under the nothing there was a voice, and the voice was hungry, and it knew our name.\n\nThe others will go to it because it is strange. We go because it has been calling us for a long time, and we would rather answer it than wait for it to come.\n\nWe are the Chorus. Where the First Cantor sings, we are one. Away from it we are only animals.",
+  "rivalPasses": "The Ascendancy fleet has passed us in the Reef. We felt it go by, cold and counted.",
+  "thirdPasses": "The Concord fleet has passed us. They argued about it as they went. We could hear every voice.",
+  "laterSectors": [
+   {
+    "name": "Sector II - The Kessane Drift",
+    "mapArt": "starmap_bg_sector2",
+    "battleArt": "battle_bg_kessane",
+    "bossName": "Archon Sevrin Thale",
+    "bossShip": "Ascendancy - Hand of the Prime",
+    "bossPortrait": "portrait_thale",
+    "bossHail": "\"Chorus. The Prime has heard of you, and the Prime does not hear of animals. I am the Hand. Where I close, the matter is settled.\"",
+    "bossHailEnraged": "\"You ate the convoy. The Prime felt each one go into you.\"",
+    "arrival": "Beyond the gate is the Kessane Drift: the world the Concord and the Ascendancy broke eleven years ago, and the hulls of both fleets still turning around it. The broadcast is louder here. Half the night watch has started humming it.\n\nThe Prime has sent an Archon to hold the far gate. The ships out here are better found and better led, and every crew in the fleet has someone in that wreckage.",
+    "winAhead": "The Hand of the Prime is open and drifting, and the Kessane gate is yours. Beyond it there is nothing on any chart, and the broadcast is very close now. We votes to go on. Nobody asks for a count.",
+    "winBehind": "The Hand of the Prime is open and drifting, but the Prime's fleet went through the gate while the Archon held you. You are through the Drift, and the thing you came to stop is ahead of you.",
+    "outpaced": "The Archon did not need to win. The Hand only had to stay closed until the Prime's fleet was through. We recalls the First Cantor. For the first time, the vote is unanimous."
+   }
+  ]
+ },
+ "config": {
+  "startScrap": 30,
+  "startOrdinals": 20,
+  "maxOrdinals": 30,
+  "startDarts": 4,
+  "maxDarts": 4,
+  "flagshipBaseHeatCap": 7,
+  "layers": 8,
+  "repairCostPerHull": 2,
+  "removeJunkCost": 20,
+  "moduleCost": 50,
+  "rebuildEscortCost": 55,
+  "dartCost": 8,
+  "ordinalCost": 3,
+  "ordinalsPerPurchase": 4,
+  "rewardCards": 3,
+  "ordinalsPerVictory": 3,
+  "concordRate": 8,
+  "chorusRate": 7,
+  "rivalSpread": 2,
+  "concordStart": 0,
+  "chorusStart": 0,
+  "withdrawalDelay": 10,
+  "longBattleTurns": 12,
+  "longBattleDelay": 4,
+  "shipyardDelayPerPurchase": 1,
+  "flagshipRebuildOrdinals": 8,
+  "flagshipRebuildMaxHullLoss": 4,
+  "slots": [
+   "Bell",
+   "Crown",
+   "Tendrils",
+   "Sacs"
+  ],
+  "starterModules": [
+   "acid_glands",
+   "synapse_crown",
+   "tendril_mass",
+   "mote_sacs"
+  ],
+  "starterCards": [
+   {
+    "card": "burn",
+    "ship": 0
+   },
+   {
+    "card": "hard_about",
+    "ship": 0
+   },
+   {
+    "card": "acid_spit",
+    "ship": 1
+   },
+   {
+    "card": "come_about",
+    "ship": 1
+   }
+  ],
+  "fieldRepair": 5,
+  "playerStartCol": 2,
+  "enemyAdvance": 2,
+  "jumpLanes": 2,
+  "jumpHullCost": 4,
+  "mineLead": 10,
+  "mineDamage": 2,
+  "nemesisSlow": 15,
+  "nemesisDodgeDelay": 3,
+  "nemesisFleePercent": 40,
+  "nemesisRankHull": 6,
+  "hailEdictDamage": 2,
+  "hailEdictScrapPercent": 150,
+  "hailBoardTurns": 2,
+  "sabotageCost": 25,
+  "sabotageAmount": 8,
+  "healOfficerCost": 15,
+  "hazardChance": 33,
+  "hazardScrapPercent": 130,
+  "eventsPerSector": 5,
+  "sectors": 2,
+  "sectorHullPercent": 0,
+  "sectorDamage": 0,
+  "fieldEnemyDamagePercent": 160,
+  "fieldEnemyHullPercent": 145,
+  "sectorRepairPercent": 100,
+  "fleetCaps": [
+   3,
+   5,
+   6
+  ],
+  "prizeHullPercent": 50,
+  "synapseReach": 12,
+  "regrowAfterFight": 3
+ },
+ "modules": [
+  {
+   "id": "acid_glands",
+   "slot": "Bell",
+   "name": "Acid Glands",
+   "text": "Acid that eats armor. Acid Spit and Acid Maw.",
+   "cards": [
+    "acid_spit",
+    "acid_maw"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "bile_spine",
+   "slot": "Bell",
+   "name": "Bile Spine",
+   "text": "A long spine that spits bile across the field. Bile Lance.",
+   "cards": [
+    "bile_lance"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "synapse_crown",
+   "slot": "Crown",
+   "name": "Synapse Crown",
+   "text": "The crown the Chorus sings through. Song Pulse.",
+   "cards": [
+    "song_pulse"
+   ],
+   "hull": 0,
+   "heatCap": 1,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "crown_of_eyes",
+   "slot": "Crown",
+   "name": "Crown of Eyes",
+   "text": "Many eyes on one target. Concentrate Fire.",
+   "cards": [
+    "spotter_data"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "tendril_mass",
+   "slot": "Tendrils",
+   "name": "Tendril Mass",
+   "text": "Membranes that harden when struck. Membrane.",
+   "cards": [
+    "membrane"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 1,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "ichor_vesicles",
+   "slot": "Tendrils",
+   "name": "Ichor Vesicles",
+   "text": "Sacs of ichor that close wounds. Ichor Glands.",
+   "cards": [
+    "ichor_glands"
+   ],
+   "hull": 4,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "mote_sacs",
+   "slot": "Sacs",
+   "name": "Mote Sacs",
+   "text": "Swollen sacs that bud motes. Mote Bud.",
+   "cards": [
+    "mote_bud"
+   ],
+   "hull": 0,
+   "heatCap": 0,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  },
+  {
+   "id": "cooling_fronds",
+   "slot": "Sacs",
+   "name": "Cooling Fronds",
+   "text": "Fronds that shed heat into the dark. Cooling Fronds.",
+   "cards": [
+    "cooling_fronds"
+   ],
+   "hull": 0,
+   "heatCap": 1,
+   "maxSpeed": 0,
+   "shields": 0,
+   "armorFore": 0,
+   "fieldOnly": true
+  }
+ ],
+ "hulls": [
+  {
+   "id": "first_cantor",
+   "name": "The First Cantor",
+   "shipName": "The First Cantor",
+   "unit": "cho_cantor",
+   "class": "Cruiser",
+   "starter": true,
+   "goal": "",
+   "unlock": "",
+   "alone": false,
+   "text": "The synapse hub. Every organism near it hits harder and regrows.",
+   "hardpoints": [
+    "L",
+    "M",
+    "M",
+    "S",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ],
+   "fit": [
+    "bile_lance",
+    "acid_maw",
+    "song_pulse",
+    "acid_spit",
+    "membrane",
+    ""
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "dirge_cantor",
+   "name": "Dirge Cantor",
+   "shipName": "Dirge",
+   "unit": "cho_cantor",
+   "class": "Cruiser",
+   "starter": true,
+   "goal": "",
+   "unlock": "",
+   "alone": false,
+   "text": "A Cantor grown for close work: two maws and armor that the acid does not touch.",
+   "hardpoints": [
+    "M",
+    "M",
+    "M",
+    "S",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ],
+   "fit": [
+    "acid_maw",
+    "acid_maw",
+    "",
+    "acid_spit",
+    "membrane",
+    ""
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "brood_cantor",
+   "name": "Brood Cantor",
+   "shipName": "Brood",
+   "unit": "cho_brood",
+   "class": "Carrier",
+   "starter": true,
+   "goal": "elite",
+   "unlock": "Win an elite fight",
+   "alone": false,
+   "text": "Swollen with motes. It fights by sending the small ones first.",
+   "hardpoints": [
+    "M",
+    "M",
+    "S",
+    "S",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ],
+   "fit": [
+    "mote_bud",
+    "song_pulse",
+    "acid_spit",
+    "acid_spit",
+    "membrane",
+    "ichor_glands"
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "long_cantor",
+   "name": "Bile Cantor",
+   "shipName": "Long Hymn",
+   "unit": "cho_cantor",
+   "class": "Cruiser",
+   "starter": true,
+   "goal": "win",
+   "unlock": "Win a run as the Chorus",
+   "alone": false,
+   "text": "A Cantor with a spine of bile. It sings from far off and does not close.",
+   "hardpoints": [
+    "L",
+    "M",
+    "S",
+    "S",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ],
+   "fit": [
+    "bile_lance",
+    "song_pulse",
+    "acid_spit",
+    "acid_spit",
+    "cooling_fronds",
+    ""
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "chorister",
+   "name": "Chorister",
+   "shipName": "Chorister",
+   "unit": "cho_chorister",
+   "class": "Frigate",
+   "starter": false,
+   "goal": "",
+   "unlock": "",
+   "alone": false,
+   "text": "A chain of bells along a bone spine: the Chorus's line ship.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "acid_spit",
+    "",
+    ""
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "bud_chorister",
+   "name": "Chorister",
+   "shipName": "Chorister",
+   "unit": "cho_chorister",
+   "class": "Frigate",
+   "starter": false,
+   "goal": "",
+   "unlock": "",
+   "alone": false,
+   "text": "Budded at a Spawning Ground from what the Chorus has taken.",
+   "hardpoints": [
+    "S",
+    "M",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "acid_spit",
+    "acid_maw",
+    "membrane"
+   ],
+   "sale": true,
+   "price": 85,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "bud_brood",
+   "name": "Brood",
+   "shipName": "Brood",
+   "unit": "cho_brood",
+   "class": "Carrier",
+   "starter": false,
+   "goal": "",
+   "unlock": "",
+   "alone": false,
+   "text": "A brood budded from biomass: it carries motes for the line.",
+   "hardpoints": [
+    "S",
+    "M",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "acid_spit",
+    "mote_bud",
+    "membrane",
+    ""
+   ],
+   "sale": true,
+   "price": 130,
+   "prize": false,
+   "minSector": 2
+  },
+  {
+   "id": "assimilated_blade",
+   "name": "Assimilated Blade",
+   "shipName": "Taken Blade",
+   "unit": "asc_blade",
+   "class": "Escort",
+   "starter": false,
+   "goal": "",
+   "unlock": "",
+   "alone": false,
+   "text": "An Ascendancy hull with the Chorus grown through it.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "escort_guns",
+    "acid_spit",
+    ""
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": true,
+   "minSector": 1
+  },
+  {
+   "id": "assimilated_cruiser",
+   "name": "Assimilated lance-cruiser",
+   "shipName": "Taken Lancer",
+   "unit": "asc_cruiser",
+   "class": "Frigate",
+   "starter": false,
+   "goal": "",
+   "unlock": "",
+   "alone": false,
+   "text": "Its lance still fires. Its crew are part of us now.",
+   "hardpoints": [
+    "S",
+    "S",
+    "M",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "short_lance",
+    "acid_spit",
+    "broadside_battery",
+    ""
+   ],
+   "sale": false,
+   "price": 0,
+   "prize": true,
+   "minSector": 1
+  }
+ ],
+ "rewards": [
+  {
+   "card": "acid_maw",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 10,
+   "price": 45
+  },
+  {
+   "card": "bile_lance",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 55
+  },
+  {
+   "card": "song_pulse",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 45
+  },
+  {
+   "card": "membrane",
+   "ship": 1,
+   "requiresModule": "",
+   "weight": 10,
+   "price": 35
+  },
+  {
+   "card": "ichor_glands",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 10,
+   "price": 40
+  },
+  {
+   "card": "cooling_fronds",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 30
+  },
+  {
+   "card": "acid_spit",
+   "ship": 1,
+   "requiresModule": "",
+   "weight": 10,
+   "price": 35
+  },
+  {
+   "card": "mote_bud",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 6,
+   "price": 40
+  },
+  {
+   "card": "hold_the_line",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 40
+  },
+  {
+   "card": "spotter_data",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 45
+  }
+ ],
+ "officers": [
+  {
+   "id": "teague",
+   "name": "Orla Teague",
+   "role": "Chief Engineer",
+   "text": "Every repair card mends 2 more hull.",
+   "repairBonus": 2
+  },
+  {
+   "id": "solano",
+   "name": "Piet Solano",
+   "role": "Navigator",
+   "text": "Draw 1 extra card on the first turn of every battle.",
+   "firstTurnDraw": 1
+  },
+  {
+   "id": "calloway",
+   "name": "Bram Calloway",
+   "role": "Gunnery Officer",
+   "text": "The flagship's weapon cards deal +1.",
+   "weaponBonus": 1
+  },
+  {
+   "id": "idowu",
+   "name": "Nessa Idowu",
+   "role": "Flight Boss",
+   "text": "Your gunships deal +1 with every attack.",
+   "craftBonus": 1
+  },
+  {
+   "id": "imre",
+   "name": "Hale Imre",
+   "role": "Quartermaster",
+   "text": "+2 crew after every victory.",
+   "crewPerVictory": 2
+  },
+  {
+   "id": "vance",
+   "name": "Sunniva Vance",
+   "role": "Shield Technician",
+   "text": "Flagship shields +1 on every arc.",
+   "shieldBonus": 1
+  }
+ ],
+ "motions": [
+  {
+   "id": "emergency_repairs",
+   "name": "Emergency repairs",
+   "text": "Every ship mends 6 hull.",
+   "cost": 2,
+   "hull": 6
+  },
+  {
+   "id": "sickbay",
+   "name": "Relief crews",
+   "text": "Every wounded officer returns to duty.",
+   "cost": 1,
+   "healOfficers": true
+  },
+  {
+   "id": "recall_wing",
+   "name": "Draw gunships from reserve",
+   "text": "The hangar takes on 4 gunships.",
+   "cost": 1,
+   "craft": 4
+  },
+  {
+   "id": "requisition",
+   "name": "Requisition",
+   "text": "+20 scrap from the fleet fund.",
+   "cost": 1,
+   "scrap": 20
+  },
+  {
+   "id": "commission",
+   "name": "Commission an officer",
+   "text": "A new officer comes aboard, if there is a berth.",
+   "cost": 3,
+   "officer": true
+  },
+  {
+   "id": "run_dark",
+   "name": "Run dark",
+   "text": "Both rival fleets fall back 0.8 node.",
+   "cost": 2,
+   "rivalsBack": 8
+  }
+ ],
+ "edicts": []
+}
