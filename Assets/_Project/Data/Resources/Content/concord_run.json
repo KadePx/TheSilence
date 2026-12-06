@@ -157,8 +157,8 @@
   "sectors": 2,
   "sectorHullPercent": 0,
   "sectorDamage": 0,
-  "fieldEnemyDamagePercent": 150,
-  "fieldEnemyHullPercent": 135,
+  "fieldEnemyDamagePercent": 145,
+  "fieldEnemyHullPercent": 130,
   "sectorRepairPercent": 100,
   "fleetCaps": [
    3,
