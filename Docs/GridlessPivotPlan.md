@@ -304,6 +304,8 @@ Delete `Core/Battle`, the hex board and the hex tests; update CLAUDE.md (hex con
 
 Merge to `main` when a whole run plays on the field for both factions and the sims look sane.
 
+Status (2026-12-06): **merged.** `main` fast-forwarded to `iso-prototype` at `c55fc22`. Field bot runs (40 each): Ascendancy 19 won, Concord 22, Chorus 21.
+
 ### Where it stands (2026-12-02)
 
 - **The grid game is saved** as branch `grid-version` and tag `grid-final` (both at `main`, `ceba4d6`). The hex
