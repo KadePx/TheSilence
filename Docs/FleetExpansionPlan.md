@@ -208,7 +208,7 @@ Unlocks are permanent and shown on the faction's page in the menu, with the goal
 ## Decisions needed
 
 1. ~~Weapons in a hold or bound to modules~~ **Decided (Dec 5): a hold.** Phase 1 is in: hulls with hardpoints (`HullDef` in each run file), the hold (`Fleet`, `RunState.Hold`), upgrades on items up to Mk III, and old saves move over on load. A refit taken as salvage still swaps the module (for its hull stats) and puts its weapons in the hold.
-2. **Starter choice:** pick one of three from the unlocked pool (this plan), or one fully random capital.
+2. **Starter choice:** in as pick one of three, with one deal again per run. Phase 4 is in with 4 starters per faction on existing art (2 open, 2 behind goals: an elite win, a run won, a nemesis killed, 300 scrap at the end). The profile is `silence_profile.json` beside the save. Bot wins out of 16 per starter: Sentence 7, Edict 7, Penance 8, Ninth Sentence 3; Long Promise 8, Quorum 7, Free Trader 6, Common Cause 11. Mines came off the Penance kit: the bot hurt itself with them.
 3. **Fleet cap:** in as 3 / 5 / 6 by sector (`fleetCaps` in each run file). Phase 3 is in: 12 new hulls on existing art (sale and prize), prizes from elite, gate and nemesis wins at half hull, one hull for sale per field shipyard. With ships the bot won 33 and 38 of 40; enemy tuning went to 200/180 (Ascendancy) and 145/130 (Concord) for 19 and 17 of 40.
 4. **Chorus unlock:** after the first win (the spec), or open from the start.
 5. **Names:** every name here is a placeholder to keep or replace.

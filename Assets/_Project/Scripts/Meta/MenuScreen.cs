@@ -1,3 +1,5 @@
+using System.Linq;
+using Silence.Core.Run;
 using Silence.Data;
 using Silence.View;
 using TMPro;
@@ -134,7 +136,7 @@ namespace Silence.Meta
                 var content = ContentLoader.Load(id);
                 var f = content.Faction;
                 string faction = id;
-                var b = Ui.Btn(d, "", x, 120, 570, 640, () => { Game.AbandonRun(); Game.NewRun(seedValue, faction); });
+                var b = Ui.Btn(d, "", x, 120, 570, 640, () => ShowStarterPicker(seedValue, faction, 0, shade.gameObject));
                 var flag = Silence.Core.Battle.UnitLibrary.Get(f.FlagshipUnit);
                 var escort = Silence.Core.Battle.UnitLibrary.Get(f.EscortUnit);
                 // The flagship at twice size, on the same kind of well the battle screen puts ships in.
@@ -156,6 +158,65 @@ namespace Silence.Meta
                 Ui.Body(b.transform, fit, 16, 26, 548, 518, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
                 Ui.Stamp(b.transform, $"{cfg.StartOrdinals} {f.CrewName}   /   {cfg.StartDarts} {f.CraftName}   /   {content.Rewards.Count} cards to find" + (f.HasCouncil ? "   /   Council" : ""), 12, 26, 600, 518, 14, TextAlignmentOptions.Left, Skin.Brass);
                 x += 590;
+            }
+        }
+
+        /// <summary>
+        /// The flagship to take: three starter capitals dealt from those the profile has open, one deal again per run,
+        /// and the locked ones below with what opens each.
+        /// </summary>
+        void ShowStarterPicker(long seedValue, string faction, int reroll, GameObject under)
+        {
+            var content = ContentLoader.Load(faction);
+            var profile = Game.Profile;
+            var shade = Ui.Fill(root, "StarterShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.85f));
+            shade.raycastTarget = true;
+            const float w = 1500, h = 960;
+            var d = Ui.Plate(shade.transform, "Starters", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
+            Ui.Stamp(d, $"{content.Faction.Name} - seed {seedValue}", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Heading(d, "Choose your flagship", 32, 38, 48, 800, 36);
+            Ui.Btn(d, "Back", w - 190, 30, 150, 48, () => Destroy(shade.gameObject), 16);
+            var dealt = Unlocks.Deal(content, profile, seedValue, reroll);
+            float bw = 452, gap = 18, x0 = (w - (dealt.Count * bw + (dealt.Count - 1) * gap)) / 2f;
+            for (int i = 0; i < dealt.Count; i++)
+            {
+                var hull = dealt[i];
+                string id = hull.Id;
+                var b = Ui.Btn(d, "", x0 + i * (bw + gap), 116, bw, 640, () =>
+                {
+                    Game.AbandonRun();
+                    Game.NewRun(seedValue, faction, true, id);
+                });
+                var spec = Silence.Core.Battle.UnitLibrary.Get(hull.Unit);
+                var well = Ui.Well(b.transform, "Ship", 20, 20, bw - 40, 290);
+                well.raycastTarget = false;
+                var sprite = ArtLibrary.Instance.Sprite("iso_" + FieldBattle.Ship(spec, Silence.Core.Open.OpenSide.Player).Art + "_east");
+                if (sprite != null)
+                {
+                    float k = sprite.rect.width * 2f <= bw - 60 && sprite.rect.height * 2f <= 280 ? 2f : 1f;
+                    float sw = sprite.rect.width * k, sh = sprite.rect.height * k;
+                    Ui.Img(well.transform, "Art", sprite, Mathf.Round((bw - 40 - sw) / 2f), Mathf.Round((290 - sh) / 2f), sw, sh).raycastTarget = false;
+                }
+                Ui.Heading(b.transform, string.IsNullOrEmpty(hull.ShipName) ? hull.Name : hull.ShipName, 24, 22, 324, bw - 44, 30).raycastTarget = false;
+                Ui.Stamp(b.transform, $"{hull.Class} - {hull.Name}", 12, 24, 358, bw - 48, 14, TextAlignmentOptions.Left, Skin.Brass).raycastTarget = false;
+                Ui.Stamp(b.transform, $"Hull {spec.Hull}   Speed {(hull.Speed > 0 ? hull.Speed : spec.MaxSpeed * 2)}   Hardpoints {string.Join(" ", hull.Hardpoints)}" + (hull.Alone ? "   Starts alone" : ""), 12, 24, 380, bw - 48, 14, TextAlignmentOptions.Left, Skin.Dim).raycastTarget = false;
+                Ui.Body(b.transform, hull.Text, 16, 24, 406, bw - 48, 90, TextAlignmentOptions.TopLeft, Skin.Text).raycastTarget = false;
+                var arms = hull.Fit.Where(Fleet.IsItem).Select(c => FieldBattle.Version(Silence.Core.Battle.PaperCards.Get(c)).Name).ToList();
+                if (arms.Count == 0) arms = content.Config.StarterModules.SelectMany(m => content.Module(m).Cards).Where(Fleet.IsItem).Distinct().Select(c => FieldBattle.Version(Silence.Core.Battle.PaperCards.Get(c)).Name).ToList();
+                Ui.Stamp(b.transform, "Fitted", 12, 24, 506, 100, 14, TextAlignmentOptions.Left, Skin.BrassDark).raycastTarget = false;
+                Ui.Body(b.transform, string.Join(", ", arms), 16, 24, 526, bw - 48, 90, TextAlignmentOptions.TopLeft, Skin.Dim).raycastTarget = false;
+            }
+            var again = Ui.Btn(d, reroll == 0 ? "Deal again" : "Dealt again", (w - 260) / 2f, 772, 260, 48, () =>
+            {
+                Destroy(shade.gameObject);
+                ShowStarterPicker(seedValue, faction, reroll + 1, under);
+            }, 16);
+            again.interactable = reroll == 0 && Unlocks.Starters(content).Count(x => Unlocks.IsOpen(x, profile)) > dealt.Count;
+            var locked = Unlocks.Starters(content).Where(x => !Unlocks.IsOpen(x, profile)).ToList();
+            if (locked.Count > 0)
+            {
+                Ui.Stamp(d, $"Locked - {locked.Count}", 12, 60, 840, 300, 14, TextAlignmentOptions.Left, Skin.Faint);
+                Ui.Body(d, string.Join("   /   ", locked.Select(x => $"{x.Name}: {x.Unlock}")), 16, 60, 862, w - 120, 60, TextAlignmentOptions.TopLeft, Skin.Faint);
             }
         }
 

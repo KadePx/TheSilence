@@ -63,6 +63,8 @@ namespace Silence.Core.Run
                 if (!ship.Alive) continue;
                 var spec = UnitLibrary.Get(ship.Unit);
                 var s = Ship(spec, OpenSide.Player);
+                int hullSpeed = Fleet.HullOf(c, ship).Speed;
+                if (hullSpeed > 0) s.MaxSpeed = hullSpeed;
                 s.Name = ship.Name;
                 s.Slot = i;
                 s.MaxHull = ship.MaxHull;

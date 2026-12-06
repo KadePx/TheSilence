@@ -60,7 +60,7 @@ namespace Silence.Core.Run
                 {
                     // The plain player: says nothing, except at rank III where a grudge no longer matters and the extra command does.
                     // A healthy fleet meeting them again goads them into staying, to end it.
-                    bool goad = r.Nemesis.Meetings > 0 && r.Nemesis.Rank < 3 && r.Flagship.Hull * 10 >= r.Flagship.MaxHull * 8 && r.Escort.Alive;
+                    bool goad = r.Nemesis.Meetings > 0 && r.Nemesis.Rank < 3 && r.Flagship.Hull * 10 >= r.Flagship.MaxHull * 8 && (r.Escort == null || r.Escort.Alive);
                     int reply = c.HailReplies.FindIndex(x => x.Effect == (r.Nemesis.Rank >= 3 ? "fire" : goad ? "taunt" : "silence"));
                     if (reply < 0 || RunRules.ChooseHail(r, c, reply) != null) RunRules.ChooseHail(r, c, c.HailReplies.Count - 1);
                     break;
@@ -135,9 +135,9 @@ namespace Silence.Core.Run
                     RunRules.EnterNextSector(r, c, r.SectorRelics.Count > 0 ? 0 : -1);
                     break;
                 case RunPhase.Shipyard:
-                    if (!r.Escort.Alive) RunRules.RebuildEscort(r, c);
+                    if (r.Escort != null && !r.Escort.Alive) RunRules.RebuildEscort(r, c);
                     RunRules.Repair(r, c, RunRules.FlagshipIndex);
-                    if (r.Escort.Alive) RunRules.Repair(r, c, RunRules.EscortIndex);
+                    for (int s = 1; s < r.Ships.Count; s++) if (r.Ships[s].Alive) RunRules.Repair(r, c, s);
                     while (r.JunkCount() > 0 && RunRules.RemoveJunk(r, c) == null) { }
                     while (r.Darts < r.MaxDarts && r.Scrap >= c.Config.DartCost + 10 && RunRules.BuyDart(r, c) == null) { }
                     while (r.Officers.Any(o => o.Wounded) && r.Scrap >= c.Config.HealOfficerCost + 20 && RunRules.HealOfficer(r, c) == null) { }
@@ -157,7 +157,7 @@ namespace Silence.Core.Run
         static int RouteScore(RunState r, RunContent c, MapNode n)
         {
             var flag = r.Flagship;
-            bool hurt = flag.Hull * 10 < flag.MaxHull * 6 || !r.Escort.Alive || r.JunkCount() >= 2;
+            bool hurt = flag.Hull * 10 < flag.MaxHull * 6 || (r.Escort != null && !r.Escort.Alive) || r.JunkCount() >= 2;
             // A jump lane is worth its hull only when the race is being lost and the fleet can afford it.
             if (RunRules.IsJump(r, n.Id)) return !hurt && RunRules.ConcordAhead(r) ? 70 : 0;
             switch (n.Kind)

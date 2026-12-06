@@ -32,7 +32,7 @@ namespace Silence.Core.Run
 
         // ================================================================ new run
 
-        public static RunState NewRun(long seed, RunContent c)
+        public static RunState NewRun(long seed, RunContent c, string starter = null)
         {
             var cfg = c.Config;
             var r = new RunState
@@ -57,8 +57,32 @@ namespace Silence.Core.Run
                 r.Flagship.Hull += m.Hull;
             }
             r.Deck.AddRange(cfg.StarterCards);
+            // a starter capital other than the faction's own flagship: its hull, its weapons, and maybe no escort
+            var start = string.IsNullOrEmpty(starter) ? null : c.Hulls.Find(h => h.Id == starter && h.Starter);
+            if (start != null)
+            {
+                r.Starter = start.Id;
+                if (start.Unit != c.Faction.FlagshipUnit || start.Fit.Count > 0)
+                {
+                    var spec = UnitLibrary.Get(start.Unit);
+                    int extra = r.Flagship.MaxHull - flag.Hull; // what the modules add
+                    r.Flagship.Unit = start.Unit;
+                    r.Flagship.Name = string.IsNullOrEmpty(start.ShipName) ? start.Name : start.ShipName;
+                    r.Flagship.MaxHull = r.Flagship.Hull = spec.Hull + extra;
+                    r.Flagship.HullId = start.Id;
+                    r.Flagship.Fit = start.Hardpoints.Select(_ => -1).ToList();
+                }
+                if (start.Alone)
+                {
+                    r.Ships.RemoveAt(1);
+                    r.Deck.RemoveAll(d => d.Ship == 1);
+                }
+            }
             // the fleet's hulls and hold, for a field run (the hex board reads the deck)
             Fleet.Ensure(r, c);
+            if (start != null && r.Flagship.HullId == start.Id && start.Fit.Count > 0 && Fleet.Fitted(r).All(f => f.ship != FlagshipIndex))
+                for (int k = 0; k < start.Fit.Count && k < start.Hardpoints.Count; k++)
+                    if (Fleet.IsItem(start.Fit[k])) Fleet.Give(r, c, start.Fit[k], FlagshipIndex, k);
 
             r.Approval = c.Faction.StartApproval;
             foreach (string id in c.Faction.StarterOfficers) r.Officers.Add(new OfficerState { Id = c.Officer(id).Id });
@@ -1008,6 +1032,7 @@ namespace Silence.Core.Run
             bool killed = nemesisFight && !r.Nemesis.Alive;
             if (enc.Tier == 2)
             {
+                r.ElitesWon++;
                 // An elite carries something worth taking: one relic from the pool, never a commander's trophy.
                 // Two are offered and one is taken, so two runs through the same elite need not come out the same.
                 var pool = RelicPool(r, c);

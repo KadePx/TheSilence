@@ -383,6 +383,7 @@
   {
    "id": "long_promise",
    "name": "Long Promise",
+   "shipName": "Long Promise",
    "unit": "con_flagship",
    "class": "Carrier",
    "starter": true,
@@ -399,6 +400,70 @@
    ],
    "maneuvers": [
     "hard_about"
+   ]
+  },
+  {
+   "id": "quorum",
+   "name": "Quorum council cruiser",
+   "shipName": "Open Quorum",
+   "unit": "con_flagship",
+   "class": "Cruiser",
+   "starter": true,
+   "goal": "",
+   "unlock": "",
+   "alone": false,
+   "text": "Shields and repairs before guns: it outlasts what it cannot outshoot.",
+   "hardpoints": [
+    "L",
+    "M",
+    "S",
+    "S",
+    "X",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ],
+   "fit": [
+    "mass_driver",
+    "",
+    "deck_guns",
+    "outrider_guns",
+    "ring_shield",
+    "patch_crews",
+    ""
+   ]
+  },
+  {
+   "id": "free_trader",
+   "name": "Free Trader",
+   "shipName": "Fair Weather",
+   "unit": "carrier",
+   "class": "Carrier",
+   "starter": true,
+   "goal": "scrap300",
+   "unlock": "End a run holding 300 scrap",
+   "alone": false,
+   "text": "A converted hauler with plasma throwers behind the cargo doors and a wing in the hold.",
+   "hardpoints": [
+    "M",
+    "M",
+    "S",
+    "S",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ],
+   "fit": [
+    "launch_wing",
+    "ring_barrage",
+    "plasma_projector",
+    "",
+    "patch_crews",
+    ""
    ]
   },
   {
@@ -509,8 +574,8 @@
    "shipName": "Common Cause",
    "unit": "common_cause",
    "class": "Cruiser",
-   "starter": false,
-   "unlock": "",
+   "starter": true,
+   "unlock": "Defeat a nemesis commander",
    "text": "A gun-ring cruiser the Council voted for twice: once to build, once to arm.",
    "hardpoints": [
     "L",
@@ -526,15 +591,18 @@
    "fit": [
     "mass_driver",
     "ring_barrage",
-    "ion_lance",
+    "cutting_beam",
     "deck_guns",
     "ring_shield",
-    ""
+    "patch_crews"
    ],
    "sale": true,
    "price": 230,
    "prize": false,
-   "minSector": 3
+   "minSector": 3,
+   "goal": "nemesis",
+   "alone": false,
+   "speed": 3
   },
   {
    "id": "captured_cruiser",

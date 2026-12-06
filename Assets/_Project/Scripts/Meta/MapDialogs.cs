@@ -301,8 +301,10 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 int index = i;
                 if (!ship.Alive)
                 {
-                    Service(d, x, ref y, $"Rebuild {ship.Name}", "A new escort from the yard's own stock.", cfg.RebuildEscortCost,
-                        true, () => Shop(() => RunRules.RebuildEscort(run, content)));
+                    // the escort can be rebuilt; a ship that joined later is gone for good
+                    if (i == RunRules.EscortIndex)
+                        Service(d, x, ref y, $"Rebuild {ship.Name}", "A new escort from the yard's own stock.", cfg.RebuildEscortCost,
+                            true, () => Shop(() => RunRules.RebuildEscort(run, content)));
                     continue;
                 }
                 int missing = ship.MaxHull - ship.Hull;
@@ -456,8 +458,13 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
 
         // ---------------------------------------------------------------- run over
 
+        /// <summary>Hulls this run unlocked, shown on the run-over screen.</summary>
+        List<HullDef> unlockedNow = new List<HullDef>();
+
         void ShowRunOver()
         {
+            var opened = Game.RecordRun();
+            if (opened.Count > 0) unlockedNow = opened;
             var d = OpenDialog(1100, 760, 0.82f);
             bool won = run.Result == RunResult.Victory;
             string title = won ? "The Gate Is Yours" : run.Result == RunResult.Outpaced ? "Outpaced" : "The Fleet Is Lost";
@@ -509,12 +516,19 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 }
                 ry += 74;
             }
+            if (unlockedNow.Count > 0)
+            {
+                Ui.Stamp(d, "Unlocked", 12, 110, ry, 400, 14, TextAlignmentOptions.Left, Skin.BrassLight);
+                Ui.Body(d, string.Join("   /   ", unlockedNow.Select(h => $"{h.Name}, a new starter")), 16, 110, ry + 20, 880, 20, TextAlignmentOptions.TopLeft, Skin.BrassLight);
+                ry += 52;
+            }
             var told = run.Journal.Where(l => !l.StartsWith("Relic: ")).ToList();
             int keep = ry > 540 ? 2 : ry > 480 ? 3 : 4;
             var lines = told.Skip(System.Math.Max(0, told.Count - keep));
             Ui.Label(d, string.Join("\n", lines), Skin.Stencil, 12, Skin.Dim, 110, ry + 4, 880, 640 - ry - 8, TextAlignmentOptions.TopLeft).lineSpacing = 30f;
 
-            Ui.Btn(d, "New run", 250, 650, 280, 70, () => { long seed = Game.RandomSeed(); string faction = run.Faction; Game.AbandonRun(); Game.NewRun(seed, faction); }, 16);
+            // a new run starts at the menu, where the faction and the starter are chosen
+            Ui.Btn(d, "New run", 250, 650, 280, 70, () => { Game.AbandonRun(); Game.ToMenu(); }, 16);
             Ui.Btn(d, "Main menu", 570, 650, 280, 70, () => { Game.AbandonRun(); Game.ToMenu(); }, 16);
         }
     }

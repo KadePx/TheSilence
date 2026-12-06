@@ -257,6 +257,12 @@ namespace Silence.Core.Run
         public int BattleNumber;
 
         public int BattlesWon;
+        /// <summary>Elite fights won: an unlock goal.</summary>
+        public int ElitesWon;
+        /// <summary>The starter capital the run began with (a hull id; empty: the faction's own flagship).</summary>
+        public string Starter = "";
+        /// <summary>The finished run has been counted on the profile (<see cref="Unlocks.Record"/>).</summary>
+        public bool Recorded;
         public int TurnsFought;
         public int NodesVisited;
         public List<string> Journal = new List<string>();

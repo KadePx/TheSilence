@@ -399,6 +399,7 @@
   {
    "id": "sentence",
    "name": "Sentence-class lance cruiser",
+   "shipName": "Sixth Verdict",
    "unit": "flagship",
    "class": "Cruiser",
    "starter": true,
@@ -414,6 +415,68 @@
    ],
    "maneuvers": [
     "hard_about"
+   ]
+  },
+  {
+   "id": "edict",
+   "name": "Edict-class broadside cruiser",
+   "shipName": "Twelfth Edict",
+   "unit": "flagship",
+   "class": "Cruiser",
+   "starter": true,
+   "goal": "",
+   "unlock": "",
+   "alone": false,
+   "text": "Plasma batteries down both flanks: it fights side-on and sets what it hits on fire.",
+   "hardpoints": [
+    "M",
+    "M",
+    "M",
+    "S",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ],
+   "fit": [
+    "plasma_battery",
+    "broadside_battery",
+    "launch_darts",
+    "short_lance",
+    "vent_plasma",
+    ""
+   ]
+  },
+  {
+   "id": "penance",
+   "name": "Penance-class ordnance cruiser",
+   "shipName": "Quiet Penance",
+   "unit": "flagship",
+   "class": "Cruiser",
+   "starter": true,
+   "goal": "elite",
+   "unlock": "Win an elite fight",
+   "alone": false,
+   "text": "Torpedo decks and a dart hangar: it fights at a distance and lets the ordnance do the work.",
+   "hardpoints": [
+    "L",
+    "M",
+    "M",
+    "S",
+    "X",
+    "X"
+   ],
+   "maneuvers": [
+    "hard_about"
+   ],
+   "fit": [
+    "lance_volley",
+    "cluster_torpedo",
+    "launch_darts",
+    "seeker_salvo",
+    "vent_plasma",
+    ""
    ]
   },
   {
@@ -524,8 +587,8 @@
    "shipName": "Ninth Sentence",
    "unit": "ninth_sentence",
    "class": "Battleship",
-   "starter": false,
-   "unlock": "",
+   "starter": true,
+   "unlock": "Win a run as the Ascendancy",
    "text": "Three lances and a wall of ceramic. It turns like a cathedral.",
    "hardpoints": [
     "L",
@@ -536,11 +599,11 @@
     "X"
    ],
    "maneuvers": [
-    "come_about"
+    "hard_about"
    ],
    "fit": [
     "lance_volley",
-    "lance_volley",
+    "escort_guns",
     "broadside_battery",
     "broadside_battery",
     "vent_plasma",
@@ -549,7 +612,10 @@
    "sale": true,
    "price": 240,
    "prize": false,
-   "minSector": 3
+   "minSector": 3,
+   "goal": "win",
+   "alone": false,
+   "speed": 4
   },
   {
    "id": "captured_frigate",

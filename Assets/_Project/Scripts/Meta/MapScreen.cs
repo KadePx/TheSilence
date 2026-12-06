@@ -174,7 +174,8 @@ namespace Silence.Meta
             {
                 var ship = run.Ships[i];
                 bool flag = i == 0;
-                float h = !ship.Alive ? 66 : flag ? 78 + run.Modules.Count * 18 + 8 : 70;
+                // a field run's flagship is its hull and hardpoints (the fleet screen), not the old modules
+                float h = !ship.Alive ? 66 : flag && !run.Field ? 78 + run.Modules.Count * 18 + 8 : 70;
                 var card = Ui.Panel(fleetRoot, "Ship " + ship.Name, 0, y, FleetW, h);
                 var t = card.transform;
                 Ui.Heading(t, ship.Name, 16, 16, 12, 200, 20, TextAlignmentOptions.Left, ship.Alive ? Skin.Text : Skin.Faint);
@@ -189,7 +190,7 @@ namespace Silence.Meta
                 Ui.Stamp(t, "Hull", 12, 16, 43, 36, 14, TextAlignmentOptions.Left, Skin.Dim);
                 Ui.Bar(t, "Hull", 54, 40, 168, 18, frac, frac > 0.34f ? Skin.Good : Skin.Bad);
                 Ui.Number(t, $"{ship.Hull}/{ship.MaxHull}", 12, 224, 43, 62, 14, TextAlignmentOptions.Right);
-                if (!flag) continue;
+                if (!flag || run.Field) continue;
                 for (int slot = 0; slot < run.Modules.Count; slot++)
                 {
                     var m = content.Module(run.Modules[slot]);

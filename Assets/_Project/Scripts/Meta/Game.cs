@@ -27,6 +27,7 @@ namespace Silence.Meta
         static void ResetStatics()
         {
             Run = null;
+            profile = null;
             SaveFile = "silence_run.json";
             BattleLauncher.Clear();
             ContentLoader.Invalidate();
@@ -41,10 +42,54 @@ namespace Silence.Meta
 
         public static long RandomSeed() => Math.Abs(DateTime.UtcNow.Ticks % 1000000);
 
-        /// <param name="field">Fight this run's battles on the open field. False is the old hex board, which nothing in the game asks for any more.</param>
-        public static void NewRun(long seed, string faction = ContentLoader.Ascendancy, bool field = true)
+        /// <summary>The profile's file: beside the save, so a play-test's scratch save has a scratch profile too.</summary>
+        public static string ProfilePath => Path.Combine(Application.persistentDataPath,
+            SaveFile == "silence_run.json" ? "silence_profile.json" : Path.GetFileNameWithoutExtension(SaveFile) + "_profile.json");
+
+        static Profile profile;
+        static string profileFrom;
+
+        /// <summary>What carries over between runs: the hulls unlocked. Loaded on first use.</summary>
+        public static Profile Profile
         {
-            Run = RunRules.NewRun(seed, ContentLoader.Load(faction));
+            get
+            {
+                if (profile != null && profileFrom == ProfilePath) return profile;
+                profileFrom = ProfilePath;
+                profile = new Profile();
+                try
+                {
+                    if (File.Exists(profileFrom)) profile = JsonUtility.FromJson<Profile>(File.ReadAllText(profileFrom)) ?? new Profile();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"[Profile] could not load {profileFrom}: {e.Message}");
+                }
+                return profile;
+            }
+        }
+
+        public static void SaveProfile() => File.WriteAllText(ProfilePath, JsonUtility.ToJson(Profile, true));
+
+        /// <summary>Count the finished run on the profile (once) and save both. Returns the hulls it unlocked.</summary>
+        public static System.Collections.Generic.List<HullDef> RecordRun()
+        {
+            if (Run == null) return new System.Collections.Generic.List<HullDef>();
+            bool before = Run.Recorded;
+            var opened = Unlocks.Record(Run, Content, Profile);
+            if (!before && Run.Recorded)
+            {
+                SaveProfile();
+                Save();
+            }
+            return opened;
+        }
+
+        /// <param name="field">Fight this run's battles on the open field. False is the old hex board, which nothing in the game asks for any more.</param>
+        /// <param name="starter">The starter capital (a hull id), or null for the faction's own flagship.</param>
+        public static void NewRun(long seed, string faction = ContentLoader.Ascendancy, bool field = true, string starter = null)
+        {
+            Run = RunRules.NewRun(seed, ContentLoader.Load(faction), starter);
             Run.Field = field;
             Save();
             SceneManager.LoadScene(MapScene);

@@ -103,6 +103,12 @@ namespace Silence.Core.Run
         public bool Starter;
         /// <summary>What unlocks it, in words; empty when it is open from the start.</summary>
         public string Unlock = "";
+        /// <summary>The goal that unlocks it (<see cref="Unlocks.Met"/>); empty: open from the first run.</summary>
+        public string Goal = "";
+        /// <summary>As a starter, it begins the run alone, with no escort.</summary>
+        public bool Alone;
+        /// <summary>Its speed on the field in spans, where it differs from its unit's (0: the unit's).</summary>
+        public int Speed;
         /// <summary>What it comes with: one card per hardpoint, in order (empty: nothing there).</summary>
         public List<string> Fit = new List<string>();
         /// <summary>Shipyards sell it (at <see cref="Price"/> scrap, from <see cref="MinSector"/> on).</summary>
