@@ -398,8 +398,8 @@ namespace Silence.Core.Open
         /// <summary>Extra damage a ship in synapse does.</summary>
         public int SynapseBonus = 1;
 
-        /// <summary>Whether this side fields a Cantor (alive or lost): its ships live by synapse, and go Feral outside it.</summary>
-        public bool HasSynapse(OpenSide side) => Ships.Exists(s => s.Side == side && s.SynapseReach > 0);
+        /// <summary>Whether this side has a living Cantor: its ships live by synapse, and go Feral outside it. With the Cantor lost they are neither.</summary>
+        public bool HasSynapse(OpenSide side) => Ships.Exists(s => s.Alive && s.Side == side && s.SynapseReach > 0);
 
         /// <summary>A ship of a Chorus side that is not in synapse (a Cantor never is Feral; craft are not ships).</summary>
         public bool IsFeral(OpenShip s) => s != null && s.Alive && !s.IsCraft && s.SynapseReach == 0 && HasSynapse(s.Side) && !InSynapse(s);
@@ -718,7 +718,10 @@ namespace Silence.Core.Open
         public int HelmMax(OpenShip ship) => Math.Min(ship.MaxSpeed, ship.StartSpeed + SpeedStep);
 
         /// <summary>How far a ship of yours may move in a turn: a span for each point of its speed.</summary>
-        public static int MoveRange(OpenShip ship) => ship.MaxSpeed * OpenMath.Span / (ship.Snared > 0 ? 2 : 1);
+        public static int MoveRange(OpenShip ship) => FullRing(ship) / (ship.Snared > 0 ? 2 : 1);
+
+        /// <summary>A ship's whole ring, snared or not: what it must move to earn Evading.</summary>
+        public static int FullRing(OpenShip ship) => ship.MaxSpeed * OpenMath.Span;
 
         /// <summary>How far a ship of yours may turn from the way it last moved (or faced as the turn began).</summary>
         public static int FaceLimit(OpenShip ship) => Math.Min(180, ship.Agility + ship.FaceBonus);
@@ -762,7 +765,7 @@ namespace Silence.Core.Open
             ship.Speed = 0;
             // momentum: holding still steadies its guns for its next shots; a whole ring makes it harder to hit
             ship.MovedThisTurn = OpenMath.Dist(from, to);
-            ship.Evading = Momentum && ship.MovedThisTurn > 0 && ship.MovedThisTurn >= MoveRange(ship) - OpenMath.Span / 2 ? 1 : 0;
+            ship.Evading = Momentum && ship.MovedThisTurn > 0 && ship.MovedThisTurn >= FullRing(ship) - OpenMath.Span / 2 ? 1 : 0;
             if (to == from) return;
             ship.Pos = to;
             Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = to, Path = new[] { from, to } });
@@ -1028,8 +1031,8 @@ namespace Silence.Core.Open
         }
 
         /// <summary>
-        /// Guard: a ship on guard fires its heaviest gun (no action, no heat) at an enemy that has just moved into
-        /// its arc, range and sight. Each guard fires once. Called after every enemy move.
+        /// Guard: a ship on guard fires its heaviest gun that has not fired this turn (no action, no heat) at an enemy
+        /// that has just moved into its arc, range and sight. Each guard fires once. Called after every enemy move.
         /// </summary>
         public void CheckGuards(OpenShip mover)
         {
@@ -1037,13 +1040,15 @@ namespace Silence.Core.Open
             foreach (var g in Ships)
             {
                 if (!g.Alive || !g.Guarding || g.Side == mover.Side) continue;
-                OpenWeapon best = null;
+                OpenCard best = null;
                 foreach (var a in g.Abilities)
-                    if (a.Kind == OpenKind.Fire && !a.Weapon.Missile && Check(g, a.Weapon, mover) == Shot.Clear && (best == null || a.Weapon.Damage > best.Damage))
-                        best = a.Weapon;
+                    if (a.Kind == OpenKind.Fire && !a.Weapon.Missile && a.Wait == 0 && Check(g, a.Weapon, mover) == Shot.Clear && (best == null || a.Weapon.Damage > best.Weapon.Damage))
+                        best = a;
                 if (best == null) continue;
                 g.Guarding = false;
-                Hit(g.Pos, g.Id, best.Damage, "Guard: " + best.Name, mover, false, best.Source, false, best);
+                best.Wait = 1; // that gun has fired this turn
+                var gun = best.Weapon;
+                Hit(g.Pos, g.Id, gun.Damage, "Guard: " + gun.Name, mover, false, gun.Source, false, gun);
                 if (!mover.Alive) return;
             }
         }
@@ -1066,7 +1071,7 @@ namespace Silence.Core.Open
             foreach (var s in Ships)
             {
                 s.HitsTaken = 0;
-                if (s.Side == OpenSide.Player && !s.IsCraft) s.Evading = Momentum && s.MovedThisTurn > 0 && s.MovedThisTurn >= MoveRange(s) - OpenMath.Span / 2 ? 1 + Perks.Evading : 0;
+                if (s.Side == OpenSide.Player && !s.IsCraft) s.Evading = Momentum && s.MovedThisTurn > 0 && s.MovedThisTurn >= FullRing(s) - OpenMath.Span / 2 ? 1 + Perks.Evading : 0;
             }
             // by index: a carrier's launch adds ships to the list
             for (int i = 0, count = Ships.Count; i < count; i++)
@@ -1085,10 +1090,12 @@ namespace Silence.Core.Open
             foreach (var s in Ships)
                 if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft)
                 {
-                    if (s.Hushed > 0)
+                    if (s.Hushed > 0 || s.StunnedThroughTurn >= Turn)
                     {
-                        s.Hushed--;
-                        s.MovedThisTurn = 0;
+                        // hushed, or idled by a boarding party: it holds still, held rather than steadied, and loses its evasion
+                        if (s.Hushed > 0) s.Hushed--;
+                        s.MovedThisTurn = 1;
+                        s.Evading = 0;
                         facings.Add((s, s.Heading));
                     }
                     else facings.Add((s, OpenAi.Manoeuvre(this, s)));
@@ -1449,7 +1456,7 @@ namespace Silence.Core.Open
                 damage += r.Focus;
             }
             if (target.Marked > 0) damage += MarkBonus;
-            if (shooter != null && !shooter.IsCraft && InSynapse(shooter)) damage += SynapseBonus;
+            if (shooter != null && !shooter.IsCraft && !shooter.Feral && InSynapse(shooter)) damage += SynapseBonus; // a Feral ship that wanders back in has no bond yet
             if (mine && target.Burning > 0) damage += Perks.BurningBonus;
             if (mine && target.Ionised > 0) damage += Perks.IonisedBonus;
             if (shooter != null && shooter.Side == OpenSide.Enemy && shooter.Ionised > 0) damage -= 1;
@@ -1497,7 +1504,7 @@ namespace Silence.Core.Open
             if (target.Alive && weapon != null && weapon.Snare && !target.IsCraft) Snare(target);
             if (target.Alive && weapon != null && weapon.Stacks > 0)
             {
-                // what the shot leaves behind: plasma that got past the shields sets a fire, ion always takes hold.
+                // what the shot leaves behind: plasma that got past the shields sets a fire, ion takes hold if it stripped a shield.
                 // Your relics add to what you leave on them and take from what they leave on you.
                 var shooter = Get(fromId);
                 bool mine = shooter != null && shooter.Side == OpenSide.Player && target.Side == OpenSide.Enemy;
@@ -1517,7 +1524,7 @@ namespace Silence.Core.Open
                 }
                 if (weapon.Type == OpenDamage.Ion)
                 {
-                    int stacks = Math.Max(0, weapon.Stacks + (mine ? Perks.IonStacks : 0) - ward);
+                    int stacks = r.Absorbed > 0 ? Math.Max(0, weapon.Stacks + (mine ? Perks.IonStacks : 0) - ward) : 0;
                     target.Ionised += stacks;
                     if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Ionised, Text = $"IONISED {target.Ionised}" });
                     if (mine && Perks.IonMarks > 0)

@@ -203,7 +203,7 @@ namespace Silence.Core.Run
             {
                 r.Edict.Verdict = 2;
                 r.Ordinals = Math.Max(0, r.Ordinals - c.Config.EdictPenaltyOrdinals);
-                r.Deck.Add(new DeckCard("inquisitor_aboard", -1));
+                if (!r.Field) r.Deck.Add(new DeckCard("inquisitor_aboard", -1)); // junk: a field run collects none
                 r.Journal.Add($"The Edict was broken: {e.Name}. An Inquisitor has come aboard to find out why.");
             }
         }
@@ -1514,6 +1514,7 @@ namespace Silence.Core.Run
                         break;
                     }
                     case OutcomeKind.AddJunk:
+                        if (r.Field) break; // junk is never drawn on the field, so a field run collects none
                         for (int i = 0; i < Math.Max(1, o.Amount); i++) r.Deck.Add(new DeckCard(o.Id, -1));
                         effects.Add($"{PaperCards.Get(o.Id).Name} added to the deck");
                         break;

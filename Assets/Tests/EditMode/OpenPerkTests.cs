@@ -38,10 +38,12 @@ namespace Silence.Tests
             b.Start();
             b.Hit(flag, Weapon(3, OpenDamage.Plasma, 2), target);
             Assert.AreEqual(3, target.Burning, "2 and 1 more");
+            for (int i = 0; i < 4; i++) target.ShieldArcs[i] = 4; // ion takes hold only where it strips a shield
             b.Hit(flag, Weapon(3, OpenDamage.Ion, 2), target);
             Assert.AreEqual(3, target.Ionised, "2 and 1 more");
             b.Hit(target, Weapon(12, OpenDamage.Plasma, 2), flag);
             Assert.AreEqual(2, flag.Burning, "the enemy's fire is as it was");
+            for (int i = 0; i < 4; i++) flag.ShieldArcs[i] = 4;
             b.Hit(target, Weapon(3, OpenDamage.Ion, 2), flag);
             Assert.AreEqual(2, flag.Ionised);
         }

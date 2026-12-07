@@ -969,7 +969,7 @@ namespace Silence.View
 
             Ui.Btn(d, "3  Lance Patrol - the Concord", 60, 446, 370, 70, () => { skirmishSeed++; previousSkirmish = null; StartSkirmish(3, false); }, 16);
             Ui.Body(d, "Fly the trimaran Long Promise and her Outrider against an Ascendancy lance-cruiser, a Blade and darts. A mass driver, gunship wings, and crews that mend.",
-                16, 454, 450, 370, 80, TextAlignmentOptions.TopLeft, Skin.Dim);
+                16, 64, 522, 370, 66, TextAlignmentOptions.TopLeft, Skin.Dim);
 
             Ui.Btn(d, "Tutorial", 60, 590, 370, 54, StartTutorial, 16);
             if (Application.CanStreamedLevelBeLoaded("Menu"))

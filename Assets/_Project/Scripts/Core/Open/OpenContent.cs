@@ -102,7 +102,7 @@ namespace Silence.Core.Open
         public static OpenCard Guard() => new OpenCard
         {
             Art = "flak_lattice", Name = "Guard", Kind = OpenKind.Guard, Type = CardType.Defense, Cost = 1,
-            Text = "Spend the actions left: fire the heaviest gun at the first enemy that moves into its arc, or shoot down a salvo aimed at this ship.",
+            Text = "Spend the actions left: fire the heaviest gun that has not fired this turn at the first enemy that moves into its arc, or shoot down a salvo aimed at this ship.",
         };
 
         public static OpenCard DeckGuns() => new OpenCard
@@ -199,8 +199,8 @@ namespace Silence.Core.Open
         public static OpenCard AcidSpit() => new OpenCard
         {
             Art = "acid_spit", Name = "Acid Spit", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
-            Weapon = new OpenWeapon { Name = "Acid Spit", Fore = true, Sides = true, Range = 12000, Damage = 3, Type = OpenDamage.Acid, Stacks = 1, Source = "other" },
-            Text = "3 dmg, fore or side arcs, range 12. Past its shields, the target is Corroded 1. +1 Heat.",
+            Weapon = new OpenWeapon { Name = "Acid Spit", Fore = true, Sides = true, Range = 12000, Damage = 4, Type = OpenDamage.Acid, Stacks = 1, Source = "other" },
+            Text = "4 dmg, fore or side arcs, range 12. Past its shields, the target is Corroded 1. +1 Heat.",
         };
 
         public static OpenCard AcidMaw() => new OpenCard

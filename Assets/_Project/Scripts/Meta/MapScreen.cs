@@ -37,6 +37,7 @@ namespace Silence.Meta
             Gloss.Rival = content.Faction.RivalName;
             Gloss.Crew = content.Faction.CrewName;
             Gloss.Craft = content.Faction.CraftName;
+            Gloss.ArtPrefix = content.Faction.Id == ContentLoader.Ascendancy ? "" : content.Faction.Id.Substring(0, 3) + "_";
 
             var cam = Camera.main;
             if (cam != null) cam.backgroundColor = Skin.Ink;
@@ -146,7 +147,7 @@ namespace Silence.Meta
             var f = content.Faction;
             Ui.Heading(topRoot, f.SectorInfo(run.Sector).Name, 16, 28, 18, 520, 20);
             float x = 560;
-            x = Resource(x, "res_scrap", Cap(content.Faction.ScrapName), run.Scrap.ToString(), Skin.Brass);
+            x = Resource(x, ScrapIcon, Cap(content.Faction.ScrapName), run.Scrap.ToString(), Skin.Brass);
             x = Resource(x, CrewIcon, f.CrewName, $"{run.Ordinals}/{run.MaxOrdinals}", Skin.Cyan);
             x = Resource(x, CraftIcon, Cap(f.CraftName), $"{run.Darts}/{run.MaxDarts}", Skin.Text);
             // junk is not drawn on the field, so a field run has nothing to count
@@ -301,7 +302,7 @@ namespace Silence.Meta
             switch (n.Kind)
             {
                 case NodeKind.Event: return "<color=#c9a24a>EVENT</color>  Something in the dark. A choice, not a fight - usually.";
-                case NodeKind.Shipyard: return $"<color=#c9a24a>{content.Faction.YardName.ToUpperInvariant()}</color>  Repair, clear junk, buy cards, refit a module. Every service costs time.";
+                case NodeKind.Shipyard: return $"<color=#c9a24a>{content.Faction.YardName.ToUpperInvariant()}</color>  {(run.Field ? "Repair, buy abilities and ships, refit a module" : "Repair, clear junk, buy cards, refit a module")}. Every service costs time.";
                 case NodeKind.Nemesis:
                     return NemesisHere(n) ? "<color=#d9573f>NEMESIS</color>  " + NemesisSummary() : "<color=#8a90a0>The commander who waited here has moved on.</color>";
                 default:
@@ -322,7 +323,7 @@ namespace Silence.Meta
             string text = System.Text.RegularExpressions.Regex.Replace(Describe(n), @"^<color=#\w+>[^<]*</color>\s*", "");
             switch (n.Kind)
             {
-                case NodeKind.Battle: text += "\n\nWin for scrap and one card out of three, or field repairs instead."; break;
+                case NodeKind.Battle: text += $"\n\nWin for {Scrap} and one {(run.Field ? "ability" : "card")} out of three, or field repairs instead."; break;
                 case NodeKind.Elite: text += "\n\nA harder fight: one more card on offer, and two relics to choose between."; break;
                 case NodeKind.Boss: text += "\n\nThe gate out of this sector. If the " + content.Faction.RivalName + " fleet is ahead of you when you arrive, the guard is reinforced. Running out the clock here loses the race."; break;
                 case NodeKind.Event: text += "\n\nEach choice shows what it costs and gives before you take it."; break;
@@ -496,14 +497,21 @@ namespace Silence.Meta
             return Ui.Plate(overlay, "Dialog", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
         }
 
+        /// <summary>The first of these sprites that exists (a hull with no card picture of its own borrows the flagship's).</summary>
+        static string FirstArt(params string[] names)
+        {
+            foreach (var n in names) if (ArtLibrary.Instance.Sprite(n) != null) return n;
+            return names[names.Length - 1];
+        }
+
         CardView MakeCard(Transform parent, DeckCard card, float centreX, float bottomY, float scale = 1f)
         {
             var def = PaperCards.Get(card.Card);
             string source = card.Ship >= 0 && card.Ship < run.Ships.Count ? run.Ships[card.Ship].Name : "";
             string ship = UnitLibrary.Get(card.Ship >= 0 && card.Ship < run.Ships.Count ? run.Ships[card.Ship].Unit : content.Faction.FlagshipUnit).Id;
             string art = def.IsJunk ? (def.Id == "fire_on_deck" ? "status_fire" : "status_warning")
-                : def.Type == CardType.Hangar ? UnitLibrary.Get(content.Faction.CraftUnit).Id + "_E"
-                : ArtLibrary.Instance.Sprite(ship + "_E128") != null ? ship + "_E128" : ship + "_E";
+                : def.Type == CardType.Hangar ? FirstArt(UnitLibrary.Get(content.Faction.CraftUnit).Id + "_E", UnitLibrary.Get(content.Faction.FlagshipUnit).Id + "_E")
+                : FirstArt(ship + "_E128", ship + "_E", UnitLibrary.Get(content.Faction.FlagshipUnit).Id + "_E128", UnitLibrary.Get(content.Faction.FlagshipUnit).Id + "_E");
             // on the field a card plays as an ability or order: show that, with its cost in actions or command
             var field = run.Field ? Silence.Core.Run.FieldBattle.Version(run, card) : null;
             var view = field != null ? CardView.Create(parent, def, source, art, field.Cost, field.Text, normalCost: field.Cost) : CardView.Create(parent, def, source, art, def.Cost);

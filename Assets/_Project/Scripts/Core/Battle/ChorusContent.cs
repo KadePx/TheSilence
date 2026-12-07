@@ -43,7 +43,7 @@ namespace Silence.Core.Battle
             Effects = new Effect[] { new AttackEffect { Damage = damage, Arcs = arcs, Range = range, Heat = heat } },
         };
 
-        public static readonly CardDef AcidSpit = Weapon("acid_spit", "Acid Spit", 3, Arc.Fore | Sides, 3, 1);
+        public static readonly CardDef AcidSpit = Weapon("acid_spit", "Acid Spit", 4, Arc.Fore | Sides, 3, 1);
         public static readonly CardDef AcidMaw = Weapon("acid_maw", "Acid Maw", 6, Arc.Fore, 2, 2);
         public static readonly CardDef BileLance = Weapon("bile_lance", "Bile Lance", 7, Arc.Fore, 4, 3, 2);
 

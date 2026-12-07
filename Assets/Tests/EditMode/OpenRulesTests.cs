@@ -325,7 +325,7 @@ namespace Silence.Tests
             var res = FieldBattle.Result(b, r);
             Assert.AreEqual(r.Ordinals - 3, res.Ordinals);
             Assert.AreEqual(3, res.OrdinalsExpended);
-            CollectionAssert.Contains(res.Junk, "hull_breach");
+            CollectionAssert.IsEmpty(res.Junk, "junk is never drawn on the field, so a field run collects none");
         }
     }
 }

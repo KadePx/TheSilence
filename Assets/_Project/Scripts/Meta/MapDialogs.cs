@@ -119,7 +119,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             Ui.Stamp(d, "After action", 14, 40, 26, 400, 20, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Heading(d, "Salvage", 32, 38, 50, 560, 40);
             Ui.Body(d, offer.Note, 16, 40, 104, 960, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
-            Ui.Art(d, "res_scrap", 640, 40, 1f);
+            Ui.Art(d, ScrapIcon, 640, 40, 1f);
             Ui.Number(d, $"+{offer.Scrap} {Scrap}", 24, 700, 52, 200, 24, TextAlignmentOptions.Left, Skin.Brass);
             if (offer.Ordinals > 0)
             {
@@ -278,7 +278,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             string id = p.Kind == "module" ? content.Module(p.Id).Cards.FirstOrDefault() : p.Id;
             if (id == null) return null;
             var v = FieldBattle.Version(PaperCards.Get(id));
-            return ArtLibrary.Instance.Sprite("card_" + (v != null ? v.Art : id));
+            return ArtLibrary.Instance.Sprite(Skin.CardArt(v != null ? v.Art : id));
         }
 
         // ---------------------------------------------------------------- shipyard
@@ -289,13 +289,13 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             var shop = run.Shop;
             var d = OpenDialog(1760, 960, 0.6f, "shipyard_bg");
             Ui.Stamp(d, content.Faction.YardName, 14, 40, 24, 400, 20, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, "Drydock", 32, 38, 48, 500, 40);
-            Ui.Art(d, "res_scrap", 1080, 30, 1f);
+            Ui.Heading(d, content.Faction.YardTitle, 32, 38, 48, 500, 40);
+            Ui.Art(d, ScrapIcon, 1080, 30, 1f);
             Ui.Number(d, $"{run.Scrap} {Scrap}", 24, 1136, 42, 260, 24, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Body(d, $"Every service keeps you in dock: the rivals gain {cfg.ShipyardDelayPerPurchase / 10f:0.0} node per purchase. Services bought: {shop.Purchases}.",
                 16, 560, 96, 800, 24, TextAlignmentOptions.TopLeft, Skin.Dim);
             if (!string.IsNullOrEmpty(notice)) Ui.Body(d, $"<color=#f0a040>{notice}</color>", 18, 40, 96, 500, 26);
-            Ui.Btn(d, "Leave dock", 1460, 26, 260, 66, LeaveShipyard, 16);
+            Ui.Btn(d, content.Faction.LeaveYard, 1460, 26, 260, 66, LeaveShipyard, 16);
 
             // ---- services
             float x = 40, y = 140;
@@ -328,7 +328,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             string craft = fct.CraftName.TrimEnd('s');
             Service(d, x, ref y, $"Load a {craft}", $"{Cap(fct.CraftName)} aboard {run.Darts}/{run.MaxDarts}. Takes no dock time.", cfg.DartCost,
                 run.Darts < run.MaxDarts, () => Shop(() => RunRules.BuyDart(run, content)));
-            Service(d, x, ref y, fct.HasCouncil ? $"Sign on {cfg.OrdinalsPerPurchase} crew" : $"Decant {cfg.OrdinalsPerPurchase} Ordinals", $"{fct.CrewName} {run.Ordinals}/{run.MaxOrdinals}.", cfg.OrdinalCost * cfg.OrdinalsPerPurchase,
+            Service(d, x, ref y, fct.HasCouncil ? $"Sign on {cfg.OrdinalsPerPurchase} crew" : $"{fct.CrewVerb} {cfg.OrdinalsPerPurchase} {fct.CrewName}", $"{fct.CrewName} {run.Ordinals}/{run.MaxOrdinals}.", cfg.OrdinalCost * cfg.OrdinalsPerPurchase,
                 run.Ordinals < run.MaxOrdinals, () => Shop(() => RunRules.BuyOrdinals(run, content)));
             if (run.Officers.Count > 0)
             {
@@ -458,8 +458,11 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             Ui.Heading(row.transform, title, 16, 16, 14, 340, 20, TextAlignmentOptions.Left, available ? Skin.Text : Skin.Faint);
             Ui.Stamp(row.transform, detail, 12, 16, 42, 340, 30, TextAlignmentOptions.TopLeft, Skin.Dim);
             Tip.On(row, title, () => detail + "\n\n" + Gloss.Legend(title + ". " + detail + " " + Scrap));
-            var b = Ui.Btn(row.transform, $"{cost} {Scrap}", 364, 18, 140, 48, onClick, 16);
-            b.interactable = available && run.Scrap >= cost && cost > 0;
+            if (cost > 0 || available)
+            {
+                var b = Ui.Btn(row.transform, $"{cost} {Scrap}", 364, 18, 140, 48, onClick, 16);
+                b.interactable = available && run.Scrap >= cost && cost > 0;
+            }
             y += 92;
         }
 

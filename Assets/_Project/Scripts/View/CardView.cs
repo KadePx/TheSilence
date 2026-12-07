@@ -48,7 +48,7 @@ namespace Silence.View
             var art = Data.ArtLibrary.Instance.Sprite(artSprite);
             // What the card does, drawn as an action: a lance firing, a hull being patched. It sits in front of the
             // part of the ship the card comes from, which is dimmed to a backdrop in the colour of the card's type.
-            var action = Data.ArtLibrary.Instance.Sprite("card_" + def.Id);
+            var action = Data.ArtLibrary.Instance.Sprite(Skin.CardArt(def.Id));
             if (action != null && junk) art = null;
             if (art != null)
             {

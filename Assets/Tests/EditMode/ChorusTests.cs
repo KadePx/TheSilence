@@ -187,6 +187,17 @@ namespace Silence.Tests
             Assert.AreEqual("Shipyard", asc.Faction.YardName);
         }
         [Test]
+        public void TheChorusDockSpeaksInItsOwnWords()
+        {
+            var c = ContentLoader.Load(ContentLoader.Chorus).Faction;
+            Assert.AreEqual("Budding Chamber", c.YardTitle);
+            Assert.AreEqual("Grow", c.CrewVerb);
+            Assert.AreNotEqual("Leave dock", c.LeaveYard);
+            var asc = ContentLoader.Load(ContentLoader.Ascendancy).Faction;
+            Assert.AreEqual("Drydock", asc.YardTitle);
+            Assert.AreEqual("Decant", asc.CrewVerb);
+        }
+        [Test]
         public void AHarpoonSnaresTheTargetToHalfItsRingAndShortensItsTrack()
         {
             var b = Duel(out var flag, out var target, 7000, 0);
@@ -238,6 +249,106 @@ namespace Silence.Tests
                 Assert.AreEqual(Fleet.Medium, Fleet.SizeOf(id), id);
                 Assert.IsNotNull(FieldBattle.Ability(Silence.Core.Battle.PaperCards.Get(id)), id + " has a field version");
             }
+        }
+
+        static OpenShip Bud(string name) => new OpenShip { Name = name, Side = OpenSide.Player, Radius = 500, Hull = 16, MaxHull = 16, MaxSpeed = 6, Armor = new[] { 0, 0, 0, 0 } };
+
+        [Test]
+        public void AcidSpitDoesFour()
+        {
+            var b = Duel(out var flag, out var target, 6000, 0);
+            var spit = b.Grant(flag, OpenContent.AcidSpit());
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, spit, OpenChoice.At(target.Id)));
+            Assert.AreEqual(26, target.Hull);
+            Assert.AreEqual(1, target.Corroded);
+        }
+
+        [Test]
+        public void AFeralShipThatMovesIntoSynapseGetsNoSynapseBonus()
+        {
+            var b = Duel(out var flag, out var target, 6000, 0);
+            flag.SynapseReach = 10000;
+            var near = b.Add(Bud("Near"), 0, 6000, 0, 0);
+            var away = b.Add(Bud("Away"), -20000, -18000, 0, 0);
+            b.Start();
+            Assert.IsTrue(away.Feral);
+            away.Pos = new Vec(0, -6000); // it moves back into synapse
+            Assert.IsTrue(b.InSynapse(away));
+            var guns = new OpenWeapon { Name = "Guns", Fore = true, Sides = true, Aft = true, Range = 40000, Damage = 4 };
+            Assert.AreEqual(4, b.Resolve(away.Pos, away, 4, target, "guns", false, guns).Hull, "Feral this turn: no bond, no bonus");
+            Assert.AreEqual(5, b.Resolve(near.Pos, near, 4, target, "guns", false, guns).Hull);
+        }
+
+        [Test]
+        public void LosingTheCantorGivesNoShipAnActionMore()
+        {
+            var b = Duel(out var flag, out var target, 6000, 0);
+            var cantor = b.Add(Bud("Cantor"), 0, 3000, 0, 0);
+            cantor.SynapseReach = 10000;
+            var away = b.Add(Bud("Away"), -20000, -18000, 0, 0);
+            b.Start();
+            Assert.IsTrue(away.Feral);
+            Assert.AreEqual(away.MaxAP + 1, away.AP);
+            cantor.Hull = 0;
+            b.EndTurn();
+            Assert.AreEqual(OpenOutcome.Ongoing, b.Outcome);
+            Assert.IsFalse(away.Feral, "with the Cantor lost no ship goes Feral");
+            Assert.AreEqual(away.MaxAP, away.AP, "so no ship has an action more");
+            Assert.IsFalse(flag.Feral);
+            Assert.AreEqual(flag.MaxAP, flag.AP);
+        }
+
+        [Test]
+        public void TheBotSingsWhenTwoEnemiesAreInReach()
+        {
+            var b = Duel(out var flag, out var target, 6000, 0);
+            flag.MaxSpeed = 0;
+            b.Grant(flag, OpenContent.SongPulse());
+            b.Add(Sitter(0), 5000, 3000, 180, 0);
+            b.Start();
+            OpenBot.PlayTurn(b);
+            Assert.AreEqual(2, b.Log.Count(e => e.Kind == OpenEventKind.Boost && e.Text == "HUSHED"), "both are hushed");
+
+            var one = Duel(out var flag1, out _, 6000, 0);
+            flag1.MaxSpeed = 0;
+            one.Grant(flag1, OpenContent.SongPulse());
+            one.Start();
+            OpenBot.PlayTurn(one);
+            Assert.IsFalse(one.Log.Any(e => e.Kind == OpenEventKind.Boost && e.Text == "HUSHED"), "one is not worth the song");
+        }
+
+        [Test]
+        public void TheBotKeepsChorusEscortsInSynapse()
+        {
+            var b = new OpenBattle(1) { RangeBands = false, FocusFire = false, Momentum = false };
+            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            flag.SynapseReach = 10000;
+            flag.MaxSpeed = 0;
+            var bud = b.Add(Bud("Bud"), 0, 5000, 90, 0);
+            b.Add(Sitter(0), 0, 40000, 270, 0);
+            b.Start();
+            Assert.IsTrue(b.InSynapse(bud));
+            OpenBot.PlayTurn(b);
+            Assert.AreNotEqual(new Vec(0, 5000), bud.Pos, "it closes on the enemy");
+            Assert.IsTrue(b.InSynapse(bud), "but not out of its Cantor's reach");
+        }
+
+        [Test]
+        public void AChorusRunMeetsIonFromAscendancyFleetsAndPlasmaFromConcordOnes()
+        {
+            var c = ContentLoader.Load(ContentLoader.Chorus);
+            var asc = c.Encounters.First(e => e.Id == "asc_picket");
+            var con = c.Encounters.First(e => e.Id.StartsWith("cho_con_"));
+            Assert.AreEqual("ascendancy", FieldBattle.FleetOf(c, asc, "chorus"));
+            Assert.AreEqual("concord", FieldBattle.FleetOf(c, con, "chorus"));
+            Assert.AreEqual(OpenDamage.Ion, FieldBattle.Signature(FieldBattle.FleetOf(c, asc, "chorus"), 2, false).Type);
+            Assert.AreEqual(OpenDamage.Plasma, FieldBattle.Signature(FieldBattle.FleetOf(c, con, "chorus"), 2, false).Type);
+            // the other runs meet what they always met
+            var ascRun = ContentLoader.Load();
+            Assert.AreEqual("concord", FieldBattle.FleetOf(ascRun, ascRun.Encounters.First(e => e.Tier == 2), "ascendancy"));
+            var conRun = ContentLoader.Load(ContentLoader.Concord);
+            Assert.AreEqual("ascendancy", FieldBattle.FleetOf(conRun, conRun.Encounters.First(e => e.Tier == 2), "concord"));
         }
     }
 }

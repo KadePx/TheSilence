@@ -98,6 +98,37 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void AFieldBattleLeavesNoJunkInTheDeck()
+        {
+            var c = ContentLoader.Load();
+            var r = AtFirstBattle(c);
+            r.Deck.Add(new DeckCard("fire_on_deck", -1));
+            var b = FieldBattle.Build(r, c);
+            b.Start();
+            b.Junk.Add("hull_breach");
+            foreach (var e in b.Ships.Where(s => s.Side == OpenSide.Enemy)) e.Hull = 0;
+            b.EndTurn();
+            RunRules.FinishBattle(r, c, FieldBattle.Result(b, r));
+            Assert.AreEqual(0, r.JunkCount(), "junk is never drawn on the field, so a field run carries none");
+        }
+
+        [Test]
+        public void AFieldRunTakesNoJunkFromAnEvent()
+        {
+            var c = ContentLoader.Load();
+            var ev = c.Events.First(e => e.Choices.Any(ch => ch.Outcomes.Any(o => o.Kind == OutcomeKind.AddJunk)));
+            int pick = ev.Choices.FindIndex(ch => ch.Outcomes.Any(o => o.Kind == OutcomeKind.AddJunk));
+            var r = RunRules.NewRun(5, c);
+            r.Field = true;
+            r.Phase = RunPhase.Event;
+            r.EventId = ev.Id;
+            r.Scrap = 999;
+            int before = r.JunkCount();
+            Assert.IsNull(RunRules.ChooseEvent(r, c, pick));
+            Assert.AreEqual(before, r.JunkCount(), ev.Id);
+        }
+
+        [Test]
         public void TheResultCarriesHullAndLossesBackIntoTheRun()
         {
             var c = ContentLoader.Load();

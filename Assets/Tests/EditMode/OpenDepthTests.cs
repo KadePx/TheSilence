@@ -377,13 +377,15 @@ namespace Silence.Tests
             Assert.IsNull(Silence.Core.Run.FieldBattle.Signature("ascendancy", 0, false));
             Assert.IsNull(Silence.Core.Run.FieldBattle.Signature("concord", 1, false));
             Assert.IsNull(Silence.Core.Run.FieldBattle.Signature("concord", 4, false), "a convoy is not an elite");
-            var elite = Silence.Core.Run.FieldBattle.Signature("ascendancy", 2, false);
-            Assert.AreEqual(OpenDamage.Plasma, elite.Type, "the Concord's guns throw plasma at an Ascendancy fleet");
+            var elite = Silence.Core.Run.FieldBattle.Signature("concord", 2, false);
+            Assert.AreEqual(OpenDamage.Plasma, elite.Type, "the Concord's guns throw plasma");
             Assert.AreEqual(2, elite.Stacks);
-            var gate = Silence.Core.Run.FieldBattle.Signature("concord", 3, false);
-            Assert.AreEqual(OpenDamage.Ion, gate.Type, "the Ascendancy's lances carry ion against a Concord fleet");
-            Assert.AreEqual(3, gate.Stacks, "a gate leaves one more than an elite");
-            Assert.AreEqual(3, Silence.Core.Run.FieldBattle.Signature("ascendancy", 1, true).Stacks, "a nemesis too, whatever the node");
+            Assert.AreEqual(3, Silence.Core.Run.FieldBattle.Signature("concord", 3, false).Stacks, "a gate leaves one more than an elite");
+            var gate = Silence.Core.Run.FieldBattle.Signature("ascendancy", 3, false);
+            Assert.AreEqual(OpenDamage.Ion, gate.Type, "the Ascendancy's lances carry ion");
+            Assert.AreEqual(2, gate.Stacks, "ion: 2 at a gate");
+            Assert.AreEqual(1, Silence.Core.Run.FieldBattle.Signature("ascendancy", 2, false).Stacks, "and 1 at an elite");
+            Assert.AreEqual(2, Silence.Core.Run.FieldBattle.Signature("ascendancy", 1, true).Stacks, "a nemesis as a gate, whatever the node");
         }
 
         [Test]
@@ -455,6 +457,121 @@ namespace Silence.Tests
             Assert.IsNull(Silence.Core.Run.RunRules.Travel(r, c, Silence.Core.Run.RunRules.Choices(r)[0].Id));
             var plain = Silence.Core.Run.FieldBattle.Build(r, c);
             Assert.IsFalse(plain.Ships.Any(s => s.Spotter > 0 || s.FlakReach > 0), "an ordinary fight has neither");
+        }
+
+        [Test]
+        public void GuardCannotRefireAGunThatFiredThisTurn()
+        {
+            var b = Duel(out var flag, out var target);
+            var gun = Gun(b, flag, 5, 12000);
+            var guard = b.Grant(flag, OpenContent.Guard());
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, gun, OpenChoice.At(target.Id)));
+            Assert.AreEqual(25, target.Hull);
+            Assert.IsNull(b.Use(flag.Id, guard, OpenChoice.None));
+            b.CheckGuards(target);
+            Assert.AreEqual(25, target.Hull, "its only gun has fired this turn: no second shot");
+            Assert.IsTrue(flag.Guarding, "and the guard holds");
+        }
+
+        [Test]
+        public void GuardUsesAnUnfiredGun()
+        {
+            var b = Duel(out var flag, out var target);
+            var big = Gun(b, flag, 8, 12000);
+            var small = Gun(b, flag, 3, 12000);
+            var guard = b.Grant(flag, OpenContent.Guard());
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, big, OpenChoice.At(target.Id)));
+            Assert.IsNull(b.Use(flag.Id, guard, OpenChoice.None));
+            b.CheckGuards(target);
+            Assert.AreEqual(19, target.Hull, "8, then the guard's 3 from the gun that had not fired");
+            Assert.IsFalse(flag.Guarding);
+            Assert.AreEqual(1, small.Wait, "that gun has now fired this turn");
+            b.EndTurn();
+            Assert.AreEqual(0, small.Wait, "and is ready again next turn");
+        }
+
+        [Test]
+        public void IonOnABareArcLeavesNoIonised()
+        {
+            var b = Duel(out var flag, out var target);
+            var ion = Gun(b, flag, 3, 12000, OpenDamage.Ion, 2);
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, ion, OpenChoice.At(target.Id)));
+            Assert.AreEqual(0, target.Ionised, "no shield stripped: nothing takes hold");
+            Assert.IsFalse(b.Log.Any(e => e.Kind == OpenEventKind.Boost && e.Text.StartsWith("IONISED")));
+        }
+
+        [Test]
+        public void IonOnAShieldedArcIonises()
+        {
+            var b = Duel(out var flag, out var target, shields: 1);
+            var ion = Gun(b, flag, 3, 12000, OpenDamage.Ion, 2);
+            b.Start();
+            Assert.IsNull(b.Use(flag.Id, ion, OpenChoice.At(target.Id)));
+            Assert.AreEqual(2, target.Ionised, "one shield stripped is enough");
+        }
+
+        [Test]
+        public void TheEnemyDoesNotWasteIonOnABareArc()
+        {
+            var b = new OpenBattle(1) { Momentum = false };
+            var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 0);
+            var foe = b.Add(Sitter(), 8000, 0, 180, 0);
+            foe.Weapons.Add(new OpenWeapon { Name = "Guns", Fore = true, Range = 12000, Damage = 4 });
+            foe.Weapons.Add(new OpenWeapon { Name = "Ion lance", Fore = true, Range = 12000, Damage = 3, Type = OpenDamage.Ion, Stacks = 2 });
+            flag.Shields = flag.MaxShields = 0;
+            b.Start();
+            StringAssert.StartsWith("Guns", foe.IntentText, "no shields to strip: the ion would do nothing");
+        }
+
+        [Test]
+        public void AHushedEnemyLosesItsEvadingAndIsNotSteady()
+        {
+            var b = Duel(out var flag, out var target, 30000);
+            b.Momentum = true;
+            b.Start();
+            target.Evading = 1;
+            target.Hushed = 1;
+            b.EndTurn();
+            Assert.AreEqual(0, target.Hushed);
+            Assert.AreEqual(0, target.Evading, "held still by the song, it is not evading");
+            Assert.AreEqual(0, b.Steady(target), "nor steadied: the song gives its guns no reach");
+        }
+
+        [Test]
+        public void ASnaredEnemyDoesNotEvadeOnHalfARing()
+        {
+            var b = Duel(out var flag, out var target, 30000);
+            b.Momentum = true;
+            target.MaxSpeed = 4;
+            b.Start();
+            target.Snared = 1;
+            int half = OpenBattle.MoveRange(target);
+            Assert.AreEqual(2 * OpenMath.Span, half);
+            b.EnemyMove(target, new Vec(target.Pos.X, target.Pos.Y + half));
+            Assert.AreEqual(0, target.Evading, "half its ring is not a whole one");
+            target.Snared = 0;
+            b.EnemyMove(target, new Vec(target.Pos.X, target.Pos.Y + OpenBattle.FullRing(target)));
+            Assert.AreEqual(1, target.Evading, "its whole ring is");
+        }
+
+        [Test]
+        public void ABoardedEscortNeitherFiresNorMoves()
+        {
+            var b = Duel(out var flag, out var target, 9000);
+            target.MaxSpeed = 4;
+            target.Agility = 90;
+            target.Weapons.Add(new OpenWeapon { Name = "Guns", Fore = true, Sides = true, Aft = true, Range = 30000, Damage = 20 });
+            target.StunnedThroughTurn = 1;
+            b.Start();
+            var at = target.Pos;
+            b.EndTurn();
+            Assert.AreEqual(30, flag.Hull, "it does not fire");
+            Assert.AreEqual(at, target.Pos, "nor move");
+            b.EndTurn();
+            Assert.Less(flag.Hull, 30, "once the boarding party is done, it fights again");
         }
     }
 }

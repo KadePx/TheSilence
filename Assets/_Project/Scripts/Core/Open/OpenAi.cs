@@ -192,7 +192,7 @@ namespace Silence.Core.Open
                     var r = b.Resolve(ship.Pos, ship, w.Damage, t, w.Source, false, w);
                     int score = r.Hull * 4 + w.Damage + (t.Flagship ? 1 : 0);
                     if (w.Type == OpenDamage.Plasma && r.Past && t.Burning < w.Stacks) score += 10 + w.Stacks * 4;
-                    if (w.Type == OpenDamage.Ion) score += r.Absorbed + (t.Ionised == 0 ? 10 : 0);
+                    if (w.Type == OpenDamage.Ion && r.Absorbed > 0) score += r.Absorbed + (t.Ionised == 0 ? 10 : 0); // ion takes hold only where it strips a shield
                     if (score <= bestScore) continue;
                     bestScore = score;
                     bestWeapon = w;
@@ -272,6 +272,8 @@ namespace Silence.Core.Open
             foreach (var a in s.Abilities)
                 if (a.Kind == OpenKind.Fire && !a.Weapon.Missile) reach = Math.Max(reach, a.Weapon.Range);
             int ideal = Math.Max(3500, reach * 6 / 10);
+            // a Chorus ship keeps within its Cantor's synapse when that costs no gun (the Cantor, ship 0, has already moved)
+            var cantor = s.SynapseReach > 0 ? null : b.Ships.Find(o => o.Alive && o.Side == s.Side && o.SynapseReach > 0);
             var bestPos = s.Pos;
             int bestFace = s.Heading;
             long best = long.MinValue;
@@ -295,6 +297,7 @@ namespace Silence.Core.Open
                     long score = guns * 1000L;
                     score -= Math.Abs(OpenMath.Dist(at, near.Pos) - ideal) / 10;
                     if (b.Clear(at, near.Pos)) score += 150;
+                    if (cantor != null && OpenMath.Dist(cantor.Pos, at) <= cantor.SynapseReach) score += 400;
                     score -= Math.Abs(off) / OpenMath.HeadingStep;
                     if (score <= best) continue;
                     best = score;
@@ -382,6 +385,13 @@ namespace Silence.Core.Open
         /// it matters, venting when hot, a burn when far off; whatever actions are left go on Guard.</summary>
         static bool UseOne(OpenBattle b, OpenShip s)
         {
+            // the song, when it would hush two or more enemy ships at once
+            foreach (var a in s.Abilities)
+            {
+                if (a.Kind != OpenKind.Hush || b.WhyNot(s, a) != null || s.Heat + a.Heat > s.HeatCap) continue;
+                int hushed = b.Ships.Count(o => o.Alive && o.Side != s.Side && !o.IsCraft && o.Hushed == 0 && OpenMath.Dist(o.Pos, s.Pos) - o.Radius <= a.Reach);
+                if (hushed >= 2) return b.Use(s.Id, a, OpenChoice.None) == null;
+            }
             OpenCard bestA = null;
             OpenShip bestT = null;
             int bestDmg = 0;

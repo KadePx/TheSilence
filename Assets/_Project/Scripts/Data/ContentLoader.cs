@@ -99,7 +99,7 @@ namespace Silence.Data
         [Serializable]
         class FactionDto
         {
-            public string id, name, blurb, flagshipUnit, escortUnit, craftUnit, enemyCraftUnit, crewName, craftName, rivalName, thirdName, scrapName, yardName;
+            public string id, name, blurb, flagshipUnit, escortUnit, craftUnit, enemyCraftUnit, crewName, craftName, rivalName, thirdName, scrapName, yardName, yardTitle, leaveYard, crewVerb;
             public string briefing, rivalPasses, thirdPasses;
             public string sectorName, openingJournal, bossName, bossShip, bossPortrait, bossHail, bossHailEnraged;
             public string winAhead, winBehind, winThirdAhead, outpaced, lostAhead, lostBehind;
@@ -130,6 +130,8 @@ namespace Silence.Data
                 Id = f.id, Name = f.name, Blurb = f.blurb ?? "", FlagshipUnit = f.flagshipUnit, EscortUnit = f.escortUnit, CraftUnit = f.craftUnit,
                 EnemyCraftUnit = f.enemyCraftUnit, CrewName = f.crewName, CraftName = f.craftName, RivalName = f.rivalName, ThirdName = f.thirdName,
                 ScrapName = string.IsNullOrEmpty(f.scrapName) ? "scrap" : f.scrapName, YardName = string.IsNullOrEmpty(f.yardName) ? "Shipyard" : f.yardName,
+                YardTitle = string.IsNullOrEmpty(f.yardTitle) ? "Drydock" : f.yardTitle, LeaveYard = string.IsNullOrEmpty(f.leaveYard) ? "Leave dock" : f.leaveYard,
+                CrewVerb = string.IsNullOrEmpty(f.crewVerb) ? "Decant" : f.crewVerb,
                 SectorName = f.sectorName ?? "", OpeningJournal = f.openingJournal ?? "",
                 Briefing = f.briefing ?? "", RivalPasses = f.rivalPasses ?? "", ThirdPasses = f.thirdPasses ?? "", BossName = f.bossName ?? "", BossShip = f.bossShip ?? "",
                 BossPortrait = f.bossPortrait ?? "", BossHail = f.bossHail ?? "", BossHailEnraged = f.bossHailEnraged ?? "",

@@ -138,7 +138,7 @@ namespace Silence.Core.Run
             }
 
             // ---- an elite, a gate fight or a nemesis: the lead ship carries its fleet's signature weapon
-            var signature = Signature(r.Faction, enc.Tier, nemesisFight);
+            var signature = Signature(FleetOf(c, enc, r.Faction), enc.Tier, nemesisFight);
             if (signature != null)
             {
                 OpenShip lead = null;
@@ -246,9 +246,7 @@ namespace Silence.Core.Run
             };
             foreach (var s in b.Ships)
                 if (s.Side == OpenSide.Player && s.Slot >= 0 && s.Slot < res.Hull.Length) res.Hull[s.Slot] = Math.Max(0, s.Hull);
-            // junk is not drawn on the field yet: what the fleet carried, it still carries, with what this fight added
-            res.Junk.AddRange(r.Deck.Where(d => d.Ship < 0).Select(d => d.Card));
-            res.Junk.AddRange(b.Junk);
+            // junk is never drawn on the field, so a field run collects none: res.Junk stays empty
             var flag = b.Ships.Find(s => s.Side == OpenSide.Player && s.Slot == RunRules.FlagshipIndex);
             res.RareKills = b.Ships.Count(s => s.Side == OpenSide.Enemy && s.Rare && s.Hull <= 0 && !s.Escaped);
             if (flag != null) res.FlagshipCrits = b.Log.Count(e => e.Kind == OpenEventKind.Critical && e.ShipId == flag.Id);
@@ -308,15 +306,17 @@ namespace Silence.Core.Run
 
         /// <summary>
         /// The weapon that sets a hard fight apart: only an elite's lead ship (tier 2), a gate's (tier 3) or a nemesis
-        /// commander carries one, so ordinary enemies never set your ships on fire or ionise them. The Concord's guns
-        /// (met on an Ascendancy run) throw plasma; the Ascendancy's lances (met on a Concord run) carry ion. A gate or
-        /// a nemesis leaves one more stack than an elite. Null for an ordinary fight.
+        /// commander carries one, so ordinary enemies never set your ships on fire or ionise them. <paramref name="fleet"/>
+        /// is the enemy fleet's own faction (<see cref="FleetOf"/>): the Ascendancy's lances carry ion, anyone else's guns
+        /// throw plasma. A gate or a nemesis leaves one more stack than an elite (ion: 2 and 1; plasma: 3 and 2).
+        /// Null for an ordinary fight.
         /// </summary>
-        public static OpenWeapon Signature(string faction, int tier, bool nemesis)
+        public static OpenWeapon Signature(string fleet, int tier, bool nemesis)
         {
             if (!nemesis && tier != 2 && tier != 3) return null;
-            int stacks = nemesis || tier == 3 ? 3 : 2;
-            return faction == "concord"
+            bool hard = nemesis || tier == 3;
+            int stacks = fleet == "ascendancy" ? (hard ? 2 : 1) : (hard ? 3 : 2);
+            return fleet == "ascendancy"
                 ? new OpenWeapon { Name = "Ion lance", Fore = true, Range = 4 * RangeSpan, Damage = 3, Type = OpenDamage.Ion, Stacks = stacks, Source = "other" }
                 : new OpenWeapon { Name = "Plasma battery", Fore = true, Sides = true, Range = 3 * RangeSpan, Damage = 3, Type = OpenDamage.Plasma, Stacks = stacks, Source = "other" };
         }
@@ -363,6 +363,23 @@ namespace Silence.Core.Run
             { "con_commoncause", "con_commoncause" }, { "con_quietledger", "con_ledger" }, { "con_openhand", "con_openhand" }, { "con_mendersoath", "con_menders" },
             { "asc_handoftheprime", "asc_hand" }, { "asc_finaltally", "asc_tally" }, { "asc_cleanhand", "asc_cleanhand" }, { "asc_titheofnine", "asc_tithe" },
         };
+
+        /// <summary>
+        /// The faction of an encounter's fleet, by which of its ships are more: "ascendancy" or "concord". With neither
+        /// ahead, the one a run of <paramref name="player"/> fights: the Concord fights the Ascendancy, everyone else the Concord.
+        /// </summary>
+        public static string FleetOf(RunContent c, EncounterDef enc, string player)
+        {
+            int con = 0, asc = 0;
+            foreach (var u in enc.Units)
+            {
+                string id = UnitLibrary.Get(u.Unit).Id ?? "";
+                if (id.StartsWith("asc")) asc++; else if (id.StartsWith("con")) con++;
+            }
+            if (asc > con) return "ascendancy";
+            if (con > asc) return "concord";
+            return player == "concord" ? "ascendancy" : "concord";
+        }
 
         /// <summary>
         /// What an encounter's carriers launch: its own fleet's craft. The Chorus fights both the others, so a fleet of

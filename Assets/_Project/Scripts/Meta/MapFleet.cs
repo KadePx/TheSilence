@@ -170,7 +170,7 @@ namespace Silence.Meta
             if (picked || lit) Ui.Accent(well, picked ? Skin.BrassLight : Skin.Alpha(Skin.Cyan, 1f));
             var t = well.transform;
             SizeChip(t, socket, 10, 22);
-            var icon = Ui.Art(t, "card_" + a.Art, 52, 4);
+            var icon = Ui.Art(t, Skin.CardArt(a.Art), 52, 4);
             if (!icon.enabled) Ui.Fill(t, "Icon", 52, 4, 64, 64, Skin.Steel);
             Ui.Heading(t, a.Name, 16, 128, 8, 360, 20);
             Ui.Stamp(t, a.Kind == OpenKind.Fire || a.Kind == OpenKind.Mine ? "Weapon" : a.Kind == OpenKind.Launch ? "Hangar" : "System", 12, 128 + Mathf.Min(360, a.Name.Length * 11 + 18), 11, 120, 14);

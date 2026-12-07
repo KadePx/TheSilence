@@ -29,6 +29,8 @@ namespace Silence.View
 
         /// <summary>Set by the screens so explanations can name names.</summary>
         public static string Rival = "rival", Crew = "Ordinals", Craft = "darts";
+        /// <summary>The run's art prefix ("cho_"): a faction's own picture of a shared card wins over the common one.</summary>
+        public static string ArtPrefix = "";
 
         public const string Race = "f08ab0", Hull = "8cc47a", Danger = "e0664e", Heat = "f0a040", Shield = "7fdcf2", Scrap = "c9a24a",
             CrewColour = "9fc0ff", Relic = "ffc46a", Hazard = "b48cf0", Junk = "c9785a", Approval = "d0864a", Command = "e8c870", Plain = "eef1f6",
@@ -139,8 +141,8 @@ namespace Silence.View
                 Text = "Hits every enemy craft near the ship and shoots down every salvo there." },
             new Term { Id = "evading", Colour = Plain, Title = "Evading", Pattern = @"[Ee]vading|EVADING", CaseSensitive = true,
                 Text = "A ship that moved its whole ring has +1 armor on every side until its next turn. One that has not moved at all is steady instead: its guns reach a span further." },
-            new Term { Id = "speed", Colour = Shield, Title = "Speed and drift", Pattern = @"Speed|drifts?|helm", CaseSensitive = true,
-                Text = "Capital ships are not moved by hand. At the end of each turn every ship drifts straight ahead by its Speed. Change Speed one step a turn, free, with the helm on the ship's card (speeding up adds 1 heat). Cards turn the ship." },
+            new Term { Id = "speed", Colour = Shield, Title = "Speed", Pattern = @"Speed|helm", CaseSensitive = true,
+                Text = "How far a ship can move in a turn: its Speed in spans is the radius of its move ring. Click inside the ring to move, then click which way to face. A snared ship's ring is halved." },
         };
 
         static readonly Dictionary<string, Term> ById = new Dictionary<string, Term>();

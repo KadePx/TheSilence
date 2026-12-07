@@ -90,11 +90,12 @@ namespace Silence.Meta
 
             float tx = 390, tw = w - tx - 40, y = 112;
             // What they say, set apart in a comms well sized to the line.
-            var speech = Ui.Well(d, "Speech", tx, y, tw, 80);
-            var said = Ui.Label(speech.transform, HailLine(def), Skin.BodyBold, 16, Skin.Hex("ffe0b0"), 20, 18, tw - 40, 120, TextAlignmentOptions.TopLeft);
+            // measure the line first, so the well (and its edge) is made at its final height
+            var said = Ui.Label(d, HailLine(def), Skin.BodyBold, 16, Skin.Hex("ffe0b0"), tx + 20, y + 18, tw - 40, 120, TextAlignmentOptions.TopLeft);
             said.ForceMeshUpdate();
             float speechH = Mathf.Ceil(said.preferredHeight) + 36;
-            speech.rectTransform.sizeDelta = new Vector2(tw, speechH);
+            var speech = Ui.Well(d, "Speech", tx, y, tw, speechH);
+            said.transform.SetParent(speech.transform, true);
             y += speechH + 22;
             // Their ship, beside what is known about it.
             var hull = ArtLibrary.Instance.Sprite(UnitLibrary.Get(def.Ship).Id + "_E");

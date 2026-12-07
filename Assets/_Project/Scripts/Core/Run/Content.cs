@@ -360,6 +360,8 @@ namespace Silence.Core.Run
         public string CrewName = "Ordinals", CraftName = "darts";
         /// <summary>What the currency and the dock are called ("scrap", "Shipyard"; the Chorus grows from biomass at a Spawning Ground).</summary>
         public string ScrapName = "scrap", YardName = "Shipyard";
+        /// <summary>The dock screen's title, its leave button and the verb for buying crew ("Drydock", "Leave dock", "Decant").</summary>
+        public string YardTitle = "Drydock", LeaveYard = "Leave dock", CrewVerb = "Decant";
         /// <summary>The rival on the top race marker (its fleet guards the gate) and the other one.</summary>
         public string RivalName = "Concord", ThirdName = "Chorus";
         public string SectorName = "", OpeningJournal = "";

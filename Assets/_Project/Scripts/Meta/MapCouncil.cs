@@ -13,8 +13,10 @@ namespace Silence.Meta
         /// <summary>A sprite name if the library has it, otherwise the stand-in.</summary>
         static string ArtOr(string name, string fallback) => ArtLibrary.Instance.Sprite(name) != null ? name : fallback;
 
-        string CrewIcon => content.Faction.Id == ContentLoader.Ascendancy ? "res_ordinals" : ArtOr("res_crew", "res_ordinals");
-        string CraftIcon => content.Faction.Id == ContentLoader.Ascendancy ? "res_darts" : ArtOr("res_gunships", "res_darts");
+        string CrewIcon => ArtOr("res_" + content.Faction.CrewName.ToLowerInvariant(), content.Faction.Id == ContentLoader.Ascendancy ? "res_ordinals" : ArtOr("res_crew", "res_ordinals"));
+        string CraftIcon => ArtOr("res_" + content.Faction.CraftName.ToLowerInvariant(), content.Faction.Id == ContentLoader.Ascendancy ? "res_darts" : ArtOr("res_gunships", "res_darts"));
+        /// <summary>The currency's icon: res_biomass for the Chorus, res_scrap otherwise.</summary>
+        string ScrapIcon => ArtOr("res_" + content.Faction.ScrapName.ToLowerInvariant(), "res_scrap");
         static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
 
         /// <summary>Officers aboard and the door to the Council. Hovering an officer says what they do.</summary>

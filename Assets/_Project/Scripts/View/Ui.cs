@@ -248,12 +248,47 @@ namespace Silence.View
             TextAlignmentOptions align = TextAlignmentOptions.Left, Color? color = null)
             => Label(parent, text.ToUpperInvariant(), Skin.Heading, size, color ?? Skin.Text, x, y, w, h, align);
 
-        /// <summary>Labels and stamps: Saira Stencil One, letter-spaced.</summary>
+        /// <summary>
+        /// Labels and stamps: the 12 px stencil font, upper case. A stamp of five words or more is a sentence, and
+        /// small capitals are hard to read in a sentence, so it is set in the body font instead, as written.
+        /// </summary>
         public static TextMeshProUGUI Stamp(Transform parent, string text, float size, float x, float y, float w, float h,
             TextAlignmentOptions align = TextAlignmentOptions.Left, Color? color = null)
         {
+            if (size < 16 && Sentence(text))
+                return Body(parent, Capitalise(text), 16, x, y - 2, w, h + 4, align, color ?? Skin.Text);
             var t = Label(parent, Gloss.Mark(text.ToUpperInvariant(), true, true), Skin.Stencil, size, color ?? Skin.Dim, x, y, w, h, align);
             return Glossed(t);
+        }
+
+        /// <summary>Five words or more, outside rich-text tags.</summary>
+        public static bool Sentence(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            string plain = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]*>", "");
+            int words = 0;
+            bool inWord = false;
+            foreach (char ch in plain)
+            {
+                bool letter = char.IsLetterOrDigit(ch);
+                if (letter && !inWord) words++;
+                inWord = letter;
+            }
+            return words >= 5;
+        }
+
+        /// <summary>First letter up; a line written all in capitals is lowered first.</summary>
+        static string Capitalise(string text)
+        {
+            string plain = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]*>", "");
+            if (plain == plain.ToUpperInvariant())
+                text = System.Text.RegularExpressions.Regex.Replace(text, "(^|>)([^<]+)", m => m.Groups[1].Value + m.Groups[2].Value.ToLowerInvariant());
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '<') { int close = text.IndexOf('>', i); if (close < 0) break; i = close; continue; }
+                if (char.IsLetter(text[i])) return text.Substring(0, i) + char.ToUpperInvariant(text[i]) + text.Substring(i + 1);
+            }
+            return text;
         }
 
         /// <summary>

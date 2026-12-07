@@ -219,7 +219,7 @@ namespace Silence.View
             endTurn = HoloBtn(bottom, "End turn", 1640, 68, 250, 64, OnEndTurn, 32);
             endStatus = Ui.Label(bottom, "", Skin.Stencil, 12, Skin.Warn, 1636, 142, 258, 14, TextAlignmentOptions.Center);
             endStatus.textWrappingMode = TextWrappingModes.NoWrap;
-            var keys = Ui.Label(bottom, "ENTER ENDS THE TURN   F9 BOT PLAYS IT", Skin.Stencil, 12, Skin.Dim, 1620, 160, 290, 14, TextAlignmentOptions.Center);
+            var keys = Ui.Label(bottom, "ENTER ENDS THE TURN", Skin.Stencil, 12, Skin.Dim, 1620, 160, 290, 14, TextAlignmentOptions.Center);
             keys.textWrappingMode = TextWrappingModes.NoWrap;
             overlayRoot = Ui.Box(root, "Overlay", 0, 0, Ui.RefW, Ui.RefH);
 
@@ -1202,9 +1202,9 @@ namespace Silence.View
                 sockets[i].gameObject.SetActive(i < battle.MaxCommand);
                 pips[i].gameObject.SetActive(i < battle.Command);
             }
-            deckLabel.text = $"{battle.Command} OF {battle.MaxCommand} LEFT\nDECK {battle.DrawPile.Count}  DISCARD {battle.Discard.Count}"
+            deckLabel.text = $"{battle.Command} OF {battle.MaxCommand} LEFT"
                 + (battle.Ordinals >= 0 ? $"\n<color=#{Gloss.CrewColour}>{battle.CrewName.ToUpperInvariant()} {battle.Ordinals}</color>" : "")
-                + (battle.Hangar >= 0 ? $"\nCRAFT {battle.Hangar} IN, {battle.CraftOut(OpenSide.Player)} OUT" : "");
+                + (battle.Hangar >= 0 ? $"\n{Gloss.Craft.ToUpperInvariant()} {battle.Hangar} IN, {battle.CraftOut(OpenSide.Player)} OUT" : "");
             endTurn.interactable = mode != Mode.Busy && mode != Mode.Over;
             nextShip.interactable = mode == Mode.Idle;
             int waiting = Waiting();
@@ -1392,7 +1392,7 @@ namespace Silence.View
             if (!shown[s.Id].Alive) return "<color=#8a90a0>LOST</color>";
             battle.DriftEnd(s, out var stop);
             if (Crash(stop)) return "<color=#d9573f>WILL COLLIDE</color>";
-            if (Waiting(s)) return "<color=#f0a040>TARGETS IN REACH</color>";
+            if (Waiting(s) && Targets(s)) return "<color=#f0a040>TARGETS IN REACH</color>";
             if (s.Guarding) return A + "ON GUARD" + E;
             if (s.AP > 0 && !doneShips.Contains(s.Id)) return A + $"{s.AP} ACTION{(s.AP == 1 ? "" : "S")} LEFT" + E;
             return "<color=#8cc47a>READY</color>";
@@ -1470,7 +1470,7 @@ namespace Silence.View
                         Ui.Fill(well.transform, "Key", 4, 4, 16, 18, ChipBg);
                         Ui.Label(well.transform, key < 10 ? ((key + 1) % 10).ToString() : "-", Skin.Stencil, 12, key < 10 ? Skin.Text : Muted, 4, 6, 16, 14, TextAlignmentOptions.Center);
                         key++;
-                        if (a.Kind == OpenKind.Guard) Ui.Label(well.transform, "ALL AP", Skin.Stencil, 12, ActionCol, SlotSize - 54, 5, 48, 14, TextAlignmentOptions.Right);
+                        if (a.Kind == OpenKind.Guard) { Ui.Fill(well.transform, "All", SlotSize - 34, 4, 30, 18, ChipBg); Ui.Label(well.transform, "ALL", Skin.Stencil, 12, ActionCol, SlotSize - 34, 6, 30, 14, TextAlignmentOptions.Center); }
                         else
                             for (int k = 0; k < a.Cost; k++)
                                 Ui.Img(well.transform, "AP", Skin.Pip, SlotSize - 20 - k * 16, 5, 14, 14, ActionCol);
@@ -1550,7 +1550,7 @@ namespace Silence.View
             slotX[c] = x;
             float size = SlotSize; // the bar's slots and the orders' differ in size
             slotW[c] = size;
-            var icon = ArtLibrary.Instance.Sprite("card_" + c.Art);
+            var icon = ArtLibrary.Instance.Sprite(Skin.CardArt(c.Art));
             if (icon != null)
                 Ui.Img(well.transform, "Icon", icon, Mathf.Round((SlotSize - icon.rect.width) / 2f), Mathf.Round((SlotSize - icon.rect.height) / 2f), icon.rect.width, icon.rect.height, usable ? Color.white : new Color(0.45f, 0.45f, 0.5f));
             if (c == selected) Ui.Img(handRoot, "Selected", Skin.Frame, x - 3, y - 3, SlotSize + 6, SlotSize + 6, Skin.BrassLight, true);
@@ -2252,8 +2252,12 @@ namespace Silence.View
             if (!s.Alive || s.Side != OpenSide.Player || s.IsCraft || s.Guarding || doneShips.Contains(s.Id)) return false;
             battle.DriftEnd(s, out var stop);
             if (Crash(stop)) return true; // its course runs into something
-            return s.AP > 0 && s.Abilities.Any(a => a.Kind == OpenKind.Fire && battle.WhyNot(s, a) == null && TargetList(s, a).Count > 0);
+            if (s.AP >= s.MaxAP && s.MoveLeft > 0 && s.MoveLeft >= OpenBattle.MoveRange(s)) return true; // not moved, nothing spent
+            return Targets(s);
         }
+
+        /// <summary>Has a weapon that can fire now, at something in reach.</summary>
+        bool Targets(OpenShip s) => s.AP > 0 && s.Abilities.Any(a => a.Kind == OpenKind.Fire && battle.WhyNot(s, a) == null && TargetList(s, a).Count > 0);
 
         /// <summary>The enemies a weapon can hit now (a salvo: along a clear line).</summary>
         List<OpenShip> TargetList(OpenShip s, OpenCard a)
@@ -2423,7 +2427,7 @@ namespace Silence.View
             {
                 // ships still to act: say so once; a second press within a few seconds ends the turn anyway
                 endConfirmUntil = Time.unscaledTime + 4f;
-                Flash($"<color=#f0a040>{waiting} ship{(waiting == 1 ? " has" : "s have")} a target in reach or a blocked course. End turn again to go anyway, or press Tab to go to {(waiting == 1 ? "it" : "them")}.</color>", 4f);
+                Flash($"<color=#f0a040>{waiting} ship{(waiting == 1 ? " has" : "s have")} not moved yet, or still has a target in reach. End turn again to go anyway, or press Tab to go to {(waiting == 1 ? "it" : "them")}.</color>", 4f);
                 ShowHint();
                 return;
             }

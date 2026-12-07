@@ -84,6 +84,25 @@ namespace Silence.View
 
         static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
 
+        /// <summary>The icon name for a card's art: the run faction's own version first (card_cho_rally), then the common one.</summary>
+        public static string CardArt(string art)
+        {
+            if (string.IsNullOrEmpty(art)) return "card_";
+            if (Gloss.ArtPrefix.Length > 0 && ArtLibrary.Instance != null)
+            {
+                string own = "card_" + Gloss.ArtPrefix + (OwnArt.TryGetValue(art, out var mapped) ? mapped : art);
+                if (ArtLibrary.Instance.Sprite(own) != null) return own;
+            }
+            return "card_" + art;
+        }
+
+        /// <summary>Shared orders whose common art is named after the card it came from.</summary>
+        static readonly Dictionary<string, string> OwnArt = new Dictionary<string, string>
+        {
+            { "council_vote", "rally" }, { "decimation_order", "rally" },
+            { "spotter_data", "concentrate_fire" }, { "precision_edict", "concentrate_fire" },
+        };
+
         public static Sprite Pixel => Get("pixel", () => Make(4, 4, 0, (x, y) => Color.white));
 
         // The interface kit is pixel art from PixelLab (Art/UI/Kit), 9-sliced here. Each falls back to a plate
