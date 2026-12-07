@@ -141,6 +141,10 @@ namespace Silence.View
             g.raycastTarget = true;
             var e = Img(g.transform, "Edge", Skin.Frame, 0, 0, w, h, new Color(GlassEdge.r, GlassEdge.g, GlassEdge.b, edge), true);
             e.raycastTarget = false;
+            // the edge follows the pane, so a tooltip or dialog resized after it is made keeps its frame round the text
+            e.rectTransform.anchorMin = Vector2.zero;
+            e.rectTransform.anchorMax = Vector2.one;
+            e.rectTransform.offsetMin = e.rectTransform.offsetMax = Vector2.zero;
             return g;
         }
 
