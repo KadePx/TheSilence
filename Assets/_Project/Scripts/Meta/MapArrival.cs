@@ -25,6 +25,7 @@ namespace Silence.Meta
         bool Arriving()
         {
             // marked shown only once it has played through: a scene reloaded mid-arrival plays it again
+            if (AutoPilot.Instance != null && AutoPilot.Instance.Running) return false; // the bot does not stop to listen
             return !arrivalPlaying && arrivalShown != ArrivalKey;
         }
 

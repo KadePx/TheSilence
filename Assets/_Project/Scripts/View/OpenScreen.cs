@@ -1663,8 +1663,10 @@ namespace Silence.View
             }
             int alive = enemies.Count(s => shown[s.Id].Alive);
             string threat = $"{alive} ENEM{(alive == 1 ? "Y" : "IES")}";
-            if (aims.Count > 0)
-                threat += "  -  " + string.Join(", ", aims.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value} AIM{(kv.Value == 1 ? "S" : "")} AT {battle.Get(kv.Key).Name.ToUpperInvariant()}"));
+            // each card already names its own target; the line only calls out focus fire
+            var focus = aims.Where(kv => kv.Value >= 2).OrderByDescending(kv => kv.Value).ToList();
+            if (focus.Count > 0)
+                threat += "  -  " + string.Join(", ", focus.Select(kv => $"{kv.Value} AIM AT {battle.Get(kv.Key).Name.ToUpperInvariant()}"));
             Ui.Label(panelRoot, threat, Skin.Stencil, 12, EnemyCol, Ui.RefW + exX - 1000, 54 + EH + 8, 980, 14, TextAlignmentOptions.Right);
         }
 
