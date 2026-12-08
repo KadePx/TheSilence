@@ -418,8 +418,11 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 Ui.Stamp(row.transform, m.Slot, 12, 16, 10, 140, 16, TextAlignmentOptions.Left, Skin.Brass);
                 Ui.Heading(row.transform, m.Name, 16, 16, 30, 300, 20);
                 Ui.Stamp(row.transform, m.Text, 12, 16, 60, 300, 14, TextAlignmentOptions.Left, Skin.Dim).textWrappingMode = TextWrappingModes.NoWrap;
-                string adds = string.Join(", ", (run.Field ? m.Cards.Distinct() : m.Cards).Select(c => PaperCards.Get(c).Name));
-                string loses = old != null ? string.Join(", ", (run.Field ? old.Cards.Distinct() : old.Cards).Select(c => PaperCards.Get(c).Name)) : "";
+                string adds = string.Join(", ", (run.Field ? m.Cards.Distinct().Except(old != null ? old.Cards : new List<string>()) : m.Cards).Select(c => PaperCards.Get(c).Name));
+                string loses = old != null ? string.Join(", ", (run.Field ? old.Cards.Distinct().Except(m.Cards) : old.Cards).Select(c => PaperCards.Get(c).Name)) : "";
+                // on the field, gear both modules carry stays fitted, upgrades and all
+                if (run.Field && loses == "") loses = "nothing";
+                if (run.Field && adds == "") adds = "nothing";
                 Ui.Body(row.transform, $"<color=#8cc47a>Adds:</color> {adds}\n<color=#d9573f>Replaces {(old != null ? old.Name : "")}:</color> {loses}", 16, 330, 14, 600, 60, TextAlignmentOptions.TopLeft);
                 string id = m.Id;
                 var fit = Ui.Btn(row.transform, "Fit", 954, 20, 170, 48, () => Shop(() => RunRules.FitModule(run, content, id)), 16);

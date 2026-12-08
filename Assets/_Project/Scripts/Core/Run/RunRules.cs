@@ -1240,7 +1240,7 @@ namespace Silence.Core.Run
                 picks.Add(new RewardPick { Kind = "ship", Id = rng.Pick(prizes).Id, Ship = -1, HullPercent = c.Config.PrizeHullPercent });
             var modules = new List<ModuleDef>();
             for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
-                modules.AddRange(c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot]));
+                modules.AddRange(c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot] && WorksOnField(m)));
             if (modules.Count > 0 && r.Flagship.Alive) picks.Add(new RewardPick { Kind = "module", Id = rng.Pick(modules).Id, Ship = FlagshipIndex });
             var card = PickCards(r, c, rng, c.Rewards.Count).FirstOrDefault(x =>
             {
@@ -1338,13 +1338,7 @@ namespace Silence.Core.Run
                     var m = c.Module(p.Id);
                     int slot = c.Config.Slots.IndexOf(m.Slot);
                     if (slot < 0 || slot >= r.Modules.Count) return "no such slot";
-                    Refit(r, c, m, slot);
-                    if (r.Field)
-                    {
-                        // on a field run the refit's weapons join the hold, and are fitted wherever there is room
-                        Fleet.Ensure(r, c);
-                        foreach (string card in m.Cards.Distinct().Where(Fleet.IsItem)) Fleet.Add(r, c, card, FlagshipIndex);
-                    }
+                    Refit(r, c, m, slot); // on a field run this also swaps the gear in the hold
                     break;
                 }
                 case "upgrade":
@@ -1767,12 +1761,13 @@ namespace Silence.Core.Run
                 int at = r.Deck.FindIndex(d => d.Ship == FlagshipIndex && d.Card == card);
                 if (at >= 0) r.Deck.RemoveAt(at);
             }
-            // two copies of a card are one ability on the field, so one item per card
+            // two copies of a card are one ability on the field, so one item per card; gear both modules carry stays
+            // where it is, with its upgrades
             if (r.Field)
-                foreach (string card in old.Cards.Distinct().Where(Fleet.IsItem)) Fleet.Remove(r, card, FlagshipIndex);
+                foreach (string card in old.Cards.Distinct().Except(m.Cards).Where(Fleet.IsItem)) Fleet.Remove(r, card, FlagshipIndex);
             foreach (string card in m.Cards) r.Deck.Add(new DeckCard(card, FlagshipIndex));
             if (r.Field)
-                foreach (string card in m.Cards.Distinct().Where(Fleet.IsItem)) Fleet.Add(r, c, card, FlagshipIndex);
+                foreach (string card in m.Cards.Distinct().Except(old.Cards).Where(Fleet.IsItem)) Fleet.Add(r, c, card, FlagshipIndex);
             var flag = r.Flagship;
             flag.MaxHull += m.Hull - old.Hull;
             flag.Hull = Math.Max(1, Math.Min(flag.MaxHull, flag.Hull + Math.Max(0, m.Hull - old.Hull)));

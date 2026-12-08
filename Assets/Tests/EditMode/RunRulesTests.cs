@@ -580,6 +580,39 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void OnTheFieldGearBothModulesCarryStaysWithItsUpgrades()
+        {
+            var r = Reach(NodeKind.Shipyard, field: true);
+            r.Scrap = 500;
+            r.Shop.Modules = new List<string> { "plasma_batteries" };
+            Fleet.Ensure(r, c);
+            var battery = r.Hold.First(i => i.Card == "broadside_battery");
+            battery.Upgrades.Add("range");
+            int batteries = r.Hold.Count(i => i.Card == "broadside_battery");
+
+            Assert.IsNull(RunRules.FitModule(r, c, "plasma_batteries"));
+            Assert.AreEqual(batteries, r.Hold.Count(i => i.Card == "broadside_battery"));
+            Assert.IsTrue(r.Hold.Contains(battery), "the upgraded battery is still aboard");
+            Assert.AreEqual(1, r.Hold.Count(i => i.Card == "plasma_battery"));
+        }
+
+        [Test]
+        public void AModuleTakenAsAFieldRewardBringsItsGearOnce()
+        {
+            var r = Reach(NodeKind.Shipyard, field: true);
+            Fleet.Ensure(r, c);
+            int shorts = r.Hold.Count(i => i.Card == "short_lance");
+            r.Phase = RunPhase.Reward;
+            r.Reward.Active = true;
+            r.Reward.RelicChoices.Clear();
+            r.Reward.Picks.Clear();
+            r.Reward.Picks.Add(new RewardPick { Kind = "module", Id = "lance_battery", Ship = RunRules.FlagshipIndex });
+            Assert.IsNull(RunRules.TakeFieldReward(r, c, 0));
+            Assert.AreEqual(shorts + 1, r.Hold.Count(i => i.Card == "short_lance"));
+            Assert.AreEqual(0, r.Hold.Count(i => i.Card == "lance_volley"));
+        }
+
+        [Test]
         public void AFieldYardOffersOnlyModulesWhoseAbilitiesWorkOnTheField()
         {
             Assert.IsFalse(RunRules.WorksOnField(c.Module("waymind_crown")), "Scry the Void draws cards");
