@@ -32,7 +32,9 @@
    "terrain": [],
    "scatterAsteroids": 2,
    "scatterDebris": 1,
-   "aftermath": "Its log shows it had been counting ships through the Reef for six days. Yours was the forty-first."
+   "aftermath": "Its log shows it had been counting ships through the Reef for six days. Yours was the forty-first.",
+   "speaker": "Captain Hollis Marrane, frigate Fair Shares",
+   "taunt": "Ascendancy hull, you are in charter space. Stand down, and we will treat you better than you treat anyone."
   },
   {
    "id": "scouts",
@@ -66,7 +68,9 @@
    "terrain": [],
    "scatterAsteroids": 2,
    "scatterDebris": 1,
-   "aftermath": "The skiffs were crewed by volunteers. The Concord has more of those than hulls."
+   "aftermath": "The skiffs were crewed by volunteers. The Concord has more of those than hulls.",
+   "speaker": "Outrider Tamsin Kell",
+   "taunt": "Big ship. Slow ship. We will be gone before your guns finish turning."
   },
   {
    "id": "patrol",
@@ -159,7 +163,9 @@
    "terrain": [],
    "scatterAsteroids": 3,
    "scatterDebris": 1,
-   "aftermath": "They fought for each other, not for the lane. It is inefficient, and it very nearly worked."
+   "aftermath": "They fought for each other, not for the lane. It is inefficient, and it very nearly worked.",
+   "speaker": "Skiff-captain Dov Oyelaran",
+   "taunt": "Run if you like. We hunt in threes for a reason."
   },
   {
    "id": "tender_group",
@@ -305,7 +311,9 @@
    "terrain": [],
    "scatterAsteroids": 3,
    "scatterDebris": 1,
-   "aftermath": "They had your hull's silhouette painted on a bulkhead, with a date under it. The date was today."
+   "aftermath": "They had your hull's silhouette painted on a bulkhead, with a date under it. The date was today.",
+   "speaker": "Commodore Ines Ferro",
+   "taunt": "We were sent for the {flagship} by name. I practised saying it."
   },
   {
    "id": "venn",
@@ -352,7 +360,9 @@
      "speed": 2,
      "facing": "W"
     }
-   ]
+   ],
+   "speaker": "Marshal Venn, the Long Promise",
+   "taunt": "The gate is closed. I am what closed it."
   },
   {
    "id": "convoy_escort",
@@ -777,7 +787,9 @@
    "terrain": [],
    "scatterAsteroids": 2,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Captain Ruth Abara",
+   "taunt": "You remember the Open Question? We do. Every day."
   }
  ]
 }

@@ -381,6 +381,13 @@ def card():
     return mix(swish, pad(tick, 0.1))
 
 
+def type_blip():
+    # One letter of a comms line: a short square blip through a narrow band, like an old teletype on a radio.
+    n = n_(0.03)
+    tone = sweep(1250, 1150, 0.03, "square") * env(n, 0.001, 0.018, 2.5) * 0.35
+    return band(mix(tone, click(0.003, 0.25)), 600, 3500)
+
+
 def deny():
     n = n_(0.16)
     return sweep(180, 140, 0.16, "square") * env(n, 0.002, 0.05, 1.2) * 0.35
@@ -433,7 +440,7 @@ SOUNDS = {
     "sfx_hit": hit, "sfx_hit_heavy": hit_heavy, "sfx_armor": armor, "sfx_shield": shield,
     "sfx_blast": blast, "sfx_explosion": explosion, "sfx_pop": pop,
     "sfx_crit": crit, "sfx_overheat": overheat, "sfx_fire": fire, "sfx_engine": engine,
-    "sfx_click": ui_click, "sfx_card": card, "sfx_deny": deny, "sfx_turn": turn, "sfx_launch": launch,
+    "sfx_click": ui_click, "sfx_card": card, "sfx_deny": deny, "sfx_type": type_blip, "sfx_turn": turn, "sfx_launch": launch,
     "sfx_victory": victory, "sfx_defeat": defeat, "sfx_jump": jump, "sfx_coin": coin,
 }
 

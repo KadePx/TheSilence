@@ -25,6 +25,8 @@ namespace Silence.View
         /// <summary>Called when the player quits mid-battle. Null: back to the skirmish menu.</summary>
         public static Action Quit;
         public static string Subtitle = "";
+        /// <summary>The enemy's opening hail on the field: who speaks and what they say. Empty: none.</summary>
+        public static string HailSpeaker = "", HailLine = "";
         /// <summary>Set by the main menu: open the Battle scene straight into the tutorial.</summary>
         public static bool Tutorial;
         /// <summary>Set by the main menu: the Battle scene shows the gridless prototype (<see cref="OpenScreen"/>) instead.</summary>
@@ -44,6 +46,8 @@ namespace Silence.View
             Finished = null;
             Quit = null;
             Subtitle = "";
+            HailSpeaker = "";
+            HailLine = "";
         }
     }
 

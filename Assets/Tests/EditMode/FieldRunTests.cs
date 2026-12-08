@@ -23,6 +23,16 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void SomeEncountersOpenWithAHailFromANamedCaptain()
+        {
+            var c = ContentLoader.Load();
+            var hails = c.Encounters.Where(e => e.Taunt != "").ToList();
+            Assert.GreaterOrEqual(hails.Count, 1);
+            foreach (var e in hails) Assert.IsNotEmpty(e.Speaker, e.Id);
+            Assert.AreEqual("", c.Encounters.First(e => e.Id == "patrol").Taunt, "an encounter without one stays silent");
+        }
+
+        [Test]
         public void TheNavigatorGivesACommandPointOnTheFirstTurnWhileFit()
         {
             var c = ContentLoader.Load(ContentLoader.Concord);

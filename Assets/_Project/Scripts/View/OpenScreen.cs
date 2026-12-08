@@ -311,6 +311,7 @@ namespace Silence.View
         void Begin(ulong newSeed)
         {
             StopAllCoroutines();
+            hailing = false;
             seed = newSeed;
             battle = createField != null ? createField() : OpenContent.BreakersYard(seed);
             titleLabel.text = (battle.Title != "" ? battle.Title : "Breaker's Yard").ToUpperInvariant();
@@ -357,6 +358,110 @@ namespace Silence.View
             Refresh();
             // the first field battle ever: the coach walks through one turn
             if (coach == null && PlayerPrefs.GetInt(CoachSeenKey, 0) == 0) StartCoach();
+            // otherwise the enemy opens with a hail, when the encounter has one
+            else if (createField != null && !string.IsNullOrEmpty(BattleLauncher.HailLine)) StartCoroutine(Hail(BattleLauncher.HailSpeaker, BattleLauncher.HailLine));
+        }
+
+        // ---------------------------------------------------------------- the opening hail
+
+        bool hailing, hailClick;
+
+        /// <summary>
+        /// The fight opens on the enemy: the camera goes to its lead ship, a plate slides in with the captain's name, and
+        /// the line types out with a blip a letter. Then the camera comes back to your flagship. A click or key skips ahead.
+        /// </summary>
+        System.Collections.IEnumerator Hail(string speaker, string line)
+        {
+            int lead = -1, best = -1;
+            for (int i = 0; i < battle.Ships.Count; i++)
+            {
+                var s = battle.Ships[i];
+                if (s.Side != OpenSide.Enemy || !s.Alive || s.IsCraft) continue;
+                int score = (s.IsCommander ? 10000 : 0) + s.MaxHull;
+                if (score > best) { best = score; lead = i; }
+            }
+            if (lead < 0) yield break;
+            hailing = true;
+            hailClick = false;
+            var shade = Shade("Hail", 0.18f);
+            shade.GetChild(0).gameObject.AddComponent<PointerRelay>().Click = _ => hailClick = true;
+            yield return GlideTo(lead, 0.8f);
+
+            // the plate: the ship on the left, who speaks above, what they say below
+            const float W = 980f, H = 150f, X = (Ui.RefW - W) / 2f, Y = ConsoleY - H - 70f;
+            var plate = Glass(shade, "Plate", X, Y, W, H, WithA(EnemyCol, 0.8f), 0.9f);
+            plate.raycastTarget = false;
+            var group = plate.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            var well = Glass(plate.transform, "Portrait", 14, 14, H - 28, H - 28, WithA(EnemyCol, 0.4f), 0.6f);
+            var art = shown[lead].Img.sprite;
+            if (art != null) Ui.Img(well.transform, "Ship", art, 6, 6, H - 40, H - 40).preserveAspect = true;
+            Ui.Stamp(plate.transform, "INCOMING HAIL", 12, H + 8, 16, 300, 14, TextAlignmentOptions.Left, EnemyCol);
+            Ui.Label(plate.transform, speaker.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, H + 8, 36, W - H - 30, 18, TextAlignmentOptions.Left);
+            var said = Ui.Label(plate.transform, "\"" + line + "\"", Skin.Body, 16, Skin.Hex("ffe0b0"), H + 8, 66, W - H - 40, 70, TextAlignmentOptions.TopLeft);
+            said.maxVisibleCharacters = 0;
+
+            // slide in from the right
+            var rt = plate.rectTransform;
+            for (float t = 0; t < 0.3f; t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
+            {
+                float k = 1f - Mathf.Pow(1f - t / 0.3f, 3f);
+                Ui.Place(rt, X + (1f - k) * 160f, Y, W, H);
+                group.alpha = k;
+                yield return null;
+            }
+            Ui.Place(rt, X, Y, W, H);
+            group.alpha = 1f;
+            Sfx.Play("sfx_card", 0.6f);
+
+            // type it out
+            said.ForceMeshUpdate();
+            int total = said.textInfo.characterCount;
+            float shown01 = 0f;
+            hailClick = false;
+            for (int n = 0; n < total && !hailClick;)
+            {
+                shown01 += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f) * 42f;
+                while (n < Mathf.Min(total, (int)shown01))
+                {
+                    char ch = said.textInfo.characterInfo[n].character;
+                    n++;
+                    if (!char.IsWhiteSpace(ch) && n % 2 == 0) Sfx.Play("sfx_type", 1f, 0f, 0.12f);
+                }
+                said.maxVisibleCharacters = n;
+                yield return null;
+            }
+            said.maxVisibleCharacters = total;
+            hailClick = false;
+            for (float t = 0; t < 1.8f + line.Length * 0.02f && !hailClick; t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f)) yield return null;
+
+            // out, and back to your own ship
+            for (float t = 0; t < 0.25f; t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
+            {
+                group.alpha = 1f - t / 0.25f;
+                yield return null;
+            }
+            Destroy(shade.gameObject);
+            hailing = false;
+            if (helm >= 0) yield return GlideTo(helm, 0.6f);
+        }
+
+        /// <summary>Ease the camera to centre on a ship.</summary>
+        System.Collections.IEnumerator GlideTo(int shipId, float time)
+        {
+            var from = camF;
+            Centre(shipId);
+            var to = camF;
+            for (float t = 0; t < time; t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / time);
+                camF = Vector2.Lerp(from, to, k);
+                ClampCam();
+                ViewChanged();
+                yield return null;
+            }
+            camF = to;
+            ViewChanged();
         }
 
         /// <summary>
@@ -2306,6 +2411,12 @@ namespace Silence.View
             TickCoach();
             var kb = Keyboard.current;
             if (kb == null || battle == null) return;
+            // the opening hail holds the keys: any of them skips ahead
+            if (hailing)
+            {
+                if (kb.anyKey.wasPressedThisFrame) hailClick = true;
+                return;
+            }
             // a previewed shot blinks what it would take, four times a second
             if (Time.unscaledTime >= previewBlinkAt && Previewing(out _, out _))
             {
@@ -2831,7 +2942,7 @@ namespace Silence.View
         public OpenBattle State => battle;
         public bool IsBusy => mode == Mode.Busy;
         /// <summary>Waiting for the player's orders (the autopilot plays the turn then).</summary>
-        public bool IsIdle => mode == Mode.Idle;
+        public bool IsIdle => mode == Mode.Idle && !hailing;
         public bool IsOver => mode == Mode.Over;
 
         /// <summary>The end-of-fight Continue: a run's battle goes back to the map with its result.</summary>

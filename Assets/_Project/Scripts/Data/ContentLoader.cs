@@ -222,7 +222,7 @@ namespace Silence.Data
         [Serializable]
         class EncounterDto
         {
-            public string id, name, intro, aftermath;
+            public string id, name, intro, aftermath, taunt, speaker;
             public int sector;
             public int tier, scrap, turnLimit, scatterAsteroids, scatterDebris;
             public UnitDto[] units;
@@ -244,7 +244,7 @@ namespace Silence.Data
             {
                 var def = new EncounterDef
                 {
-                    Id = e.id, Name = e.name, Intro = e.intro ?? "", Aftermath = e.aftermath ?? "", Sector = e.sector, Tier = e.tier, Scrap = e.scrap, TurnLimit = e.turnLimit,
+                    Id = e.id, Name = e.name, Intro = e.intro ?? "", Taunt = e.taunt ?? "", Speaker = e.speaker ?? "", Aftermath = e.aftermath ?? "", Sector = e.sector, Tier = e.tier, Scrap = e.scrap, TurnLimit = e.turnLimit,
                     ScatterAsteroids = e.scatterAsteroids, ScatterDebris = e.scatterDebris,
                 };
                 foreach (var u in e.units ?? new UnitDto[0]) def.Units.Add(Unit(u));

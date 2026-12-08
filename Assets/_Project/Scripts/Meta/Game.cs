@@ -199,6 +199,8 @@ namespace Silence.Meta
                 };
             }
             BattleLauncher.Create = () => RunRules.BuildBattle(run, content);
+            BattleLauncher.HailSpeaker = enc.Speaker;
+            BattleLauncher.HailLine = enc.Taunt.Replace("{flagship}", run.Flagship.Name);
             BattleLauncher.Subtitle = enc.Tier == 3 ? "Sector boss" : enc.Tier == 5 ? "Nemesis" : enc.Tier == 2 ? "Elite" : "";
             BattleLauncher.Finished = battle =>
             {

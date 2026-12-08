@@ -641,7 +641,7 @@ namespace Silence.View
             ["sfx_hit"] = 0.7f, ["sfx_lance"] = 0.7f, ["sfx_crit"] = 0.65f, ["sfx_plasma"] = 0.6f, ["sfx_acid"] = 0.6f,
             ["sfx_battery"] = 0.55f, ["sfx_ion"] = 0.55f, ["sfx_overheat"] = 0.55f, ["sfx_pop"] = 0.55f,
             ["sfx_shield"] = 0.5f, ["sfx_fire"] = 0.5f, ["sfx_missile"] = 0.45f, ["sfx_armor"] = 0.45f,
-            ["sfx_engine"] = 0.28f, ["sfx_click"] = 0.5f, ["sfx_card"] = 0.6f,
+            ["sfx_engine"] = 0.28f, ["sfx_click"] = 0.5f, ["sfx_type"] = 0.3f, ["sfx_card"] = 0.6f,
         };
 
         static AudioSource[] voices;

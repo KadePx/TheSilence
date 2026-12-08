@@ -23,6 +23,8 @@ namespace Silence.Core.Run
         /// <summary>For a gate fight: the sector whose gate it is (0 or 1 = the first).</summary>
         public int Sector;
         public string Intro = "";
+        /// <summary>What the enemy's lead captain says as the fight opens, and who says it; empty: no hail. "{flagship}" is your flagship's name.</summary>
+        public string Taunt = "", Speaker = "";
         /// <summary>One line of what was found afterwards, shown with the salvage.</summary>
         public string Aftermath = "";
         public List<EncounterUnit> Units = new List<EncounterUnit>();
