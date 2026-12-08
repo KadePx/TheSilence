@@ -13,7 +13,7 @@ using UnityEngine.UI;
 namespace Silence.Meta
 {
     /// <summary>
-    /// The fleet screen on a field run: each ship with a row per hardpoint (size, icon, what it does, its mark), the
+    /// The fleet screen's list view on a field run (the hangar, <see cref="ShowFleet"/>, is the default): each ship with a row per hardpoint (size, icon, what it does, its mark), the
     /// hold of what no ship carries, and the fleet's orders. Click something in the hold, then a lit hardpoint, to fit
     /// it; click a fitted weapon to move it; "To hold" takes it off. Every change is a <see cref="Fleet"/> call.
     /// </summary>
@@ -26,9 +26,13 @@ namespace Silence.Meta
 
         const float FleetDialogW = 1880, FleetDialogH = 1040, RowH = 72, TabsX = 32, TabW = 300, ShipX = 344, ShipsW = 952, HoldX = 1312, HoldW = 536, ArtW = 230, RowX = 258;
 
-        void ShowFleet()
+        /// <summary>The fleet as a list of rows, one per hardpoint: the older view, kept behind "List view" in the hangar.</summary>
+        void ShowFleetList()
         {
             var d = OpenDialog(FleetDialogW, FleetDialogH, 0.8f);
+            Ui.Btn(d, "Hangar", 1514, 26, 160, 48, () => { fleetList = false; ShowFleet(); }, 16);
+            // Escape puts down what is picked up, then closes
+            d.gameObject.AddComponent<FleetBay>().Escape = () => { if (fleetPick >= 0) { fleetPick = -1; ShowFleet(); } else Refresh(); };
             Ui.Heading(d, "Fleet", 32, 36, 24, 600, 36);
             var picked = fleetPick >= 0 ? Fleet.Item(run, fleetPick) : null;
             if (picked == null) fleetPick = -1;
