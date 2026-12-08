@@ -95,6 +95,9 @@ the sprint plan.
   `Gloss.Mark`. Icons, rows and buttons get `Tip.On(graphic, title, body)`. A new mechanic needs a `Gloss` term.
   Green is hull, red damage and danger, orange heat, cyan shields, brass scrap, pink the race, gold relics, violet hazards.
 - Play-test scripts set `Game.SaveFile = "silence_playtest.json"` first, so they never overwrite a real run.
+- Popups share one shape (`Ui.PopHeader`, `Ui.PopClose`, `Ui.PopFooter`): kicker and title top left, the way out without
+  acting (Back, Close, Cancel, Done, Leave) top right, actions bottom right with the main one last, and the popup only as
+  tall as its content. Button labels stay on one line inside 14 px padding (`Ui.FitButtonLabel`).
 - Keep screens quiet: nothing sits on screen permanently unless the player needs it every turn. Rules text goes
   behind Help, the battle log behind Log, detail on hover.
 

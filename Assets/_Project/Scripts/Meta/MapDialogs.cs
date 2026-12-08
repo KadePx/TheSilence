@@ -25,8 +25,7 @@ namespace Silence.Meta
             float h = 116 + (boss ? Mathf.Max((run.VennEnraged ? 150 : 110) + 36 + 52 + 22 + rows * 48 + (EdictVerdictLine() != "" ? 48 : 0), 340) : 52 + 22 + rows * 48 + (enc.Tier == 5 ? 44 : 0) + (run.PendingHazard != "" && enc.Tier <= 2 ? 48 : 0)) + 130;
             var d = OpenDialog(w, h);
             string tier = boss ? "Sector boss" : enc.Tier == 5 ? "Nemesis" : enc.Tier == 2 ? "Elite battle" : enc.Tier == 4 ? "Ambush" : "Battle";
-            Ui.Stamp(d, tier, 14, 40, 26, 400, 20, TextAlignmentOptions.Left, enc.Tier >= 2 ? Skin.Bad : Skin.Brass);
-            Ui.Heading(d, enc.Name, 32, 38, 50, w - 80, 40);
+            Ui.PopHeader(d, tier, enc.Name, enc.Tier >= 2 ? Skin.Bad : Skin.Brass);
 
             float textX = 40, textW = w - 80, y = 116;
             if (boss)
@@ -48,8 +47,8 @@ namespace Silence.Meta
                 y += speechH + 12;
             }
 
-            Ui.Body(d, enc.Intro, 20, textX, y, textW, 70, TextAlignmentOptions.TopLeft, Skin.Text);
-            y += 52;
+            var intro = Ui.Body(d, enc.Intro, 20, textX, y, textW, 70, TextAlignmentOptions.TopLeft, Skin.Text);
+            y += Ui.TextHeight(intro) + 18;
 
             var units = roster;
             if (run.PendingHazard != "" && enc.Tier <= 2)
@@ -84,9 +83,9 @@ namespace Silence.Meta
 
             Ui.Stamp(d, "Enemy fleet", 12, textX, y, 300, 16, TextAlignmentOptions.Left, Skin.Brass);
             y += 22;
-            FleetRows(d, units, textX, y, textW);
-
-            Ui.Btn(d, "Engage", (w - 300) / 2f, h - 104, 300, 74, Engage, 32);
+            float end = FleetRows(d, units, textX, y, textW);
+            if (boss) end = Mathf.Max(end, 116 + 272 + 52);
+            Ui.PopFooter(d, end, ("Engage", Engage));
         }
 
         static string StepName(IntentStep s)
@@ -116,8 +115,7 @@ namespace Silence.Meta
 bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             float top = hasRelic ? 56 : 0;
             var d = OpenDialog(1040, 690 + top);
-            Ui.Stamp(d, "After action", 14, 40, 26, 400, 20, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, "Salvage", 32, 38, 50, 560, 40);
+            Ui.PopHeader(d, "After action", "Salvage");
             Ui.Body(d, offer.Note, 16, 40, 104, 960, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
             Ui.Art(d, ScrapIcon, 640, 40, 1f);
             Ui.Number(d, $"+{offer.Scrap} {Scrap}", 24, 700, 52, 200, 24, TextAlignmentOptions.Left, Skin.Brass);
@@ -167,9 +165,8 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 card.Unhovered = v => v.SetSelected(false);
             }
             bool hurt = run.Ships.Any(s => s.Alive && s.Hull < s.MaxHull);
-            var repair = Ui.Btn(d, $"Patch up: +{RunRules.FieldRepairAmount(run, content)} hull each", 130, 596 + top, 500, 60, FieldRepair, 16);
-            repair.interactable = hurt;
-            Ui.Btn(d, "Take nothing", 660, 596 + top, 250, 60, () => PickReward(-1), 16);
+            var foot = Ui.PopFooter(d, 570 + top, ("Take nothing", () => PickReward(-1)), ($"Patch up: +{RunRules.FieldRepairAmount(run, content)} hull", FieldRepair));
+            foot[1].interactable = hurt;
         }
 
         // ---------------------------------------------------------------- events
@@ -177,32 +174,37 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
         void ShowEvent()
         {
             var ev = content.Event(run.EventId);
-            var d = OpenDialog(1500, 470 + ev.Choices.Count * 116 + 34);
+            var d = OpenDialog(1500, 600);
             EventArt(d, ev);
-            Ui.Stamp(d, "Event", 14, 760, 34, 300, 20, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, ev.Title, 32, 758, 60, 700, 40);
-            Ui.Body(d, ev.Body, 21, 760, 130, 700, 300, TextAlignmentOptions.TopLeft);
-
-            float y = 470;
+            // the picture on the left; the words and then the choices in a column beside it
+            const float cx = 760, cw = 700;
+            Ui.PopHeader(d, "Event", ev.Title, null, cx);
+            var body = Ui.Body(d, ev.Body, 21, cx, 112, cw, 300, TextAlignmentOptions.TopLeft);
+            float y = 112 + Ui.TextHeight(body) + 24;
             if (!string.IsNullOrEmpty(notice))
             {
-                Ui.Body(d, $"<color=#f0a040>{notice}</color>", 18, 40, 436, 1400, 26);
+                var n = Ui.Body(d, $"<color=#f0a040>{notice}</color>", 18, cx, y, cw, 26);
+                y += Ui.TextHeight(n) + 12;
             }
             for (int i = 0; i < ev.Choices.Count; i++)
             {
                 var choice = ev.Choices[i];
                 string blocked = RunRules.CanChoose(run, choice);
                 int index = i;
-                var b = Ui.Btn(d, "", 40, y, 1420, 104, () => Choose(index));
+                var b = Ui.Btn(d, "", cx, y, cw, 80, () => Choose(index));
                 b.interactable = blocked == null;
-                Ui.Number(b.transform, (i + 1).ToString(), 24, 22, 40, 40, 24, TextAlignmentOptions.Center, blocked == null ? Skin.Brass : Skin.Faint);
-                Ui.Label(b.transform, choice.Label, Skin.BodyBold, 16, blocked == null ? Skin.Text : Skin.Faint, 80, 26, 1300, 36);
+                Ui.Number(b.transform, (i + 1).ToString(), 24, 14, 18, 36, 24, TextAlignmentOptions.Center, blocked == null ? Skin.Brass : Skin.Faint);
+                var label = Ui.Label(b.transform, choice.Label, Skin.BodyBold, 16, blocked == null ? Skin.Text : Skin.Faint, 62, 16, cw - 84, 20);
+                float lh = Ui.TextHeight(label);
                 string tag = Summary(choice) + (blocked != null ? $"   <color=#d9573f>({blocked})</color>" : "");
-                Ui.Stamp(b.transform, tag, 12, 82, 64, 1300, 14, TextAlignmentOptions.Left, blocked == null ? Skin.Brass : Skin.Faint);
+                var tagLabel = Ui.Stamp(b.transform, tag, 12, 64, 16 + lh + 8, cw - 86, 14, TextAlignmentOptions.TopLeft, blocked == null ? Skin.Brass : Skin.Faint);
+                float bh = 16 + lh + 8 + Ui.TextHeight(tagLabel) + 16;
+                b.GetComponent<RectTransform>().sizeDelta = new Vector2(cw, bh);
                 string effects = Summary(choice);
                 Tip.On(b.targetGraphic, "What this does", () => effects == "No effect" ? "Nothing changes." : Gloss.Legend(effects));
-                y += 116;
+                y += bh + 10;
             }
+            Ui.PopFooter(d, Mathf.Max(34 + 396, y - 10));
         }
 
         /// <summary>What a choice does, in numbers, built from its outcomes so the text can never drift from the rules.</summary>
@@ -258,13 +260,12 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             var ev = content.Event(run.EventId);
             var d = OpenDialog(1500, 640);
             EventArt(d, ev);
-            Ui.Stamp(d, "Event", 14, 760, 34, 300, 20, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, ev.Title, 32, 758, 60, 700, 40);
+            Ui.PopHeader(d, "Event", ev.Title, null, 760);
             string text = run.EventResult;
             int split = text.LastIndexOf("\n\n", System.StringComparison.Ordinal);
             if (split > 0) text = text.Substring(0, split) + "\n\n<color=#c9a24a>" + text.Substring(split + 2) + "</color>";
-            Ui.Body(d, text, 21, 760, 130, 700, 300, TextAlignmentOptions.TopLeft);
-            Ui.Btn(d, "Continue", 600, 520, 300, 74, CloseEvent, 32);
+            var said = Ui.Body(d, text, 21, 760, 112, 700, 300, TextAlignmentOptions.TopLeft);
+            Ui.PopFooter(d, Mathf.Max(34 + 396, 112 + Ui.TextHeight(said)), ("Continue", CloseEvent));
         }
 
         /// <summary>The picture for a pick: the ability's own, or for a refit the first ability the module brings.</summary>
@@ -296,7 +297,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             Ui.Body(d, $"Every service keeps you in dock: the rivals gain {cfg.ShipyardDelayPerPurchase / 10f:0.0} node per purchase. Services bought: {shop.Purchases}.",
                 16, 560, 96, 800, 24, TextAlignmentOptions.TopLeft, Skin.Dim);
             if (!string.IsNullOrEmpty(notice)) Ui.Body(d, $"<color=#f0a040>{notice}</color>", 18, 40, 96, 500, 26);
-            Ui.Btn(d, content.Faction.LeaveYard, 1380, 26, 340, 66, LeaveShipyard, 16);
+            Ui.PopClose(d, content.Faction.LeaveYard, LeaveShipyard);
 
             // ---- services
             float x = 40, y = 140;
@@ -436,9 +437,9 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
         {
             var cfg = content.Config;
             var d = OpenDialog(1880, 1040, 0.85f);
-            Ui.Heading(d, "Strike a card", 32, 36, 26, 900, 36);
-            Ui.Body(d, $"Click a card to remove it from the deck for good. {cfg.RemoveCardCost} {Scrap}; you have {run.Scrap}.", 16, 38, 70, 1200, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
-            Ui.Btn(d, "Cancel", 1690, 26, 150, 48, Refresh, 16);
+            Ui.PopHeader(d, "Shipyard", "Strike a card", closable: true);
+            Ui.Body(d, $"Click a card to remove it from the deck for good. {cfg.RemoveCardCost} {Scrap}; you have {run.Scrap}.", 16, 1000, 56, 620, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+            Ui.PopClose(d, "Cancel", Refresh);
             var entries = Enumerable.Range(0, run.Deck.Count).Where(i => run.Deck[i].Ship >= 0)
                 .OrderBy(i => run.Deck[i].Ship).ThenBy(i => PaperCards.Get(run.Deck[i].Card).Type).ThenBy(i => run.Deck[i].Card).ToList();
             const int perRow = 8;
@@ -454,6 +455,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 view.Unhovered = v => v.SetSelected(false);
                 view.Clicked = _ => Shop(() => RunRules.RemoveCard(run, content, index));
             }
+            Ui.PopFooter(d, top + (rows - 1) * rowStep + CardView.H + 8);
         }
 
         void Service(RectTransform d, float x, ref float y, string title, string detail, int cost, bool available, System.Action onClick)
@@ -539,11 +541,11 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             var told = run.Journal.Where(l => !l.StartsWith("Relic: ")).ToList();
             int keep = ry > 540 ? 2 : ry > 480 ? 3 : 4;
             var lines = told.Skip(System.Math.Max(0, told.Count - keep));
-            Ui.Label(d, string.Join("\n", lines), Skin.Stencil, 12, Skin.Dim, 110, ry + 4, 880, 640 - ry - 8, TextAlignmentOptions.TopLeft).lineSpacing = 30f;
+            var journal = Ui.Label(d, string.Join("\n", lines), Skin.Stencil, 12, Skin.Dim, 110, ry + 4, 880, 640 - ry - 8, TextAlignmentOptions.TopLeft);
+            journal.lineSpacing = 30f;
 
             // a new run starts at the menu, where the faction and the starter are chosen
-            Ui.Btn(d, "New run", 250, 650, 280, 70, () => { Game.AbandonRun(); Game.ToMenu(); }, 16);
-            Ui.Btn(d, "Main menu", 570, 650, 280, 70, () => { Game.AbandonRun(); Game.ToMenu(); }, 16);
+            Ui.PopFooter(d, ry + 4 + Ui.TextHeight(journal), ("Main menu", () => { Game.AbandonRun(); Game.ToMenu(); }), ("New run", () => { Game.AbandonRun(); Game.ToMenu(); }));
         }
     }
 

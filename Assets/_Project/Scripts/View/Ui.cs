@@ -356,8 +356,7 @@ namespace Silence.View
         public static void FitButtonLabel(TextMeshProUGUI t, float w, float h)
         {
             t.margin = new Vector4(ButtonPadX, ButtonPadY, ButtonPadX, ButtonPadY);
-            float room = w - 2f * ButtonPadX;
-            FitHeading(t, room);
+            FitHeading(t, w); // the preferred width already counts the margins
         }
 
         /// <summary>A heading wider than <paramref name="room"/> on one line steps down one pixel size (32 to 16), and wraps at that size if it must.</summary>
@@ -366,6 +365,54 @@ namespace Silence.View
             if (string.IsNullOrEmpty(t.text) || t.GetPreferredValues(t.text, 9999f, 9999f).x <= room) return;
             float smaller = Skin.Snap(Skin.Heading, 12f);
             if (smaller < t.fontSize) t.fontSize = smaller;
+        }
+
+        // ---------------------------------------------------------------- popups
+        // One shape for every popup: the kicker and title top left, the way out without acting top right, the
+        // actions bottom right with the main one last, and the popup only as tall as what is in it.
+
+        public const float PopPad = 40f, PopBtnW = 300f, PopBtnH = 64f, PopGap = 16f, PopCloseW = 180f, PopCloseH = 48f;
+
+        /// <summary>The kicker and the title, top left (<paramref name="closable"/>: leave room for <see cref="PopClose"/>). Returns the y where the popup's content starts.</summary>
+        public static float PopHeader(RectTransform d, string kicker, string title, Color? kickerColor = null, float x = PopPad, bool closable = false)
+        {
+            float room = d.rect.width - x - PopPad - (closable ? PopCloseW + PopGap : 0f);
+            if (!string.IsNullOrEmpty(kicker)) Stamp(d, kicker, 12, x, 30, room, 14, TextAlignmentOptions.Left, kickerColor ?? Skin.Brass);
+            var t = Heading(d, title, 32, x - 2, 50, room, 40);
+            FitHeading(t, room);
+            return 106f;
+        }
+
+        /// <summary>The way out without acting (Back, Close, Cancel, Done): top right, the same size on every popup.</summary>
+        public static Button PopClose(RectTransform d, string label, Action onClick) =>
+            Btn(d, label, d.rect.width - PopPad - PopCloseW, 30, PopCloseW, PopCloseH, onClick, 16);
+
+        /// <summary>
+        /// Fits the popup to its content (which ends at <paramref name="contentBottom"/>), centres it, and puts its
+        /// actions in a row at the bottom right, the last one the main one. Returns the buttons in the order given.
+        /// </summary>
+        public static Button[] PopFooter(RectTransform d, float contentBottom, params (string label, Action onClick)[] actions)
+        {
+            float w = d.rect.width;
+            float h = Mathf.Round(contentBottom + (actions.Length > 0 ? 28f + PopBtnH : 0f) + PopPad);
+            var parent = (RectTransform)d.parent;
+            Place(d, Mathf.Round((parent.rect.width - w) / 2f), Mathf.Round((parent.rect.height - h) / 2f), w, h);
+            var buttons = new Button[actions.Length];
+            float x = w - PopPad;
+            for (int i = actions.Length - 1; i >= 0; i--)
+            {
+                x -= PopBtnW;
+                buttons[i] = Btn(d, actions[i].label, x, h - PopPad - PopBtnH, PopBtnW, PopBtnH, actions[i].onClick, 26);
+                x -= PopGap;
+            }
+            return buttons;
+        }
+
+        /// <summary>The height <paramref name="t"/> needs at its width, rounded up.</summary>
+        public static float TextHeight(TextMeshProUGUI t)
+        {
+            t.ForceMeshUpdate();
+            return Mathf.Ceil(t.GetPreferredValues(t.text, t.rectTransform.rect.width, 9999f).y);
         }
 
         /// <summary>A key of light, as on the battle screen: glass with a lit edge and the label in cyan.</summary>

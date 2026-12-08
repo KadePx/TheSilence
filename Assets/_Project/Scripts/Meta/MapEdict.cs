@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Silence.Core.Run;
 using Silence.Data;
 using Silence.View;
@@ -20,27 +21,40 @@ namespace Silence.Meta
         {
             const float w = 1240, h = 640;
             var d = OpenDialog(w, h, 0.86f);
-            Ui.Stamp(d, "From Lumen - by the hand of the Prime", 12, 40, 26, 700, 14, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, "Edict of the Prime", 32, 38, 48, 800, 36);
+            Ui.PopHeader(d, "From Lumen - by the hand of the Prime", "Edict of the Prime");
             Ui.Body(d, "An Edict is obeyed or it is failed. It is not declined. Take one; it is judged when you reach the gate.", 16, 40, 100, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+            float tallest = 0;
+            var cards = new List<RectTransform>();
             for (int i = 0; i < run.EdictChoices.Count; i++)
             {
                 var e = content.Edict(run.EdictChoices[i]);
                 int index = i;
                 var b = Ui.Btn(d, "", 40 + i * 590, 140, 570, 400, () => TakeEdict(index));
-                Ui.Heading(b.transform, e.Name, 16, 28, 26, 514, 20, TextAlignmentOptions.Left, PrimeGold);
+                float y = 24;
+                Ui.Heading(b.transform, e.Name, 16, 28, y, 514, 36, TextAlignmentOptions.Left, PrimeGold);
+                y += 42;
                 // The decree is the Prime's voice: plain label, not marked up as rules text.
-                var decree = Ui.Label(b.transform, "\"" + e.Decree + "\"", Skin.BodyBold, 16, Skin.Hex("ffe0b0"), 28, 62, 514, 80, TextAlignmentOptions.TopLeft);
+                var decree = Ui.Label(b.transform, "\"" + e.Decree + "\"", Skin.BodyBold, 16, Skin.Hex("ffe0b0"), 28, y, 514, 80, TextAlignmentOptions.TopLeft);
                 decree.lineSpacing = 10f;
-                Ui.Stamp(b.transform, "The order", 12, 28, 156, 300, 14, TextAlignmentOptions.Left, Skin.BrassDark);
-                Ui.Body(b.transform, e.Text, 16, 28, 176, 514, 60, TextAlignmentOptions.TopLeft, Skin.Text);
-                Ui.Stamp(b.transform, "Obeyed", 12, 28, 252, 300, 14, TextAlignmentOptions.Left, Skin.Good);
-                Ui.Body(b.transform, Cap(RunRules.EdictReward(content, e)) + ".", 16, 28, 272, 514, 40, TextAlignmentOptions.TopLeft, Skin.Text);
-                Ui.Stamp(b.transform, "Broken", 12, 28, 320, 300, 14, TextAlignmentOptions.Left, Skin.Bad);
-                Ui.Body(b.transform, $"An Inquisitor comes aboard, and {content.Config.EdictPenaltyOrdinals} Ordinals are taken.", 16, 28, 340, 514, 40, TextAlignmentOptions.TopLeft, Skin.Text);
+                y += Ui.TextHeight(decree) + 18;
+                foreach (var (head, tone, body) in new[]
+                {
+                    ("The order", Skin.BrassDark, e.Text),
+                    ("Obeyed", Skin.Good, Cap(RunRules.EdictReward(content, e)) + "."),
+                    ("Broken", Skin.Bad, $"An Inquisitor comes aboard, and {content.Config.EdictPenaltyOrdinals} Ordinals are taken."),
+                })
+                {
+                    Ui.Stamp(b.transform, head, 12, 28, y, 300, 14, TextAlignmentOptions.Left, tone);
+                    var t = Ui.Body(b.transform, body, 16, 28, y + 20, 514, 40, TextAlignmentOptions.TopLeft, Skin.Text);
+                    y += 20 + Ui.TextHeight(t) + 14;
+                }
+                tallest = Mathf.Max(tallest, y + 10);
+                cards.Add(b.GetComponent<RectTransform>());
                 Tip.On(b.targetGraphic, e.Name, () => e.Text + "\n\n" + EdictPenalty, "fff0b8");
             }
-            Ui.Body(d, "Leaving without choosing takes the first.", 16, 40, h - 60, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Faint);
+            foreach (var c in cards) c.sizeDelta = new Vector2(570, tallest);
+            var note = Ui.Body(d, "Leaving without choosing takes the first.", 16, 40, 140 + tallest + 16, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Faint);
+            Ui.PopFooter(d, 140 + tallest + 16 + Ui.TextHeight(note));
         }
 
         public void TakeEdict(int index)

@@ -54,10 +54,9 @@ namespace Silence.Meta
             float h = top + content.Motions.Count * 92 + 30;
             const float w = 1100;
             var d = OpenDialog(w, h, 0.8f);
-            Ui.Stamp(d, "The Council", 12, 40, 26, 400, 14, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, "Put a motion", 32, 38, 48, 600, 36);
-            Ui.Number(d, $"Approval {run.Approval}/{content.Faction.MaxApproval}", 24, 620, 54, 280, 24, TextAlignmentOptions.Right, Skin.Brass);
-            Ui.Btn(d, "Close", w - 190, 36, 150, 48, Refresh, 16);
+            Ui.PopHeader(d, "The Council", "Put a motion", closable: true);
+            Ui.Number(d, $"Approval {run.Approval}/{content.Faction.MaxApproval}", 24, 560, 42, 280, 24, TextAlignmentOptions.Right, Skin.Brass);
+            Ui.PopClose(d, "Close", Refresh);
             Ui.Body(d, "A clean win earns 1 approval, an elite 2. A win that costs a ship earns none; a stand-off loses 1. Votes are held between jumps and take no time.",
                 16, 40, 104, w - 80, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
             if (!string.IsNullOrEmpty(notice)) Ui.Body(d, $"<color=#f0a040>{notice}</color>", 16, 40, 150, w - 80, 16);
@@ -76,6 +75,7 @@ namespace Silence.Meta
                 vote.interactable = blocked == null;
                 y += 92;
             }
+            Ui.PopFooter(d, y - 8);
         }
 
         /// <summary>Call a vote, then show the order paper again with what is left.</summary>

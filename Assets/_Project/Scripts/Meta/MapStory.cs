@@ -1,8 +1,10 @@
+using System.Collections.Generic;
 using Silence.Core.Run;
 using Silence.Data;
 using Silence.View;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Silence.Meta
 {
@@ -24,22 +26,31 @@ namespace Silence.Meta
             var text = Ui.Label(d, f.Briefing, Skin.Body, 16, Skin.Text, 760, 140, 700, 300, TextAlignmentOptions.TopLeft);
             text.lineSpacing = 20f;
 
-            Ui.Stamp(d, "How the Reef works", 12, 48, 462, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
+            text.ForceMeshUpdate();
+            float y = Mathf.Max(34 + 396, 140 + Ui.TextHeight(text)) + 32;
+
+            // The rules of the map, one card each: the name on top, what it means right under it.
+            Ui.Stamp(d, "How the Reef works", 12, 40, y, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
+            y += 24;
             var tips = new[]
             {
                 ("Jump", "Click a ringed node to go there. The map only goes forward."),
                 ("Race", $"Every jump moves the {f.RivalName} and the {f.ThirdName} along the track at the top. Fall a node behind and they mine the lanes."),
                 ("Hunted", "The red crosshair is a commander waiting for you. Their ship breaks off when it is hurt, and comes back knowing how you fight."),
             };
-            float y = 490;
-            foreach (var (head, body) in tips)
+            const float gap = 16f;
+            float cw = Mathf.Floor((w - 80 - gap * (tips.Length - 1)) / tips.Length), tallest = 0;
+            var cards = new List<Image>();
+            for (int i = 0; i < tips.Length; i++)
             {
-                Ui.Label(d, head, Skin.Heading, 16, Skin.BrassLight, 48, y, 200, 20);
-                var line = Ui.Body(d, body, 16, 250, y + 1, w - 300, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
-                line.ForceMeshUpdate();
-                y += Mathf.Max(20f, Mathf.Ceil(line.preferredHeight)) + 14;
+                var card = Ui.Well(d, "Rule", 40 + i * (cw + gap), y, cw, 100);
+                Ui.Heading(card.transform, tips[i].Item1, 16, 20, 14, cw - 40, 36, TextAlignmentOptions.Left, Skin.BrassLight);
+                var line = Ui.Body(card.transform, tips[i].Item2, 16, 22, 54, cw - 44, 40, TextAlignmentOptions.TopLeft, Skin.Text);
+                tallest = Mathf.Max(tallest, 54 + Ui.TextHeight(line) + 18);
+                cards.Add(card);
             }
-            Ui.Btn(d, "Set course", (w - 320) / 2f, h - 104, 320, 70, CloseBriefing, 32);
+            foreach (var card in cards) card.rectTransform.sizeDelta = new Vector2(cw, tallest);
+            Ui.PopFooter(d, y + tallest, ("Set course", CloseBriefing));
         }
 
         public void CloseBriefing()
@@ -55,8 +66,7 @@ namespace Silence.Meta
             var offer = run.Reward;
             const float w = 1040, h = 470;
             var d = OpenDialog(w, h);
-            Ui.Stamp(d, "After action", 12, 40, 26, 400, 14, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, "From their hold", 32, 38, 48, 700, 36);
+            Ui.PopHeader(d, "After action", "From their hold");
             Ui.Body(d, "Two things worth carrying, and room for one. A relic changes a rule for the rest of the run.", 16, 40, 100, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             for (int i = 0; i < offer.RelicChoices.Count; i++)
             {
@@ -68,6 +78,7 @@ namespace Silence.Meta
                 Ui.Heading(b.transform, relic.Name, 16, 20, 134, 430, 20, TextAlignmentOptions.Center, Skin.Hex("ffc46a"));
                 Ui.Body(b.transform, relic.Text, 16, 30, 170, 410, 80, TextAlignmentOptions.Top, Skin.Text);
             }
+            Ui.PopFooter(d, 420);
         }
 
         /// <summary>
@@ -88,27 +99,32 @@ namespace Silence.Meta
                 mask.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
                 Ui.Img(mask, "Art", art, 0, 0, art.rect.width, art.rect.height);
             }
-            Ui.Stamp(d, "The gate is yours", 12, 760, 34, 700, 14, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, next.Name, 32, 758, 56, 700, 36);
-            var text = Ui.Label(d, next.Arrival, Skin.Body, 16, Skin.Text, 760, 116, 700, 240, TextAlignmentOptions.TopLeft);
+            Ui.PopHeader(d, "The gate is yours", next.Name, null, 760);
+            var text = Ui.Label(d, next.Arrival, Skin.Body, 16, Skin.Text, 760, 112, 700, 240, TextAlignmentOptions.TopLeft);
             text.lineSpacing = 20f;
+            float ty = 112 + Ui.TextHeight(text) + 16;
             // One colour: this is a single piece of good news, not six rules words.
-            Ui.Label(d, $"In the gate's yards: every hull mended, a lost escort replaced, the wounded back on duty, {content.Faction.CraftName} and {content.Faction.CrewName.ToLowerInvariant()} made up.",
-                Skin.Body, 16, Skin.Good, 760, 362, 700, 60, TextAlignmentOptions.TopLeft);
+            var yards = Ui.Label(d, $"In the gate's yards: every hull mended, a lost escort replaced, the wounded back on duty, {content.Faction.CraftName} and {content.Faction.CrewName.ToLowerInvariant()} made up.",
+                Skin.Body, 16, Skin.Good, 760, ty, 700, 60, TextAlignmentOptions.TopLeft);
+            float y = Mathf.Max(34 + 396, ty + Ui.TextHeight(yards)) + 28;
 
-            Ui.Stamp(d, run.SectorRelics.Count > 0 ? "From the wreck of the gate fleet - take one" : "Nothing left worth taking", 12, 40, 458, 800, 14, TextAlignmentOptions.Left, Skin.Brass);
+            if (run.SectorRelics.Count > 0) Ui.Stamp(d, "From the wreck of the gate fleet - take one", 12, 40, y, 800, 14, TextAlignmentOptions.Left, Skin.Brass);
+            float ry = y + 26;
             for (int i = 0; i < run.SectorRelics.Count; i++)
             {
                 var relic = content.Relic(run.SectorRelics[i]);
                 int index = i;
-                var b = Ui.Btn(d, "", 40 + i * 478, 484, 464, 250, () => NextSector(index));
+                var b = Ui.Btn(d, "", 40 + i * 478, ry, 464, 250, () => NextSector(index));
                 Tip.On(b.targetGraphic, relic.Name, () => relic.Text + "\n\n" + Gloss.Legend(relic.Text + " relic"), Gloss.Relic);
                 Ui.Art(b.transform, ArtOr(relic.Icon, "icon_relic"), 184, 18, 2f).raycastTarget = false;
                 Ui.Heading(b.transform, relic.Name, 16, 20, 126, 424, 20, TextAlignmentOptions.Center, Skin.Hex("ffc46a"));
                 Ui.Body(b.transform, relic.Text, 16, 30, 160, 404, 80, TextAlignmentOptions.Top, Skin.Text);
             }
-            if (run.SectorRelics.Count == 0) Ui.Btn(d, "Jump", (w - 320) / 2f, 560, 320, 70, () => NextSector(-1), 32);
-            Ui.Body(d, "Choosing one takes the fleet through the gate. The race carries over: nobody starts more than a node and a half apart.", 16, 40, h - 56, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+            float end = run.SectorRelics.Count > 0 ? ry + 250 + 20 : y;
+            var note = Ui.Body(d, (run.SectorRelics.Count > 0 ? "Choosing one takes the fleet through the gate." : "Nothing in the wreck is worth taking.") + " The race carries over: nobody starts more than a node and a half apart.", 16, 40, end, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+            end += Ui.TextHeight(note);
+            if (run.SectorRelics.Count == 0) Ui.PopFooter(d, end, ("Jump", () => NextSector(-1)));
+            else Ui.PopFooter(d, end);
         }
 
         public void NextSector(int relic)

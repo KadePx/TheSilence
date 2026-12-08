@@ -131,9 +131,8 @@ namespace Silence.Meta
             shade.raycastTarget = true;
             const float w = 1800, h = 800;
             var d = Ui.Plate(shade.transform, "Picker", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
-            Ui.Stamp(d, $"New run - seed {seedValue}", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, "Choose your fleet", 32, 38, 48, 800, 36);
-            Ui.Btn(d, "Back", w - 190, 30, 150, 48, () => Destroy(shade.gameObject), 16);
+            Ui.PopHeader(d, $"New run - seed {seedValue}", "Choose your fleet", closable: true);
+            Ui.PopClose(d, "Back", () => Destroy(shade.gameObject));
             float x = 40;
             foreach (string id in ContentLoader.Factions)
             {
@@ -183,9 +182,8 @@ namespace Silence.Meta
             shade.raycastTarget = true;
             const float w = 1500, h = 960;
             var d = Ui.Plate(shade.transform, "Starters", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
-            Ui.Stamp(d, $"{content.Faction.Name} - seed {seedValue}", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, "Choose your flagship", 32, 38, 48, 800, 36);
-            Ui.Btn(d, "Back", w - 190, 30, 150, 48, () => Destroy(shade.gameObject), 16);
+            Ui.PopHeader(d, $"{content.Faction.Name} - seed {seedValue}", "Choose your flagship", closable: true);
+            Ui.PopClose(d, "Back", () => Destroy(shade.gameObject));
             var dealt = Unlocks.Deal(content, profile, seedValue, reroll);
             float bw = 452, gap = 18, x0 = (w - (dealt.Count * bw + (dealt.Count - 1) * gap)) / 2f;
             for (int i = 0; i < dealt.Count; i++)
@@ -216,18 +214,20 @@ namespace Silence.Meta
                 Ui.Stamp(b.transform, "Fitted", 12, 24, 506, 100, 14, TextAlignmentOptions.Left, Skin.BrassDark).raycastTarget = false;
                 Ui.Body(b.transform, string.Join(", ", arms), 16, 24, 526, bw - 48, 90, TextAlignmentOptions.TopLeft, Skin.Dim).raycastTarget = false;
             }
-            var again = Ui.Btn(d, reroll == 0 ? "Deal again" : "Dealt again", (w - 260) / 2f, 772, 260, 48, () =>
-            {
-                Destroy(shade.gameObject);
-                ShowStarterPicker(seedValue, faction, reroll + 1, under);
-            }, 16);
-            again.interactable = reroll == 0 && Unlocks.Starters(content).Count(x => Unlocks.IsOpen(x, profile)) > dealt.Count;
+            float end = 116 + 640;
             var locked = Unlocks.Starters(content).Where(x => !Unlocks.IsOpen(x, profile)).ToList();
             if (locked.Count > 0)
             {
-                Ui.Stamp(d, $"Locked - {locked.Count}", 12, 60, 840, 300, 14, TextAlignmentOptions.Left, Skin.Faint);
-                Ui.Body(d, string.Join("   /   ", locked.Select(x => $"{x.Name}: {x.Unlock}")), 16, 60, 862, w - 120, 60, TextAlignmentOptions.TopLeft, Skin.Faint);
+                Ui.Stamp(d, $"Locked - {locked.Count}", 12, 40, end + 20, 300, 14, TextAlignmentOptions.Left, Skin.Faint);
+                var lockedText = Ui.Body(d, string.Join("   /   ", locked.Select(x => $"{x.Name}: {x.Unlock}")), 16, 40, end + 42, w - 80, 60, TextAlignmentOptions.TopLeft, Skin.Faint);
+                end += 42 + Ui.TextHeight(lockedText);
             }
+            var again = Ui.PopFooter(d, end, (reroll == 0 ? "Deal again" : "Dealt again", () =>
+            {
+                Destroy(shade.gameObject);
+                ShowStarterPicker(seedValue, faction, reroll + 1, under);
+            }))[0];
+            again.interactable = reroll == 0 && Unlocks.Starters(content).Count(x => Unlocks.IsOpen(x, profile)) > dealt.Count;
         }
 
         /// <summary>
@@ -245,9 +245,8 @@ namespace Silence.Meta
             const float w = 1800, h = 960, cw = 200, ch = 236, gap = 12;
             var d = Ui.Plate(shade.transform, "Fleet Log", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
             int met = FleetLog.Entries.Count(e => profile.Seen.Contains(e.Art));
-            Ui.Stamp(d, $"{met} of {FleetLog.Entries.Length} met", 12, 40, 26, 600, 14, TextAlignmentOptions.Left, Skin.Brass);
-            Ui.Heading(d, "Fleet Log", 32, 38, 48, 400, 36);
-            Ui.Btn(d, "Back", w - 190, 30, 150, 48, () => Destroy(shade.gameObject), 16);
+            Ui.PopHeader(d, $"{met} of {FleetLog.Entries.Length} met", "Fleet Log", closable: true);
+            Ui.PopClose(d, "Back", () => Destroy(shade.gameObject));
             // one tab per fleet, with how many of its ships are in the log
             float tx = 460;
             foreach (string f in new[] { "Ascendancy", "Concord", "Chorus" })
@@ -310,7 +309,9 @@ namespace Silence.Meta
                 }
                 y += ch + 22;
             }
-            if (met == 0) Ui.Body(d, "Ships go in the log as you meet them in battle, yours and the enemy's.", 16, 40, h - 50, w - 80, 30, TextAlignmentOptions.TopLeft, Skin.Dim);
+            y -= 22;
+            if (met == 0) y += 16 + Ui.TextHeight(Ui.Body(d, "Ships go in the log as you meet them in battle, yours and the enemy's.", 16, 40, y + 16, w - 80, 30, TextAlignmentOptions.TopLeft, Skin.Dim));
+            Ui.PopFooter(d, y);
         }
 
         /// <summary>Music and effects volume, in ten steps each. Applied at once and remembered.</summary>
@@ -320,8 +321,8 @@ namespace Silence.Meta
             shade.raycastTarget = true;
             const float w = 760, h = 460;
             var d = Ui.Plate(shade.transform, "Settings", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
-            Ui.Heading(d, "Settings", 32, 38, 34, 500, 36);
-            Ui.Btn(d, "Done", w - 190, 30, 150, 48, () => { PlayerPrefs.Save(); Destroy(shade.gameObject); }, 16);
+            Ui.PopHeader(d, "", "Settings", closable: true);
+            Ui.PopClose(d, "Done", () => { PlayerPrefs.Save(); Destroy(shade.gameObject); });
             var rows = Ui.Box(d, "Rows", 0, 0, w, h);
             void Draw()
             {
@@ -334,6 +335,7 @@ namespace Silence.Meta
                 Ui.Body(rows, "The music and effects are synthesized placeholders.", 16, 40, 380, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             }
             Draw();
+            Ui.PopFooter(d, 400);
         }
 
         static void Row(Transform parent, string label, float y, float value, System.Action<float> set, System.Action redraw)
