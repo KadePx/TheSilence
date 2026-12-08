@@ -791,6 +791,12 @@ namespace Silence.Core.Run
                 Id = NemesisEncounterId, Name = def.Name, Tier = 5, Intro = def.Tactic, Scrap = def.Scrap + 8 * (rank - 1),
                 TurnLimit = 25, ScatterAsteroids = 2, ScatterDebris = 1,
             };
+            // the commander opens the fight with their answer to what you said on the map (or to your silence)
+            if (def.Retorts.TryGetValue(string.IsNullOrEmpty(r.PendingHail) ? "silence" : r.PendingHail, out string retort) && retort != "")
+            {
+                enc.Taunt = retort;
+                enc.Speaker = def.Title != "" ? $"{def.Name}, {def.Title}" : def.Name;
+            }
             enc.Units.Add(new EncounterUnit { Unit = def.Ship, Col = 8, Row = 3, Facing = HexDirection.W, Speed = 1 });
             enc.Units.AddRange(def.Escorts[rank - 1]);
             return enc;

@@ -129,7 +129,9 @@
    ],
    "scatterAsteroids": 0,
    "scatterDebris": 0,
-   "aftermath": "One frigate was still transmitting when it broke up: a vote of thanks, to nobody in range."
+   "aftermath": "One frigate was still transmitting when it broke up: a vote of thanks, to nobody in range.",
+   "speaker": "Lieutenant Corin Vasque, frigate Even Keel",
+   "taunt": "Patrol to fleet: one Ascendancy hull, alone. We voted. It was unanimous."
   },
   {
    "id": "wolfpack",
@@ -206,7 +208,9 @@
    "terrain": [],
    "scatterAsteroids": 2,
    "scatterDebris": 2,
-   "aftermath": "The tender's holds were full of spare plate for a fleet that has not arrived yet."
+   "aftermath": "The tender's holds were full of spare plate for a fleet that has not arrived yet.",
+   "speaker": "Chief Engineer Pell Okonkwo, tender Second Chance",
+   "taunt": "Shoot all you like. I have been fixing what your kind breaks for eleven years."
   },
   {
    "id": "gun_line",
@@ -239,7 +243,9 @@
    ],
    "scatterAsteroids": 1,
    "scatterDebris": 1,
-   "aftermath": "Both captains had orders to hold until relieved. Nobody was coming to relieve them."
+   "aftermath": "Both captains had orders to hold until relieved. Nobody was coming to relieve them.",
+   "speaker": "Captain Sabine Teller, frigate Common Ground",
+   "taunt": "Sail between us. Please. It is the last mistake we need you to make."
   },
   {
    "id": "carrier_group",
@@ -277,7 +283,9 @@
    ],
    "scatterAsteroids": 0,
    "scatterDebris": 0,
-   "aftermath": "Among the wreckage: a child's drawing of the carrier, with every gunship numbered."
+   "aftermath": "Among the wreckage: a child's drawing of the carrier, with every gunship numbered.",
+   "speaker": "Captain Yusra Halden, the Long Promise",
+   "taunt": "Every gunship I launch has a name painted on it. Yours goes on the next one."
   },
   {
    "id": "hunters",
@@ -403,7 +411,9 @@
    "terrain": [],
    "scatterAsteroids": 2,
    "scatterDebris": 3,
-   "aftermath": "The escort is gone. The convoy has stopped running; there is nowhere left for it to run to."
+   "aftermath": "The escort is gone. The convoy has stopped running; there is nowhere left for it to run to.",
+   "speaker": "Escort-captain Bram Ostrow",
+   "taunt": "Those haulers are carrying bread. You come through us first."
   },
   {
    "id": "dray",
@@ -458,7 +468,9 @@
      "speed": 2,
      "facing": "W"
     }
-   ]
+   ],
+   "speaker": "Captain Ama Dray, the Common Cause",
+   "taunt": "Venn held the first gate. I hold this one. I am less polite."
   },
   {
    "id": "drift_pickets",
@@ -495,7 +507,9 @@
    "terrain": [],
    "scatterAsteroids": 1,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Watch-captain Lio Marsh",
+   "taunt": "We buried our fleet out here. Turn around, or join it."
   },
   {
    "id": "drift_scavengers",
@@ -532,7 +546,9 @@
    "terrain": [],
    "scatterAsteroids": 2,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Runner-boss Kit Varga",
+   "taunt": "Salvage rights are first come. You came second."
   },
   {
    "id": "drift_line",
@@ -582,7 +598,9 @@
    ],
    "scatterAsteroids": 1,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Captain Odile Kestrel, frigate Held Lane",
+   "taunt": "Our mothers held this lane against you. We are better shots than they were."
   },
   {
    "id": "drift_torpedo_run",
@@ -619,7 +637,9 @@
    "terrain": [],
    "scatterAsteroids": 2,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Skiff-captain Nils Arrow",
+   "taunt": "Three fish in the water every cycle. Count them. Then count again."
   },
   {
    "id": "drift_repair_yard",
@@ -656,7 +676,9 @@
    "terrain": [],
    "scatterAsteroids": 1,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Yard-master Hesper Quaye",
+   "taunt": "Whatever you break today, I will have flying by tomorrow. Can you say the same?"
   },
   {
    "id": "drift_wolves",
@@ -700,7 +722,9 @@
    "terrain": [],
    "scatterAsteroids": 3,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Captain Joss Wren",
+   "taunt": "The dead ships make good cover. You would know. You put most of them here."
   },
   {
    "id": "drift_squadron",
@@ -743,7 +767,9 @@
    ],
    "scatterAsteroids": 0,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Commodore Thea Lund, carrier Remembrance",
+   "taunt": "This squadron was raised for one ship. Hello, {flagship}."
   },
   {
    "id": "drift_avengers",

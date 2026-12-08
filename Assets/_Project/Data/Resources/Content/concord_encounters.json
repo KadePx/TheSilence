@@ -34,7 +34,9 @@
    "scatterAsteroids": 2,
    "scatterDebris": 1,
    "reinforcements": [],
-   "aftermath": "Its log is a tally: forty ships through the Reef, each one weighed and filed. Yours had a line already ruled for it."
+   "aftermath": "Its log is a tally: forty ships through the Reef, each one weighed and filed. Yours had a line already ruled for it.",
+   "speaker": "Blade-pilot Vey",
+   "taunt": "Concord vessel. You have been logged. You will be tithed."
   },
   {
    "id": "asc_scouts",
@@ -70,7 +72,9 @@
    "scatterAsteroids": 2,
    "scatterDebris": 1,
    "reinforcements": [],
-   "aftermath": "Both Blades fought until their Ordinals were spent. Nobody aboard had been asked."
+   "aftermath": "Both Blades fought until their Ordinals were spent. Nobody aboard had been asked.",
+   "speaker": "Tithe-runner Sarr",
+   "taunt": "The harvest fleet follows. We are only here to count you."
   },
   {
    "id": "asc_patrol",
@@ -112,7 +116,9 @@
    "scatterAsteroids": 1,
    "scatterDebris": 1,
    "reinforcements": [],
-   "aftermath": "The cruiser's last order came from Lumen, eleven days old: hold this lane. It never asked why."
+   "aftermath": "The cruiser's last order came from Lumen, eleven days old: hold this lane. It never asked why.",
+   "speaker": "Lance-captain Idra Calix",
+   "taunt": "Present your bow, charter ship. It saves us both the turning."
   },
   {
    "id": "asc_wolfpack",
@@ -148,7 +154,9 @@
    "scatterAsteroids": 3,
    "scatterDebris": 1,
    "reinforcements": [],
-   "aftermath": "Three ships, one voice on the channel. When it stopped the other two kept formation with nothing."
+   "aftermath": "Three ships, one voice on the channel. When it stopped the other two kept formation with nothing.",
+   "speaker": "Blade-leader Hask",
+   "taunt": "Three Blades. One will reach you. The Prime does not mind which."
   },
   {
    "id": "asc_warden_group",
@@ -191,7 +199,9 @@
    "scatterAsteroids": 2,
    "scatterDebris": 2,
    "reinforcements": [],
-   "aftermath": "The vats aboard were still warm. Your engineers have asked to be excused from the boarding report."
+   "aftermath": "The vats aboard were still warm. Your engineers have asked to be excused from the boarding report.",
+   "speaker": "Vat-warden Oriel",
+   "taunt": "I have grown more darts than you have crew. I counted."
   },
   {
    "id": "asc_lance_line",
@@ -226,7 +236,9 @@
    "scatterAsteroids": 1,
    "scatterDebris": 1,
    "reinforcements": [],
-   "aftermath": "They never turned. Turning was not in the order."
+   "aftermath": "They never turned. Turning was not in the order.",
+   "speaker": "Lance-captain Merek Sol",
+   "taunt": "Two lances, one lane. Come at the front, as your kind always does."
   },
   {
    "id": "asc_tithe_fleet",
@@ -273,7 +285,9 @@
    "scatterAsteroids": 0,
    "scatterDebris": 0,
    "reinforcements": [],
-   "aftermath": "The holds are open. Most of the people in them have never been spoken to by name. The Council will have to decide what they are owed."
+   "aftermath": "The holds are open. Most of the people in them have never been spoken to by name. The Council will have to decide what they are owed.",
+   "speaker": "Tithe-marshal Corvane",
+   "taunt": "This cargo is owed to Lumen. You are not on the manifest. Yet."
   },
   {
    "id": "asc_executioners",
@@ -309,7 +323,9 @@
    "scatterAsteroids": 3,
    "scatterDebris": 1,
    "reinforcements": [],
-   "aftermath": "The warrant they carried names the Long Promise, her captain, and every delegate who voted to sail."
+   "aftermath": "The warrant they carried names the Long Promise, her captain, and every delegate who voted to sail.",
+   "speaker": "Executor Hale Arden",
+   "taunt": "The warrant names the {flagship}. The sentence is already written."
   },
   {
    "id": "inquisitor",
@@ -356,7 +372,9 @@
      "speed": 2,
      "facing": "W"
     }
-   ]
+   ],
+   "speaker": "The Inquisitor, Ninth Sentence",
+   "taunt": "Eight sentences were passed before yours. None were appealed."
   },
   {
    "id": "asc_convoy",
@@ -399,7 +417,9 @@
    "scatterAsteroids": 2,
    "scatterDebris": 3,
    "reinforcements": [],
-   "aftermath": "The escort is gone. Nine thousand people are awake in the holds, and somebody has to tell them where they are."
+   "aftermath": "The escort is gone. Nine thousand people are awake in the holds, and somebody has to tell them where they are.",
+   "speaker": "Escort-pilot Tamar",
+   "taunt": "The holds belong to the Prime. So, shortly, will you."
   },
   {
    "id": "thale",
@@ -454,7 +474,9 @@
      "speed": 2,
      "facing": "W"
     }
-   ]
+   ],
+   "speaker": "Archon Thale, the Hand of the Prime",
+   "taunt": "The Prime asked me to close this gate. The Prime does not ask twice."
   },
   {
    "id": "drift_asc_pickets",
@@ -491,7 +513,9 @@
    "terrain": [],
    "scatterAsteroids": 1,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Cataloguer Venner",
+   "taunt": "Item: one Concord hull, intact. Correction pending."
   },
   {
    "id": "drift_asc_scouts",
@@ -528,7 +552,9 @@
    "terrain": [],
    "scatterAsteroids": 2,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Lancer Aethra",
+   "taunt": "We shoot further than a Blade should. You will not have time to complain."
   },
   {
    "id": "drift_asc_line",
@@ -571,7 +597,9 @@
    ],
    "scatterAsteroids": 1,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Bastion-captain Ruel Okar",
+   "taunt": "My plating has no weak side. Look for one. It will pass the time."
   },
   {
    "id": "drift_asc_pack",
@@ -615,7 +643,9 @@
    "terrain": [],
    "scatterAsteroids": 3,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Reclaimer Lusk",
+   "taunt": "These hulks are property of the Prime. You are standing on the inventory."
   },
   {
    "id": "drift_asc_vats",
@@ -652,7 +682,9 @@
    "terrain": [],
    "scatterAsteroids": 1,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Vat-warden Caro",
+   "taunt": "Darts in threes, charter ship. I grow them faster than you can shoot them."
   },
   {
    "id": "drift_asc_lances",
@@ -689,7 +721,9 @@
    "terrain": [],
    "scatterAsteroids": 2,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Lance-captain Dovra Ise",
+   "taunt": "Three bows. Pick which one you face. Pick quickly."
   },
   {
    "id": "drift_asc_purge",
@@ -739,7 +773,9 @@
    ],
    "scatterAsteroids": 0,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Purge-master Ancel Vire",
+   "taunt": "Nothing in the Drift is to remember. That includes you."
   },
   {
    "id": "drift_asc_tithe",
@@ -783,7 +819,9 @@
    "terrain": [],
    "scatterAsteroids": 2,
    "scatterDebris": 2,
-   "reinforcements": []
+   "reinforcements": [],
+   "speaker": "Tithe-marshal Sefa Orrin",
+   "taunt": "The first harvest missed some. We have come back for the rest."
   }
  ]
 }

@@ -282,6 +282,17 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void TheCommanderOpensTheFightWithTheirAnswerToYourHail()
+        {
+            var r = AtHail();
+            Fight(r, "fire");
+            var def = c.Nemesis(r.Nemesis.Id);
+            var enc = RunRules.PendingEncounterDef(r, c);
+            Assert.AreEqual(def.Retorts["fire"], enc.Taunt);
+            StringAssert.StartsWith(def.Name, enc.Speaker);
+        }
+
+        [Test]
         public void ACommanderWhoBreaksOffComesBackStrongerAndRefittedAgainstWhatHurt()
         {
             var r = AtHail();

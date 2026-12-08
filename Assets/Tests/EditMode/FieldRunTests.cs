@@ -23,13 +23,14 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void SomeEncountersOpenWithAHailFromANamedCaptain()
+        public void EveryEncounterOpensWithAHailFromANamedCaptain()
         {
-            var c = ContentLoader.Load();
-            var hails = c.Encounters.Where(e => e.Taunt != "").ToList();
-            Assert.GreaterOrEqual(hails.Count, 1);
-            foreach (var e in hails) Assert.IsNotEmpty(e.Speaker, e.Id);
-            Assert.AreEqual("", c.Encounters.First(e => e.Id == "patrol").Taunt, "an encounter without one stays silent");
+            foreach (string faction in new[] { ContentLoader.Ascendancy, ContentLoader.Concord, ContentLoader.Chorus })
+                foreach (var e in ContentLoader.Load(faction).Encounters)
+                {
+                    Assert.IsNotEmpty(e.Taunt, $"{faction} {e.Id}");
+                    Assert.IsNotEmpty(e.Speaker, $"{faction} {e.Id}");
+                }
         }
 
         [Test]
