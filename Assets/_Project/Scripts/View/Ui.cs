@@ -235,7 +235,7 @@ namespace Silence.View
             }
             var rt = Box(parent, "Text", Mathf.Round(x), Mathf.Round(y), Mathf.Round(w), Mathf.Round(h));
             var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
-            t.font = font;
+            t.font = Skin.ForScreen(font);
             t.fontSize = Skin.Snap(font, size, bias); // pixel fonts only at whole multiples of their native size
             t.color = color;
             t.alignment = align;

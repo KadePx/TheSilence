@@ -66,8 +66,13 @@ namespace Silence.Meta
             string face = n.Scars.Count > 0 && ArtLibrary.Instance.Sprite(def.Portrait + "_scarred") != null ? def.Portrait + "_scarred" : def.Portrait;
             var portrait = Ui.Art(well.transform, face, 8, 8, 2f);
             if (!portrait.enabled) Ui.Body(well.transform, "NO SIGNAL", 16, 0, 124, 272, 20, TextAlignmentOptions.Center, Skin.Faint);
-            Ui.Heading(d, def.Name, 16, x - 20, y + 282, 312, 20, TextAlignmentOptions.Center, ConcordGold);
-            Ui.Stamp(d, $"{def.Title} - {UnitLibrary.Get(def.Ship).Name}", 12, x - 20, y + 306, 312, 14, TextAlignmentOptions.Center, Skin.Dim);
+            var name = Ui.Heading(d, def.Name, 16, x - 20, y + 284, 312, 20, TextAlignmentOptions.Center, ConcordGold);
+            // a long name steps down a size rather than wrap into the line under it
+            if (name.GetPreferredValues(name.text).x > 312) name.fontSize = Skin.Snap(Skin.Heading, 12);
+            // "The Open Hand" flying the Open Hand needs saying once
+            string ship = UnitLibrary.Get(def.Ship).Name;
+            string sub = def.Title.IndexOf(ship, System.StringComparison.OrdinalIgnoreCase) >= 0 ? def.Title : $"{def.Title} - {ship}";
+            Ui.Stamp(d, sub, 12, x - 20, y + 306, 312, 14, TextAlignmentOptions.Center, Skin.Dim);
             Ui.Stamp(d, $"Rank {Roman(n.Rank)}", 12, x, y + 330, 130, 14, TextAlignmentOptions.Left, Skin.Bad);
             Ui.Stamp(d, $"Grudge {n.Grudge}/3", 12, x + 130, y + 330, 142, 14, TextAlignmentOptions.Right, n.Grudge >= 3 ? Skin.Bad : Skin.Warn);
             for (int i = 0; i < 3; i++)
@@ -89,24 +94,24 @@ namespace Silence.Meta
             CommanderPlate(d, def, 60, 110);
 
             float tx = 390, tw = w - tx - 40, y = 112;
-            // What they say, set apart in a comms well sized to the line.
-            // measure the line first, so the well (and its edge) is made at its final height
-            var said = Ui.Label(d, HailLine(def), Skin.BodyBold, 16, Skin.Hex("ffe0b0"), tx + 20, y + 18, tw - 40, 120, TextAlignmentOptions.TopLeft);
-            said.ForceMeshUpdate();
-            float speechH = Mathf.Ceil(said.preferredHeight) + 36;
-            var speech = Ui.Well(d, "Speech", tx, y, tw, speechH);
-            said.transform.SetParent(speech.transform, true);
-            y += speechH + 22;
-            // Their ship, beside what is known about it.
+            // Their ship on the right, level with the portrait; what they say beside it, large, typed in as it arrives.
             var hull = ArtLibrary.Instance.Sprite(UnitLibrary.Get(def.Ship).Id + "_E");
             float shipW = 0, shipBottom = y + (hull != null ? 240 : 0);
+            if (hull != null) shipW = 260;
+            // measure the line first, so the well (and its edge) is made at its final height
+            var said = Ui.Label(d, HailLine(def), Skin.BodyBold, 32, Skin.Hex("ffe0b0"), tx + 24, y + 22, tw - shipW - 48, 200, TextAlignmentOptions.TopLeft);
+            said.ForceMeshUpdate();
+            float speechH = Mathf.Max(hull != null ? 230f : 120f, Mathf.Ceil(said.preferredHeight) + 44);
+            var speech = Ui.Well(d, "Speech", tx, y, tw - shipW, speechH);
+            said.transform.SetParent(speech.transform, true);
+            StartCoroutine(Typewriter.Play(said, 42f, Typewriter.AnyPress));
             if (hull != null)
             {
-                shipW = 250;
                 var dock = Ui.Well(d, "Hull", w - 40 - 240, y, 240, 230);
                 Ui.Img(dock.transform, "Ship", hull, Mathf.Round((240 - hull.rect.width * 2f) / 2f), Mathf.Round((206 - hull.rect.height * 2f) / 2f), hull.rect.width * 2f, hull.rect.height * 2f);
                 Ui.Stamp(dock.transform, UnitLibrary.Get(def.Ship).Name, 12, 0, 206, 240, 14, TextAlignmentOptions.Center, Skin.Dim);
             }
+            y += speechH + 22;
             // the dossier sits on the commander's portrait; what they have learned from you stays in view
             Tip.On(d.Find("Comms")?.GetComponent<UnityEngine.UI.Image>(), def.Name, string.Join("\n\n", dossier), Gloss.Danger);
             var learned = dossier.Where(l => l.StartsWith("Scar") || l.StartsWith("Refit")).ToList();

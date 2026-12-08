@@ -363,8 +363,11 @@ namespace Silence.View
                     var own = Layer(g.Text.transform);
                     if (own == null || own.parent != cover.parent || own.GetSiblingIndex() < cover.GetSiblingIndex()) continue;
                 }
-                int link = TMP_TextUtilities.FindIntersectingLink(g.Text, at, null);
-                if (link < 0) continue;
+                int link;
+                // a text being rebuilt (typed in, or just changed) can have stale link info for a frame
+                try { link = TMP_TextUtilities.FindIntersectingLink(g.Text, at, null); }
+                catch (System.IndexOutOfRangeException) { continue; }
+                if (link < 0 || link >= g.Text.textInfo.linkCount) continue;
                 var term = Gloss.Find(g.Text.textInfo.linkInfo[link].GetLinkID());
                 if (term == null) continue;
                 Show("term:" + term.Id, term.Title, term.Colour, Gloss.Explain(term), at);

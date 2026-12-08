@@ -1941,7 +1941,7 @@ namespace Silence.View
         {
             int range = OpenBattle.MoveRange(s);
             var moveLabel = Ui.Label(card, "MOVE", Skin.Stencil, 12, Skin.Cyan, x, y, 46, 16);
-            Ui.Label(card, $"{s.MoveLeft / 1000f:0.#} OF {range / 1000f:0.#} SPANS LEFT  -  TURN {OpenBattle.FaceLimit(s)}", Skin.Stencil, 12, s.MoveLeft > 0 ? Color.white : Muted, x + 46, y, 250, 16);
+            Ui.Label(card, $"{s.MoveLeft / 1000f:0.#} OF {range / 1000f:0.#} SPANS  -  TURN {OpenBattle.FaceLimit(s)}°", Skin.Stencil, 12, s.MoveLeft > 0 ? Color.white : Muted, x + 46, y, 250, 16);
             Tip.On(moveLabel, "Move", $"Click inside the ring round the ship to move it there now, in a straight line, or press there and drag to pick which way it faces as well. It may move more than once until it has gone {range / 1000f:0.#} spans. It ends facing the way it went and can turn up to {OpenBattle.FaceLimit(s)} deg from that: drag, click which way, click the ship again, or press A and D. The amber rings are how far each Burn its actions can pay for would take it; Hard About and Come About let it turn further.");
         }
 

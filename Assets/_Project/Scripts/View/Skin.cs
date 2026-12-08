@@ -65,6 +65,18 @@ namespace Silence.View
             return f;
         }
 
+        /// <summary>
+        /// The font to draw with on this screen: a pixel font's smooth twin ("<name> PXS") when the layout is scaled by a
+        /// fraction, where its 1-bit bitmap would drop and double rows unevenly; otherwise the font itself.
+        /// </summary>
+        public static TMP_FontAsset ForScreen(TMP_FontAsset f)
+        {
+            if (f == null || NativePx(f) == 0) return f;
+            float k = Ui.Scale;
+            if (Mathf.Abs(k - Mathf.Round(k)) < 0.01f) return f;
+            return Font(f.name + "S", f.name);
+        }
+
         /// <summary>Native pixel height of a pixel font (its bake size), or 0 for a smooth font.</summary>
         public static int NativePx(TMP_FontAsset f)
         {
