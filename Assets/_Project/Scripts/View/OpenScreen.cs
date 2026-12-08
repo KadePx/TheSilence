@@ -43,6 +43,9 @@ namespace Silence.View
         Vector2 Cam => new Vector2(Mathf.Round(camF.x), Mathf.Round(camF.y));
         /// <summary>Ships, table and terrain as live 3D pixel art (Docs/PixelModelPlan.md); off: the drawn sprites, which Kade prefers.</summary>
         const bool UseStage = false;
+        /// <summary>Trial looks for the field: 0 the holo table, 1 open space (bounds as corner marks only), 2 open space with faint nav marks.</summary>
+        public static int Look = 2;
+        bool Open => Look > 0;
         static readonly string[] Facings = { "east", "south_east", "south", "south_west", "west", "north_west", "north", "north_east" };
         static readonly Color PlayerCol = Skin.Hex("8cc47a"), EnemyCol = Skin.Hex("d9573f"), Lit = Skin.Hex("f0a040"), Hazard = Skin.Hex("b48cf0");
         // Burn reach: warm, so it never reads as the backdrop's cyan grid
@@ -670,6 +673,9 @@ namespace Silence.View
             float w = battle.HalfWidth, h = battle.HalfHeight;
             var top = P(new Vector2(-w, -h)); var right = P(new Vector2(w, -h)); var bottom = P(new Vector2(w, h)); var left = P(new Vector2(-w, h));
             var centre = (top + bottom) / 2f;
+            // without the table's light, space itself has to carry the scene
+            backdrop.GetComponent<Image>().color = Open ? new Color(0.5f, 0.53f, 0.6f) : new Color(0.2f, 0.22f, 0.27f);
+            if (Open) { DrawOpenFloor(w, h); return; }
             // light pooling around the table, then the surface itself
             for (int i = 3; i >= 1; i--)
             {
@@ -725,6 +731,47 @@ namespace Silence.View
             var gone = new Color(Holo.r, Holo.g, Holo.b, 0f);
             floor.Quad(left, bottom, bottom + rise, left + rise, lit, lit, gone, gone);
             floor.Quad(bottom, right, right + rise, bottom + rise, lit, lit, gone, gone);
+        }
+
+        /// <summary>
+        /// Open space: no surface, lattice or rings. The field's limit shows only as faint corner marks and short
+        /// dashes along the edges; Look 2 adds small nav crosses every 6 spans, fading away from the middle.
+        /// </summary>
+        void DrawOpenFloor(float w, float h)
+        {
+            var edge = new Color(Holo.r, Holo.g, Holo.b, 0.35f);
+            var corners = new[] { new Vector2(-w, -h), new Vector2(w, -h), new Vector2(w, h), new Vector2(-w, h) };
+            const float arm = 2500f;
+            foreach (var c in corners)
+            {
+                var ix = new Vector2(-Mathf.Sign(c.x), 0f) * arm;
+                var iy = new Vector2(0f, -Mathf.Sign(c.y)) * arm;
+                floor.Line(P(c), P(c + ix), 2f, edge);
+                floor.Line(P(c), P(c + iy), 2f, edge);
+            }
+            // short ticks along each edge, every 6 spans, so the limit reads without a wall
+            var tick = new Color(Holo.r, Holo.g, Holo.b, 0.18f);
+            for (float x = -w + 6000f; x < w - 1000f; x += 6000f)
+            {
+                floor.Line(P(new Vector2(x, -h)), P(new Vector2(x, -h + 600f)), 1f, tick);
+                floor.Line(P(new Vector2(x, h)), P(new Vector2(x, h - 600f)), 1f, tick);
+            }
+            for (float y = -h + 6000f; y < h - 1000f; y += 6000f)
+            {
+                floor.Line(P(new Vector2(-w, y)), P(new Vector2(-w + 600f, y)), 1f, tick);
+                floor.Line(P(new Vector2(w, y)), P(new Vector2(w - 600f, y)), 1f, tick);
+            }
+            if (Look < 2) return;
+            float far = Mathf.Sqrt(w * w + h * h);
+            for (float x = -w + 6000f; x < w - 1000f; x += 6000f)
+                for (float y = -h + 6000f; y < h - 1000f; y += 6000f)
+                {
+                    var p = new Vector2(x, y);
+                    float a = Mathf.Lerp(0.3f, 0.08f, p.magnitude / far);
+                    var col = new Color(Holo.r, Holo.g, Holo.b, a);
+                    floor.Line(P(p + new Vector2(-300f, 0f)), P(p + new Vector2(300f, 0f)), 1f, col);
+                    floor.Line(P(p + new Vector2(0f, -300f)), P(p + new Vector2(0f, 300f)), 1f, col);
+                }
         }
 
         // ---------------------------------------------------------------- overlay: bases, drift, arcs, sight
@@ -889,7 +936,7 @@ namespace Silence.View
                 }
                 // the beam of light the model stands on
                 var foot = P(sh.Pos);
-                under.Quad(foot + new Vector2(-3f, 0f), foot + new Vector2(3f, 0f), foot + new Vector2(1f, -Hover), foot + new Vector2(-1f, -Hover),
+                if (!Open) under.Quad(foot + new Vector2(-3f, 0f), foot + new Vector2(3f, 0f), foot + new Vector2(1f, -Hover), foot + new Vector2(-1f, -Hover),
                     new Color(Holo.r, Holo.g, Holo.b, 0.45f), new Color(Holo.r, Holo.g, Holo.b, 0.45f), new Color(Holo.r, Holo.g, Holo.b, 0f), new Color(Holo.r, Holo.g, Holo.b, 0f));
                 if (i == helm && !busy)
                 {
@@ -1078,6 +1125,12 @@ namespace Silence.View
                 DrawFacing(s, c);
                 return;
             }
+            // open space: while a move is being picked, the old table's lattice fades in round the ship, out past its reach
+            if (Open && movePreview != null)
+            {
+                var b = BurnOf(s);
+                DrawLocalLattice(c, s.MoveLeft + (b != null ? BurnsLeft(s) * b.Amount * OpenMath.Span : 0) + 3000f);
+            }
             if (s.MoveLeft > 0)
             {
                 // a faint disc and a dashed edge: everywhere it can go this turn
@@ -1126,6 +1179,43 @@ namespace Silence.View
             Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 22f), mined ? $"MOVE {spans:0.#} SPANS  -  SETS OFF A MINE"
                 : stop != Stop.None ? (stop == Stop.Wreck ? "WRECKAGE IN THE WAY" : stop == Stop.Edge ? "OFF THE FIELD" : stop == Stop.Ship ? "AN ENEMY IN THE WAY" : "ONE OF YOURS IS THERE")
                 : burn ? $"{(burnsNeeded > 1 ? $"BURN x{burnsNeeded}" : "BURN")} AND MOVE {spans:0.#} SPANS  -  {how}" : $"MOVE {spans:0.#} SPANS  -  {how}", col);
+        }
+
+        /// <summary>
+        /// The table's lattice (every 2 spans, stronger every 6) and a faint surface, round a point and fading to
+        /// nothing at the given radius, clipped to the field.
+        /// </summary>
+        void DrawLocalLattice(Vector2 c, float radius)
+        {
+            float w = battle.HalfWidth, h = battle.HalfHeight;
+            const int n = 72;
+            for (int k = 0; k < n; k++)
+            {
+                var a = c + Dir(k * 360f / n) * radius;
+                var b = c + Dir((k + 1) * 360f / n) * radius;
+                under.Quad(P(c), P(c), P(a), P(b), new Color(0.08f, 0.32f, 0.47f, 0.18f), new Color(0.08f, 0.32f, 0.47f, 0.18f),
+                    new Color(0.08f, 0.32f, 0.47f, 0f), new Color(0.08f, 0.32f, 0.47f, 0f));
+            }
+            const float step = 500f;
+            void Run(Vector2 from, Vector2 dir, float length, float strong)
+            {
+                for (float t = 0; t < length; t += step)
+                {
+                    var p0 = from + dir * t; var p1 = from + dir * Mathf.Min(t + step, length);
+                    var mid = (p0 + p1) / 2f;
+                    float fade = 1f - (mid - c).magnitude / radius;
+                    if (fade <= 0f) continue;
+                    under.Line(P(p0), P(p1), 1f, new Color(Holo.r, Holo.g, Holo.b, strong * fade));
+                }
+            }
+            float x0 = Mathf.Max(-w, Mathf.Ceil((c.x - radius) / 2000f) * 2000f), x1 = Mathf.Min(w, c.x + radius);
+            float y0 = Mathf.Max(-h, Mathf.Ceil((c.y - radius) / 2000f) * 2000f), y1 = Mathf.Min(h, c.y + radius);
+            float ya = Mathf.Max(-h, c.y - radius), yb = Mathf.Min(h, c.y + radius);
+            float xa = Mathf.Max(-w, c.x - radius), xb = Mathf.Min(w, c.x + radius);
+            for (float x = x0; x <= x1; x += 2000f)
+                Run(new Vector2(x, ya), Vector2.up, yb - ya, Mathf.Abs(x) % 6000f < 1f ? 0.45f : 0.2f);
+            for (float y = y0; y <= y1; y += 2000f)
+                Run(new Vector2(xa, y), Vector2.right, xb - xa, Mathf.Abs(y) % 6000f < 1f ? 0.45f : 0.2f);
         }
 
         /// <summary>The headings the steered ship may face: its turn either side of the way it last moved.</summary>
