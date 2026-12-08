@@ -79,10 +79,11 @@ the sprint plan.
   for anything that converts screen pixels to layout pixels; never scale a single card, plate or label on its own.
   The field battle fills any screen (`OpenScreen.Frame`, `Ui.ExtraX`/`ExtraY`); elsewhere the bars show the backdrop, dimmed
   (`PixelScaler.Dress`).
-- Fonts are the four PixelLab pixel fonts in `Assets/_Project/Fonts/Pixel` (Heading 16 px, Body 16 px, Label 12 px,
-  Logo 32 px), baked as 1-bit bitmaps. `Ui.Label` snaps any requested size to a whole multiple of the font's native
-  size, so ask for 16, 32 or 48 (12 or 24 for labels and numbers). They have no glyphs beyond A-Z, a-z, 0-9 and
-  basic punctuation: no degree sign, brackets or ampersand.
+- Fonts are pixel fonts in `Assets/_Project/Fonts/Pixel`, baked as 1-bit bitmaps (16 px native): Pixel Operator
+  (CC0) for headings (Bold), body (regular) and numbers (Mono), and the PixelLab Logo font (32 px) for the title.
+  `Skin.AltFont = false` switches back to the older PixelLab fonts. `Ui.Label` snaps any requested size to a whole
+  multiple of the native size (`Skin.Snap`; the heading font draws one step up, so 16 and 24 come out at 32).
+  Pixel Operator covers printable ASCII plus the degree sign and a few typographic marks.
 - Plates, wells, buttons, bars and chips come from the kit in `Assets/_Project/Art/UI/Kit`, 9-sliced in `Skin`.
   Cards use `Art/UI/Cards/card_frame.png` (220x298) at 1:1.
 - Every rules word has one colour and one explanation, in `Gloss` (`View/Tips.cs`). `Ui.Body` and `Ui.Stamp` colour

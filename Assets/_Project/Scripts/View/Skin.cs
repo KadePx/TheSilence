@@ -43,12 +43,15 @@ namespace Silence.View
         // Pixel fonts commissioned from PixelLab (see ArtSource/pixellab-log.csv). Each is a 1-bit bitmap font
         // and is only ever drawn at a whole multiple of its native size, so it sits on the same pixel grid as
         // the sprites. Ui.Label does the snapping.
+        // AltFont: Pixel Operator by Jayvee Enaguas (CC0, Fonts/Pixel/PixelOperator-LICENSE.txt) for everything but
+        // the logo; false goes back to the PixelLab fonts.
+        public static bool AltFont = true;
         public static TMP_FontAsset Logo => Font("SilenceLogo PX", "SilenceHeading PX");
-        public static TMP_FontAsset Heading => Font("SilenceHeading PX");
-        public static TMP_FontAsset Stencil => Font("SilenceLabel PX");
-        public static TMP_FontAsset Body => Font("SilenceBody PX");
-        public static TMP_FontAsset BodyBold => Font("SilenceBody PX");
-        public static TMP_FontAsset Mono => Font("SilenceLabel PX");
+        public static TMP_FontAsset Heading => AltFont ? Font("PixelOperator-Bold PX") : Font("SilenceHeading PX");
+        public static TMP_FontAsset Stencil => AltFont ? Font("PixelOperator-Bold PX") : Font("SilenceLabel PX");
+        public static TMP_FontAsset Body => AltFont ? Font("PixelOperator PX") : Font("SilenceBody PX");
+        public static TMP_FontAsset BodyBold => AltFont ? Font("PixelOperator PX") : Font("SilenceBody PX");
+        public static TMP_FontAsset Mono => AltFont ? Font("PixelOperatorMono PX") : Font("SilenceLabel PX");
 
         static readonly Dictionary<string, TMP_FontAsset> fonts = new Dictionary<string, TMP_FontAsset>();
 
@@ -77,6 +80,13 @@ namespace Silence.View
         {
             int n = NativePx(f);
             if (n == 0) return size;
+            // Pixel Operator's capitals are about half the height of our heading font's: headings go one step up,
+            // except small labels (asked for under its native size), which stay at 1x. Body text matches at 1x.
+            if (f.name.StartsWith("PixelOperator-Bold"))
+            {
+                int m = Mathf.FloorToInt(size / n + bias);
+                return n * (m < 1 ? 1 : m + 1);
+            }
             return n * Mathf.Max(1, Mathf.FloorToInt(size / n + bias));
         }
 
