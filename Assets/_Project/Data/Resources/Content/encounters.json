@@ -402,7 +402,7 @@
    "sector": 2,
    "scrap": 0,
    "turnLimit": 45,
-   "intro": "The Common Cause holds the Kessane gate with a frigate and a skiff. Her Mass Driver reaches six hexes down her bow.",
+   "intro": "The Common Cause holds the Kessane gate with a frigate and a skiff. Her Mass Driver reaches far down her bow.",
    "units": [
     {
      "unit": "common_cause",

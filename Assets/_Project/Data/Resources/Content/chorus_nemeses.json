@@ -49,7 +49,7 @@
    "title": "The Auditor",
    "ship": "final_tally",
    "portrait": "portrait_vael",
-   "trait": "Marksman: her lance reaches 5 hexes.",
+   "trait": "Marksman: her lance reaches further than most.",
    "tactic": "Final Tally keeps her bow on you and fires the Audit Lance down it. Get out of her fore arc before it fires.",
    "hailFirst": "First Cantor. You are carrying four hundred and eleven persons not entered in any ledger. I am here to correct the ledger.",
    "hailEscaped": "You cost me {scar}. It has been entered against your name, with interest. Shall we settle?",

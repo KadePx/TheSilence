@@ -23,6 +23,19 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void TheNavigatorGivesACommandPointOnTheFirstTurnWhileFit()
+        {
+            var c = ContentLoader.Load(ContentLoader.Concord);
+            var r = AtFirstBattle(c);
+            r.Officers.Clear();
+            int bare = FieldBattle.Build(r, c).FirstTurnCommand;
+            r.Officers.Add(new OfficerState { Id = "solano" });
+            Assert.AreEqual(bare + 1, FieldBattle.Build(r, c).FirstTurnCommand);
+            r.Officers[0].Wounded = true;
+            Assert.AreEqual(bare, FieldBattle.Build(r, c).FirstTurnCommand);
+        }
+
+        [Test]
         public void TheFleetComesOverWithItsHullCardsAndOrders()
         {
             var c = ContentLoader.Load();
@@ -113,19 +126,16 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void AFieldRunTakesNoJunkFromAnEvent()
+        public void NoEventInAnyFactionAddsOrRemovesJunk()
         {
-            var c = ContentLoader.Load();
-            var ev = c.Events.First(e => e.Choices.Any(ch => ch.Outcomes.Any(o => o.Kind == OutcomeKind.AddJunk)));
-            int pick = ev.Choices.FindIndex(ch => ch.Outcomes.Any(o => o.Kind == OutcomeKind.AddJunk));
-            var r = RunRules.NewRun(5, c);
-            r.Field = true;
-            r.Phase = RunPhase.Event;
-            r.EventId = ev.Id;
-            r.Scrap = 999;
-            int before = r.JunkCount();
-            Assert.IsNull(RunRules.ChooseEvent(r, c, pick));
-            Assert.AreEqual(before, r.JunkCount(), ev.Id);
+            // junk is never drawn on the field, so a choice that adds it is free and one that strips it buys nothing
+            foreach (var id in new[] { ContentLoader.Ascendancy, ContentLoader.Concord, ContentLoader.Chorus })
+            {
+                var c = ContentLoader.Load(id);
+                foreach (var ev in c.Events)
+                    foreach (var ch in ev.Choices)
+                        Assert.IsFalse(ch.Outcomes.Any(o => o.Kind == OutcomeKind.AddJunk || o.Kind == OutcomeKind.RemoveJunk), $"{id} {ev.Id}");
+            }
         }
 
         [Test]

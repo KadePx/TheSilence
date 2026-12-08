@@ -463,7 +463,7 @@
    "sector": 2,
    "scrap": 26,
    "turnLimit": 0,
-   "intro": "A Blade lancer and a Blade, cataloguing the wrecks for the Prime. The lancer reaches four hexes.",
+   "intro": "A Blade lancer and a Blade, cataloguing the wrecks for the Prime. The lancer reaches far down its bow.",
    "aftermath": "Their catalogue lists the Kessane dead as recoverable material, by weight.",
    "units": [
     {

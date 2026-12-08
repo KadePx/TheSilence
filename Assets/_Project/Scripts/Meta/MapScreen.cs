@@ -324,7 +324,7 @@ namespace Silence.Meta
             switch (n.Kind)
             {
                 case NodeKind.Battle: text += $"\n\nWin for {Scrap} and one {(run.Field ? "ability" : "card")} out of three, or field repairs instead."; break;
-                case NodeKind.Elite: text += "\n\nA harder fight: one more card on offer, and two relics to choose between."; break;
+                case NodeKind.Elite: text += $"\n\nA harder fight: one more {(run.Field ? "ability" : "card")} on offer, and two relics to choose between."; break;
                 case NodeKind.Boss: text += "\n\nThe gate out of this sector. If the " + content.Faction.RivalName + " fleet is ahead of you when you arrive, the guard is reinforced. Running out the clock here loses the race."; break;
                 case NodeKind.Event: text += "\n\nEach choice shows what it costs and gives before you take it."; break;
                 case NodeKind.Shipyard: text += "\n\nEach service bought lets the rivals gain " + (content.Config.ShipyardDelayPerPurchase / 10f).ToString("0.0") + " node."; break;

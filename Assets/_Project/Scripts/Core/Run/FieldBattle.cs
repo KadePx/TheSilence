@@ -54,6 +54,8 @@ namespace Silence.Core.Run
             foreach (var w in b.EnemyCraft.Weapons) w.Damage = Math.Max(1, w.Damage * cfg.FieldEnemyDamagePercent / 100);
             // officers fit for duty, as the hex battle reads them
             var fit = r.Flagship.Alive ? r.Officers.Where(o => !o.Wounded).Select(o => c.Officer(o.Id)).ToList() : new List<OfficerDef>();
+            // nothing is drawn on the field: the Navigator's first-turn card is a first-turn command point
+            b.FirstTurnCommand += fit.Sum(o => o.FirstTurnDraw);
 
             // ---- your fleet, on the left, heading in
             var mine = new List<OpenShip>();

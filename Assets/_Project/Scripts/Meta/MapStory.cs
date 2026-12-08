@@ -93,7 +93,7 @@ namespace Silence.Meta
             var text = Ui.Label(d, next.Arrival, Skin.Body, 16, Skin.Text, 760, 116, 700, 240, TextAlignmentOptions.TopLeft);
             text.lineSpacing = 20f;
             // One colour: this is a single piece of good news, not six rules words.
-            Ui.Label(d, $"In the gate's yards: every hull mended, a lost escort replaced, junk stripped, the wounded back on duty, {content.Faction.CraftName} and {content.Faction.CrewName.ToLowerInvariant()} made up.",
+            Ui.Label(d, $"In the gate's yards: every hull mended, a lost escort replaced, the wounded back on duty, {content.Faction.CraftName} and {content.Faction.CrewName.ToLowerInvariant()} made up.",
                 Skin.Body, 16, Skin.Good, 760, 362, 700, 60, TextAlignmentOptions.TopLeft);
 
             Ui.Stamp(d, run.SectorRelics.Count > 0 ? "From the wreck of the gate fleet - take one" : "Nothing left worth taking", 12, 40, 458, 800, 14, TextAlignmentOptions.Left, Skin.Brass);

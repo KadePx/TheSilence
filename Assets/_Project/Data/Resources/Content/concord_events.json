@@ -192,7 +192,7 @@
     },
     {
      "label": "Cut the hull plate off it and go.",
-     "tag": "+30 scrap, risk",
+     "tag": "+30 scrap, flagship damage",
      "result": "The plate comes away clean. The fire it starts on your own deck does not.",
      "outcomes": [
       {
@@ -202,9 +202,9 @@
        "ship": 0
       },
       {
-       "kind": "AddJunk",
-       "amount": 1,
-       "id": "fire_on_deck",
+       "kind": "HullFlagship",
+       "amount": -4,
+       "id": "",
        "ship": 0
       }
      ]
@@ -225,7 +225,7 @@
    "choices": [
     {
      "label": "Wire it into the helm for one jump.",
-     "tag": "Rivals lose ground, risk",
+     "tag": "Rivals lose ground, flagship damage",
      "result": "The course it gives you is real. The engineers refuse to say what the helm did for those nine seconds.",
      "outcomes": [
       {
@@ -235,9 +235,9 @@
        "ship": 0
       },
       {
-       "kind": "AddJunk",
-       "amount": 1,
-       "id": "jammed_mount",
+       "kind": "HullFlagship",
+       "amount": -3,
+       "id": "",
        "ship": 0
       }
      ]
@@ -428,7 +428,7 @@
     },
     {
      "label": "Cut a gun mount out of the Open Question.",
-     "tag": "Gain Deck Guns, adds Jammed Mount",
+     "tag": "Gain Deck Guns, flagship damage",
      "result": "It fits. It was made to. The crew that mans it has started calling it by a name.",
      "outcomes": [
       {
@@ -438,9 +438,9 @@
        "ship": 0
       },
       {
-       "kind": "AddJunk",
-       "amount": 1,
-       "id": "jammed_mount",
+       "kind": "HullFlagship",
+       "amount": -3,
+       "id": "",
        "ship": 0
       }
      ]
@@ -474,7 +474,7 @@
     },
     {
      "label": "Pay their fitters to clear the decks.",
-     "tag": "Pay 20 scrap",
+     "tag": "Pay 20 scrap, repair the fleet",
      "result": "They are fast, they are thorough, and three of them ask to sign the charter.",
      "outcomes": [
       {
@@ -484,8 +484,8 @@
        "ship": 0
       },
       {
-       "kind": "RemoveJunk",
-       "amount": 2,
+       "kind": "HullAll",
+       "amount": 8,
        "id": "",
        "ship": 0
       }

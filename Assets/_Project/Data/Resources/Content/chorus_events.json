@@ -48,7 +48,7 @@
    "choices": [
     {
      "label": "Let them answer.",
-     "tag": "Rivals lose ground, junk",
+     "tag": "Rivals lose ground, hull damage",
      "result": "Our song bends the dark. The others falter in it. Something in us does not come back the same.",
      "outcomes": [
       {
@@ -58,10 +58,10 @@
        "ship": 0
       },
       {
-       "kind": "AddJunk",
-       "amount": 1,
-       "id": "hull_breach",
-       "ship": -1
+       "kind": "HullAll",
+       "amount": -3,
+       "id": "",
+       "ship": 0
       }
      ]
     },
@@ -208,7 +208,7 @@
     },
     {
      "label": "Have their fitters cut out what is dead in us.",
-     "tag": "Pay 20 scrap",
+     "tag": "Pay 20 scrap, repair the fleet",
      "result": "They work fast and do not look at what they cut.",
      "outcomes": [
       {
@@ -218,8 +218,8 @@
        "ship": 0
       },
       {
-       "kind": "RemoveJunk",
-       "amount": 2,
+       "kind": "HullAll",
+       "amount": 8,
        "id": "",
        "ship": 0
       }
@@ -334,7 +334,7 @@
    "choices": [
     {
      "label": "Take them in. They want to hear more.",
-     "tag": "Biomass, junk",
+     "tag": "Biomass, flagship damage",
      "result": "They come willingly. Something of their arguing comes with them.",
      "outcomes": [
       {
@@ -344,10 +344,10 @@
        "ship": 0
       },
       {
-       "kind": "AddJunk",
-       "amount": 1,
-       "id": "hull_breach",
-       "ship": -1
+       "kind": "HullFlagship",
+       "amount": -3,
+       "id": "",
+       "ship": 0
       }
      ]
     },

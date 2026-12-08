@@ -838,21 +838,21 @@
    "id": "teague",
    "name": "Orla Teague",
    "role": "Chief Engineer",
-   "text": "Every repair card mends 2 more hull.",
+   "text": "Every repair mends 2 more hull.",
    "repairBonus": 2
   },
   {
    "id": "solano",
    "name": "Piet Solano",
    "role": "Navigator",
-   "text": "Draw 1 extra card on the first turn of every battle.",
+   "text": "+1 command on the first turn of every battle.",
    "firstTurnDraw": 1
   },
   {
    "id": "calloway",
    "name": "Bram Calloway",
    "role": "Gunnery Officer",
-   "text": "The flagship's weapon cards deal +1.",
+   "text": "The flagship's weapons deal +1.",
    "weaponBonus": 1
   },
   {

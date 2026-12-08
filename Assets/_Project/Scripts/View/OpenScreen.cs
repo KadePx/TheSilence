@@ -1994,8 +1994,8 @@ namespace Silence.View
             if (mode == Mode.Busy) hint.text = "";
             else if (mode == Mode.Target && selected.IsOrder) hint.text = $"{selected.Name}: click {(selected.Target == OpenTarget.Ally ? "one of your ships" : "an enemy")}. Esc to put it back.";
             else if (mode == Mode.Target) hint.text = selected.Weapon.Missile
-                ? $"{selected.Name}: click an enemy inside the range ring. Any arc; {(selected.Weapon.Seeker ? "a Seeker steers round wrecks" : "wrecks in the salvo's path stop it")}. Esc to put the card back."
-                : $"{selected.Name}: click an enemy in the lit arc. Wrecks and rocks block fire. Esc to put the card back.";
+                ? $"{selected.Name}: click an enemy inside the range ring. Any arc; {(selected.Weapon.Seeker ? "a Seeker steers round wrecks" : "wrecks in the salvo's path stop it")}. Esc to cancel."
+                : $"{selected.Name}: click an enemy in the lit arc. Wrecks and rocks block fire. Esc to cancel.";
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
@@ -3489,7 +3489,7 @@ namespace Silence.View
                 "Moving. Each ship of yours shows a ring: how far it can still move this turn, a span for each point of its speed. Click a spot inside it and the ship goes there at once, in a straight line; wrecks, enemy ships and the edge are in the way, your own ships it passes by but cannot stop on. It can move more than once until the ring is spent. The amber rings past it are how far Burns would take it, one ring per Burn its actions can pay for: click out there and the ship burns as many times as it needs, asking first (Shift-click burns without asking). Tab or click a ship to switch.\n\n" +
                 "Facing. A ship ends a move facing the way it went. Press on the spot and drag to move and face in one go; or click, then pick from the fan, up to its agility either side, or press A and D. Turning is free and takes effect at once, so move, face, then fire. With Ranges on (key R) a planned move shows where the ship's guns would reach from there. Hard About and Come About let the ship turn 90 or 45 further this turn. Nothing of yours drifts when the turn ends.\n\n" +
                 "Missiles. A salvo can be launched at anything in range, whatever the arc, and flies 10 spans each time your turn ends until it hits. Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks.\n\n" +
-                "Guns need the target in arc, in range and in sight. Pick a weapon card and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it.\n\n" +
+                "Guns need the target in arc, in range and in sight. Pick a weapon and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it.\n\n" +
                 "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none.\n\n" +
                 "The enemy. When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do, then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
                 "Range and focus. A gun inside a third of its range is point blank, +2; past two thirds it is at long range, -1. Every hit on a ship after the first in a turn does +1. A ship that has not moved reaches a span further; one that moved its whole ring is evading, +1 armor until its next turn.\n\n" +

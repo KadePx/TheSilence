@@ -203,18 +203,12 @@
        "amount": -3,
        "id": "",
        "ship": 0
-      },
-      {
-       "kind": "AddJunk",
-       "amount": 1,
-       "id": "fire_on_deck",
-       "ship": 0
       }
      ]
     },
     {
      "label": "Send tithe with your reply.",
-     "tag": "Pay 35 scrap: remove a junk card, +4 Ordinals",
+     "tag": "Pay 35 scrap: repair the fleet, +4 Ordinals",
      "result": "The reply goes out heavy with salvage. What comes back is a work detail in white, who fix what is broken and then stay.",
      "outcomes": [
       {
@@ -224,8 +218,8 @@
        "ship": 0
       },
       {
-       "kind": "RemoveJunk",
-       "amount": 1,
+       "kind": "HullAll",
+       "amount": 6,
        "id": "",
        "ship": 0
       },
@@ -384,7 +378,7 @@
     },
     {
      "label": "Cut a sample from the trail.",
-     "tag": "Flagship +3 max hull, adds Hull Breach",
+     "tag": "Flagship +3 max hull, takes 4 hull damage",
      "result": "The sample is warm. By morning it has grown across a frame and the frame is stronger. The breach it made getting there is your problem.",
      "outcomes": [
       {
@@ -394,9 +388,9 @@
        "ship": 0
       },
       {
-       "kind": "AddJunk",
-       "amount": 1,
-       "id": "hull_breach",
+       "kind": "HullFlagship",
+       "amount": -4,
+       "id": "",
        "ship": 0
       }
      ]
@@ -443,7 +437,7 @@
     },
     {
      "label": "Cut a lance mount out of the old flagship.",
-     "tag": "Gain Short Lance, adds Jammed Mount",
+     "tag": "Gain Short Lance, flagship damage",
      "result": "It fits. It was made to. The mount remembers its last firing order better than your gunners like.",
      "outcomes": [
       {
@@ -453,9 +447,9 @@
        "ship": 0
       },
       {
-       "kind": "AddJunk",
-       "amount": 1,
-       "id": "jammed_mount",
+       "kind": "HullFlagship",
+       "amount": -3,
+       "id": "",
        "ship": 0
       }
      ]
@@ -489,7 +483,7 @@
     },
     {
      "label": "Pay their fitters to clear the decks.",
-     "tag": "Pay 20 scrap",
+     "tag": "Pay 20 scrap, repair the fleet",
      "result": "They are fast, they are thorough, and three of them try to stay aboard.",
      "outcomes": [
       {
@@ -499,8 +493,8 @@
        "ship": 0
       },
       {
-       "kind": "RemoveJunk",
-       "amount": 2,
+       "kind": "HullAll",
+       "amount": 8,
        "id": "",
        "ship": 0
       }
