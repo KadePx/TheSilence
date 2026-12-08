@@ -57,6 +57,9 @@ namespace Silence.View
             public Image Img;
             /// <summary>Where the ship will be when the turn ends, facing its planned heading (your ships only).</summary>
             public Image Ghost;
+            /// <summary>Recoil: the sprite is knocked along Kick (layout pixels) at KickAt and eases home. Only the picture moves.</summary>
+            public Vector2 Kick, KickNow;
+            public float KickAt = -1f;
         }
 
         enum Mode { Idle, Target, Busy, Over }
@@ -499,7 +502,7 @@ namespace Silence.View
                 if (s == null) sh.Ghost.enabled = false; // craft have no sprite: an empty image would be a white square in the corner
                 if (s == null && !model) continue;
                 // The model floats above its point on the table, centred on its beam.
-                var at = Model(sh.Pos);
+                var at = Model(sh.Pos) + sh.KickNow;
                 if (s != null)
                 {
                     float k = scale * ClassScale(ship.Art), w = Mathf.Round(s.rect.width * k), h = Mathf.Round(s.rect.height * k);
@@ -1861,6 +1864,16 @@ namespace Silence.View
         /// <summary>Shake the table: hits add to it, it dies away by itself, and big hits shake far more than small ones.</summary>
         void Jolt(float amount) => trauma = Mathf.Clamp01(trauma + amount);
 
+        /// <summary>Knock a ship's sprite <paramref name="pixels"/> along the line from <paramref name="from"/> to it (negative: back toward it). Off with the shake.</summary>
+        void Recoil(Shown sh, Vector2 from, float pixels)
+        {
+            if (!ShakeOn || !sh.Alive) return;
+            var dir = Model(sh.Pos) - Model(from);
+            if (dir.sqrMagnitude < 1f) return;
+            sh.Kick = dir.normalized * pixels;
+            sh.KickAt = Time.unscaledTime;
+        }
+
         void RingBurst(Vector2 plane, float radius, Color col, float life = 0.4f, float delay = 0f)
             => bursts.Add(new Burst { Plane = plane, Radius = radius, Col = col, Life = life, Born = Time.unscaledTime + delay });
 
@@ -1990,6 +2003,8 @@ namespace Silence.View
         void Impact(OpenEvent e, Shown target)
         {
             var ship = battle.Ships[e.TargetId];
+            // the hit knocks the ship back along the line of fire: further the harder it lands, a nudge if shields or armor take it
+            Recoil(target, shown[e.ShipId].Pos, e.Amount > 0 ? Mathf.Min(8f, 3f + 0.5f * e.Amount) : 2f);
             if (e.Absorbed > 0)
             {
                 RingBurst(target.Pos, ship.Radius + 900f, Skin.Cyan, 0.35f);
@@ -2028,6 +2043,19 @@ namespace Silence.View
             {
                 shakeNow = off;
                 for (int i = 0; i < shaken.Length; i++) shaken[i].anchoredPosition = shakenHome[i] + off;
+            }
+            // recoil: out in a few frames, then eased home, in whole pixels
+            foreach (var sh in shown)
+            {
+                if (sh.KickAt < 0f) continue;
+                float t = now - sh.KickAt;
+                float k = t < 0.04f ? t / 0.04f : Mathf.Pow(Mathf.Max(0f, 1f - (t - 0.04f) / 0.2f), 2f);
+                var kick = new Vector2(Mathf.Round(sh.Kick.x * k), Mathf.Round(sh.Kick.y * k));
+                if (t >= 0.24f) { kick = Vector2.zero; sh.KickAt = -1f; }
+                if (kick == sh.KickNow) continue;
+                var d = kick - sh.KickNow;
+                sh.KickNow = kick;
+                sh.Img.rectTransform.anchoredPosition += new Vector2(d.x, -d.y);
             }
             if (flashed.Count > 0)
                 foreach (int id in flashed.Keys.ToList())
@@ -2588,6 +2616,8 @@ namespace Silence.View
                     {
                         var target = shown[e.TargetId];
                         var col = battle.Ships[e.ShipId].Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Cyan;
+                        // guns and drivers kick the ship that fires them; a beam or a launched missile does not
+                        if (!e.Missile && !IsBeam(e.Text)) Recoil(sh, target.Pos, 2f);
                         if (e.Missile)
                         {
                             Sfx.Play("sfx_explosion");
@@ -2645,7 +2675,8 @@ namespace Silence.View
                         target.Arcs[(int)e.Arc] = Mathf.Max(0, target.Arcs[(int)e.Arc] - e.Absorbed);
                         Impact(e, target);
                         var at = Model(target.Pos);
-                        if (e.Amount > 0) Floater(at + new Vector2(0, -70), "-" + e.Amount, Skin.Bad, 24);
+                        // the number grows with the hit; a hard one lands white-hot before it cools to red
+                        if (e.Amount > 0) Floater(at + new Vector2(0, -70), "-" + e.Amount, Skin.Bad, e.Amount >= 2 * OpenBattle.CritThreshold ? 48 : e.Amount >= OpenBattle.CritThreshold ? 36 : 24, e.Amount >= OpenBattle.CritThreshold);
                         if (e.Band != 0) Floater(at + new Vector2(0, -100), e.Band > 0 ? "POINT BLANK" : "LONG RANGE", e.Band > 0 ? Lit : Muted, 12);
                         if (e.Focus > 0) Floater(at + new Vector2(0, -116), "FOCUS FIRE", Lit, 12);
                         if (e.Absorbed > 0) Floater(at + new Vector2(0, 46), e.Amount > 0 ? $"SHIELDS TOOK {e.Absorbed}" : "SHIELDS HOLD", Skin.Cyan, 12);
@@ -2860,7 +2891,7 @@ namespace Silence.View
         /// <summary>Labels still floating: where each started and its size, so a new one that would touch them goes above.</summary>
         readonly List<(TextMeshProUGUI Label, Vector2 At, float Width, float Size)> floating = new List<(TextMeshProUGUI, Vector2, float, float)>();
 
-        void Floater(Vector2 at, string text, Color col, float size)
+        void Floater(Vector2 at, string text, Color col, float size, bool hot = false)
         {
             var t = Ui.Label(overlayRoot, text, size >= 24 ? Skin.Mono : Skin.Stencil, size, col, at.x - 200, at.y - size / 2f, 400, size + 4, TextAlignmentOptions.Center);
             t.textWrappingMode = TextWrappingModes.NoWrap;
@@ -2880,16 +2911,17 @@ namespace Silence.View
                     }
             }
             floating.Add((t, at, width, size));
-            StartCoroutine(FloatUp(t, at, size));
+            StartCoroutine(FloatUp(t, at, size, hot && FlashOn ? col : (Color?)null));
         }
 
-        IEnumerator FloatUp(TextMeshProUGUI t, Vector2 at, float size)
+        IEnumerator FloatUp(TextMeshProUGUI t, Vector2 at, float size, Color? cool = null)
         {
             for (float s = 0; s < 1.1f; s += Time.deltaTime)
             {
                 if (t == null) yield break;
+                if (cool != null) t.color = s < 0.18f ? Color.Lerp(Color.white, cool.Value, s / 0.18f) : cool.Value;
                 // it jumps up out of the hit and drops back before it drifts away (big numbers jump further)
-                float pop = s < 0.2f ? Mathf.Sin(s / 0.2f * Mathf.PI) * (size >= 24 ? 12f : 5f) : 0f;
+                float pop = s < 0.2f ? Mathf.Sin(s / 0.2f * Mathf.PI) * (size >= 24 ? size / 2f : 5f) : 0f;
                 t.rectTransform.anchoredPosition = new Vector2(Mathf.Round(at.x - 200), -Mathf.Round(at.y - size / 2f - s * 26f - pop));
                 t.alpha = s < 0.8f ? 1f : 1f - (s - 0.8f) / 0.3f;
                 yield return null;
@@ -2933,7 +2965,7 @@ namespace Silence.View
             Button shakeBtn = null, flashBtn = null;
             shakeBtn = HoloBtn(d, ShakeOn ? "Shake: on" : "Shake: off", 470, 30, 160, 40, () => { PlayerPrefs.SetInt(ShakeKey, ShakeOn ? 0 : 1); Ui.SetButtonLabel(shakeBtn, ShakeOn ? "Shake: on" : "Shake: off"); }, 16);
             flashBtn = HoloBtn(d, FlashOn ? "Flashes: on" : "Flashes: off", 640, 30, 160, 40, () => { PlayerPrefs.SetInt(FlashKey, FlashOn ? 0 : 1); Ui.SetButtonLabel(flashBtn, FlashOn ? "Flashes: on" : "Flashes: off"); }, 16);
-            Tip.On(shakeBtn.targetGraphic, "Screen shake", "The table shakes when a shot lands and when a ship is lost. Turn it off if it bothers you.");
+            Tip.On(shakeBtn.targetGraphic, "Screen shake", "The table shakes and ships rock back when a shot lands, and the table jumps when a ship is lost. Turn it off if it bothers you.");
             Tip.On(flashBtn.targetGraphic, "Flashes", "Ships flash when they are hit and flicker as they break up. Turn it off to keep the picture steady.");
             string text =
                 "Ships stand on round bases anywhere on the field and face one of eight headings.\n\n" +
