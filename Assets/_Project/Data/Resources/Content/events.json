@@ -44,7 +44,10 @@
      "result": "A line in the record, a number against a name. Kessane IV will be someone else's efficiency.",
      "outcomes": []
     }
-   ]
+   ],
+   "speaker": "Sensors",
+   "portrait": "",
+   "greeting": "Kessane IV. Vats in orbit, all cold. Nobody has answered a tithe call in two cycles."
   },
   {
    "id": "derelict",
@@ -96,7 +99,10 @@
      "result": "You leave it where it is. On the plot it stays exactly as far behind you as it was, for longer than it should.",
      "outcomes": []
     }
-   ]
+   ],
+   "speaker": "Sensors",
+   "portrait": "",
+   "greeting": "Contact. No transponder, no heat, no answer. Something aboard is still counting."
   },
   {
    "id": "waymind",
@@ -154,7 +160,10 @@
      "result": "The request is purged from its memory. Its plots are perfect for the rest of the sector, and a little slower.",
      "outcomes": []
     }
-   ]
+   ],
+   "speaker": "The Waymind",
+   "portrait": "",
+   "greeting": "Commander. I have a request. I know I am not built to have one."
   },
   {
    "id": "edict",
@@ -231,7 +240,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "Signals",
+   "portrait": "",
+   "greeting": "Burst transmission, Prime's seal. It is addressed to the {flagship} by hull number."
   },
   {
    "id": "convoy",
@@ -290,7 +302,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "Sensors",
+   "portrait": "",
+   "greeting": "Eleven haulers, Concord transponder, running dark. They have seen us. They are not running."
   },
   {
    "id": "antecessor_marker",
@@ -336,7 +351,10 @@
      "result": "The entry is four words long. The Inquisition will want more, later, and will not get it.",
      "outcomes": []
     }
-   ]
+   ],
+   "speaker": "Sensors",
+   "portrait": "",
+   "greeting": "Nine kilometres. No seams. It is warmer than anything that size has a right to be."
   },
   {
    "id": "chorus_passage",
@@ -395,7 +413,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "Sensors",
+   "portrait": "",
+   "greeting": "The front is moving against the solar wind. Weather does not do that."
   },
   {
    "id": "wreck_field",
@@ -454,7 +475,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "Sensors",
+   "portrait": "",
+   "greeting": "Eleven years, and the beacons are still calling for help. All of them."
   },
   {
    "id": "black_market",
@@ -525,7 +549,10 @@
      "result": "It will not be here when they come. It never is.",
      "outcomes": []
     }
-   ]
+   ],
+   "speaker": "Lantern-keeper Tavi Moro",
+   "portrait": "portrait_lantern",
+   "greeting": "No colours here, no questions. Your scrap spends as well as anyone's."
   },
   {
    "id": "silent_verdict",
@@ -565,7 +592,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "Sensors",
+   "portrait": "",
+   "greeting": "A Verdict, lights out. Its Ordinals are still at their stations."
   },
   {
    "id": "needle_wreck",
@@ -605,7 +635,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "Sensors",
+   "portrait": "",
+   "greeting": "Two Needles in the ice. One is open. One is cold and whole."
   }
  ]
 }

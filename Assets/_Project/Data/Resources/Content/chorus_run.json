@@ -52,6 +52,14 @@
     "winBehind": "The Hand of the Prime is open and drifting, but the Prime's fleet went through the gate while the Archon held you. You are through the Drift, and the thing you came to stop is ahead of you.",
     "outpaced": "The Archon did not need to win. The Hand only had to stay closed until the Prime's fleet was through. We recalls the First Cantor. For the first time, the vote is unanimous."
    }
+  ],
+  "yardKeeper": "The Spawning Ground",
+  "yardPortrait": "",
+  "yardLines": [
+   "Warm. Come in. We have grown you something.",
+   "The {flagship} is hurt. We will close it.",
+   "Feed us metal. We give back teeth.",
+   "Rest in the warm. The pool remembers your shape."
   ]
  },
  "config": {

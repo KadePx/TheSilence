@@ -50,6 +50,14 @@
     "winBehind": "The Hand of the Prime is open and drifting, but the Prime's fleet went through the gate while the Archon held you. You are through the Drift, and the thing you came to stop is ahead of you.",
     "outpaced": "The Archon did not need to win. The Hand only had to stay closed until the Prime's fleet was through. The Council recalls the Long Promise. For the first time, the vote is unanimous."
    }
+  ],
+  "yardKeeper": "Yard-boss Oskar Corse",
+  "yardPortrait": "portrait_yardboss",
+  "yardLines": [
+   "Charter fleet. You lot always pay, and you always argue about it first.",
+   "The {flagship}. I've patched worse. Not much worse.",
+   "Vote on it later. Tell me now what you want welded.",
+   "Everything in this yard worked once. Most of it still does."
   ]
  },
  "config": {

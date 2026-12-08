@@ -47,6 +47,14 @@
     "winBehind": "Dray's flagship is a new wreck among the old ones, but the Concord's last ships slipped through the gate while she held you. You are through the Drift, and something is ahead of you.",
     "outpaced": "Dray never meant to win. She meant to stand in the door until everyone she loved was through it, and she did. The Sixth Verdict is recalled to Lumen. The Waymind does not want to go."
    }
+  ],
+  "yardKeeper": "Yard-boss Oskar Corse",
+  "yardPortrait": "portrait_yardboss",
+  "yardLines": [
+   "Ascendancy hull. I don't ask whose. I ask how much.",
+   "The {flagship}, with half its plating hanging off. Lovely. I charge by the hole.",
+   "Everything in this yard worked once. Most of it still does.",
+   "Dock where the lights are. Don't touch the ones that hum."
   ]
  },
  "config": {

@@ -34,6 +34,22 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void EveryEventAndDockGreetsYouOnArrival()
+        {
+            foreach (string faction in new[] { ContentLoader.Ascendancy, ContentLoader.Concord, ContentLoader.Chorus })
+            {
+                var c = ContentLoader.Load(faction);
+                Assert.IsNotEmpty(c.Faction.YardKeeper, faction);
+                Assert.IsNotEmpty(c.Faction.YardLines, faction);
+                foreach (var e in c.Events)
+                {
+                    Assert.IsNotEmpty(e.Greeting, $"{faction} {e.Id}");
+                    Assert.IsNotEmpty(e.Speaker, $"{faction} {e.Id}");
+                }
+            }
+        }
+
+        [Test]
         public void TheNavigatorGivesACommandPointOnTheFirstTurnWhileFit()
         {
             var c = ContentLoader.Load(ContentLoader.Concord);

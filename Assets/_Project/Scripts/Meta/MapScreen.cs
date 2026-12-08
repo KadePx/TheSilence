@@ -107,6 +107,7 @@ namespace Silence.Meta
             RefreshTrack();
             RefreshMap();
             SetInfo(DefaultInfo());
+            if (arrivalPlaying) return; // the arrival scene owns the overlay until it hands over to the dialog
             Ui.Clear(overlay);
             overlay.gameObject.SetActive(false);
             switch (run.Phase)
@@ -114,9 +115,9 @@ namespace Silence.Meta
                 case RunPhase.Hail: ShowHail(); break;
                 case RunPhase.Battle: ShowBattlePrompt(); break;
                 case RunPhase.Reward: ShowReward(); break;
-                case RunPhase.Event: ShowEvent(); break;
+                case RunPhase.Event: ArriveAtEvent(content.Event(run.EventId), ShowEvent); break;
                 case RunPhase.EventResult: ShowEventResult(); break;
-                case RunPhase.Shipyard: ShowShipyard(); break;
+                case RunPhase.Shipyard: ArriveAtShipyard(ShowShipyard); break;
                 case RunPhase.Over: ShowRunOver(); break;
                 case RunPhase.SectorClear: ShowSectorClear(); break;
                 case RunPhase.Map:

@@ -99,6 +99,7 @@ namespace Silence.Data
         [Serializable]
         class FactionDto
         {
+            public string yardKeeper, yardPortrait; public string[] yardLines;
             public string id, name, blurb, flagshipUnit, escortUnit, craftUnit, enemyCraftUnit, crewName, craftName, rivalName, thirdName, scrapName, yardName, yardTitle, leaveYard, crewVerb;
             public string briefing, rivalPasses, thirdPasses;
             public string sectorName, openingJournal, bossName, bossShip, bossPortrait, bossHail, bossHailEnraged;
@@ -127,6 +128,7 @@ namespace Silence.Data
             var f = dto.faction;
             content.Faction = new FactionDef
             {
+                YardKeeper = f.yardKeeper ?? "", YardPortrait = f.yardPortrait ?? "", YardLines = new List<string>(f.yardLines ?? new string[0]),
                 Id = f.id, Name = f.name, Blurb = f.blurb ?? "", FlagshipUnit = f.flagshipUnit, EscortUnit = f.escortUnit, CraftUnit = f.craftUnit,
                 EnemyCraftUnit = f.enemyCraftUnit, CrewName = f.crewName, CraftName = f.craftName, RivalName = f.rivalName, ThirdName = f.thirdName,
                 ScrapName = string.IsNullOrEmpty(f.scrapName) ? "scrap" : f.scrapName, YardName = string.IsNullOrEmpty(f.yardName) ? "Shipyard" : f.yardName,
@@ -318,14 +320,14 @@ namespace Silence.Data
 
         [Serializable] class OutcomeDto { public string kind; public int amount; public string id; public int ship; }
         [Serializable] class ChoiceDto { public string label, tag, result; public OutcomeDto[] outcomes; }
-        [Serializable] class EventDto { public string id, title, art, body; public ChoiceDto[] choices; }
+        [Serializable] class EventDto { public string id, title, art, body, speaker, portrait, greeting; public ChoiceDto[] choices; }
         [Serializable] class EventsDto { public EventDto[] events; }
 
         static void ReadEvents(string json, RunContent content)
         {
             foreach (var e in JsonUtility.FromJson<EventsDto>(json).events)
             {
-                var def = new EventDef { Id = e.id, Title = e.title, Art = e.art ?? "", Body = e.body ?? "" };
+                var def = new EventDef { Id = e.id, Title = e.title, Art = e.art ?? "", Body = e.body ?? "", Speaker = e.speaker ?? "", Portrait = e.portrait ?? "", Greeting = e.greeting ?? "" };
                 foreach (var ch in e.choices)
                 {
                     var choice = new EventChoice { Label = ch.label, Tag = ch.tag ?? "", Result = ch.result ?? "" };

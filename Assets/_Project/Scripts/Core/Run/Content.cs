@@ -72,6 +72,8 @@ namespace Silence.Core.Run
         public string Title;
         public string Art = "";
         public string Body = "";
+        /// <summary>Who speaks first when you arrive, their portrait (none: a voice on the comms) and the line. Empty: none.</summary>
+        public string Speaker = "", Portrait = "", Greeting = "";
         public List<EventChoice> Choices = new List<EventChoice>();
     }
 
@@ -364,6 +366,9 @@ namespace Silence.Core.Run
         public string ScrapName = "scrap", YardName = "Shipyard";
         /// <summary>The dock screen's title, its leave button and the verb for buying crew ("Drydock", "Leave dock", "Decant").</summary>
         public string YardTitle = "Drydock", LeaveYard = "Leave dock", CrewVerb = "Decant";
+        /// <summary>Who greets you as you dock, their portrait, and what they might say ("{flagship}" is your flagship's name). Empty: no greeting.</summary>
+        public string YardKeeper = "", YardPortrait = "";
+        public List<string> YardLines = new List<string>();
         /// <summary>The rival on the top race marker (its fleet guards the gate) and the other one.</summary>
         public string RivalName = "Concord", ThirdName = "Chorus";
         public string SectorName = "", OpeningJournal = "";

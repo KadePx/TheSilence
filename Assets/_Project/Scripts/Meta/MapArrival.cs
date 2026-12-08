@@ -1,0 +1,178 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using Silence.Core.Run;
+using Silence.Data;
+using Silence.View;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Silence.Meta
+{
+    /// <summary>
+    /// Arriving somewhere on the map: before the shipyard or an event opens, a short scene. Letterbox bars close in,
+    /// the place comes up on the viewscreen, and whoever is there speaks first (a portrait, or a voice on the comms),
+    /// typed in with the comms blip. A click or key finishes the line, the next one moves on to the dialog.
+    /// </summary>
+    public sealed partial class MapScreen
+    {
+        /// <summary>The last arrival shown (sector, node and phase), so a dialog that refreshes does not replay it.</summary>
+        static string arrivalShown = "";
+        bool arrivalPlaying;
+
+        /// <summary>True (once) when the current node's dialog should open with an arrival scene.</summary>
+        bool Arriving()
+        {
+            // marked shown only once it has played through: a scene reloaded mid-arrival plays it again
+            return !arrivalPlaying && arrivalShown != ArrivalKey;
+        }
+
+        /// <summary>The yard keeper's greeting, or null when the faction has none.</summary>
+        void ArriveAtShipyard(Action then)
+        {
+            var f = content.Faction;
+            if (f.YardLines.Count == 0 || !Arriving()) { then(); return; }
+            string line = f.YardLines[Math.Abs(run.CurrentNode * 7 + run.Sector) % f.YardLines.Count];
+            StartCoroutine(Arrival(f.YardName, f.YardTitle, "shipyard_bg", f.YardKeeper, f.YardPortrait, line, then));
+        }
+
+        void ArriveAtEvent(EventDef ev, Action then)
+        {
+            if (ev.Greeting == "" || !Arriving()) { then(); return; }
+            StartCoroutine(Arrival("Arriving", ev.Title, ev.Art, ev.Speaker, ev.Portrait, ev.Greeting, then));
+        }
+
+        string ArrivalKey => $"{run.Seed}:{run.Sector}:{run.CurrentNode}:{run.Phase}";
+
+        static float Dt => Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
+
+        IEnumerator Arrival(string kicker, string place, string art, string speaker, string portrait, string line, Action then)
+        {
+            arrivalPlaying = true;
+            line = line.Replace("{flagship}", run.Flagship.Name);
+            Ui.Clear(overlay);
+            overlay.gameObject.SetActive(true);
+            var group = overlay.gameObject.GetComponent<CanvasGroup>();
+            if (group == null) group = overlay.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 1f;
+            var shade = Ui.Fill(overlay, "Dim", -Ui.RefW, -Ui.RefH, Ui.RefW * 3, Ui.RefH * 3, new Color(0f, 0f, 0f, 0f));
+            shade.raycastTarget = true;
+            const float Bar = 64f;
+            var top = Ui.Fill(overlay, "BarTop", -Ui.RefW, -Bar, Ui.RefW * 3, Bar, Color.black).rectTransform;
+            var bottom = Ui.Fill(overlay, "BarBottom", -Ui.RefW, Ui.RefH, Ui.RefW * 3, Bar, Color.black).rectTransform;
+
+            // the viewscreen: the place at 3x, revealed top to bottom as it powers on
+            var sprite = ArtLibrary.Instance.Sprite(art);
+            const float AW = 1032f, AH = 576f, AX = (Ui.RefW - AW) / 2f, AY = 86f;
+            var well = Ui.Well(overlay, "Screen", AX - 6, AY - 6, AW + 12, AH + 12);
+            var clip = Ui.Box(well.transform, "Clip", 6, 6, AW, 0);
+            clip.gameObject.AddComponent<RectMask2D>();
+            if (sprite != null) Ui.Img(clip, "Art", sprite, 0, 0, AW, AH);
+            var wellGroup = well.gameObject.AddComponent<CanvasGroup>();
+            wellGroup.alpha = 0f;
+            var kick = Ui.Stamp(overlay, kicker, 14, AX, AY - 40, 600, 18, TextAlignmentOptions.Left, Skin.Brass);
+            var title = Ui.Heading(overlay, place, 32, AX + AW - 900, AY - 50, 900, 36, TextAlignmentOptions.Right);
+            title.maxVisibleCharacters = 0;
+            kick.alpha = 0f;
+
+            // the comms plate under it
+            bool face = !string.IsNullOrEmpty(portrait) && ArtLibrary.Instance.Sprite(portrait) != null;
+            float PY = AY + AH + 24, PH = face ? 280f : 150f, PW = AW + 12, PX = AX - 6;
+            var plate = Ui.Well(overlay, "Comms", PX, PY, PW, PH);
+            var plateGroup = plate.gameObject.AddComponent<CanvasGroup>();
+            plateGroup.alpha = 0f;
+            float tx;
+            var bars = new List<RectTransform>();
+            if (face)
+            {
+                var frame = Ui.Well(plate.transform, "Face", 12, 12, 256, 256);
+                var faceArt = ArtLibrary.Instance.Sprite(portrait);
+                float fw = faceArt.rect.width * 2f, fh = faceArt.rect.height * 2f;
+                Ui.Img(frame.transform, "Portrait", faceArt, (256 - fw) / 2f, (256 - fh) / 2f, fw, fh);
+                tx = 296;
+            }
+            else
+            {
+                // no face: a voice on the comms, its level bouncing while it speaks
+                for (int i = 0; i < 14; i++) bars.Add(Ui.Fill(plate.transform, "Level", 24 + i * 12, 75, 8, 2, Skin.Hex("6ad8ff")).rectTransform);
+                tx = 220;
+            }
+            Ui.Stamp(plate.transform, speaker, 14, tx, 22, PW - tx - 30, 18, TextAlignmentOptions.Left, Skin.Hex("6ad8ff"));
+            var said = Ui.Label(plate.transform, "\"" + line + "\"", Skin.BodyBold, 32, Skin.Hex("ffe0b0"), tx, 52, PW - tx - 30, PH - 70, TextAlignmentOptions.TopLeft);
+            said.maxVisibleCharacters = 0;
+            var next = Ui.Stamp(plate.transform, "Click to continue", 14, PW - 330, PH - 30, 300, 14, TextAlignmentOptions.Right, Skin.Dim);
+            next.alpha = 0f;
+
+            // bars in, screen on
+            for (float t = 0; t < 0.35f; t += Dt)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / 0.35f);
+                shade.color = new Color(0f, 0f, 0f, 0.9f * k);
+                Ui.Place(top, -Ui.RefW, -Bar + Bar * k, Ui.RefW * 3, Bar);
+                Ui.Place(bottom, -Ui.RefW, Ui.RefH - Bar * k, Ui.RefW * 3, Bar);
+                yield return null;
+            }
+            Sfx.Play("sfx_card", 0.6f);
+            wellGroup.alpha = 1f;
+            for (float t = 0; t < 0.45f; t += Dt)
+            {
+                Ui.Place(clip, 6, 6, AW, Mathf.Round(AH * Mathf.SmoothStep(0f, 1f, t / 0.45f)));
+                kick.alpha = t / 0.45f;
+                yield return null;
+            }
+            Ui.Place(clip, 6, 6, AW, AH);
+            kick.alpha = 1f;
+            yield return Typewriter.Play(title, 30f, Typewriter.AnyPress);
+
+            // the voice
+            for (float t = 0; t < 0.25f; t += Dt)
+            {
+                plateGroup.alpha = t / 0.25f;
+                yield return null;
+            }
+            plateGroup.alpha = 1f;
+            bool typing = true;
+            StartCoroutine(Levels(bars, () => typing));
+            yield return null; // the press that finished the title does not also skip the line
+            yield return Typewriter.Play(said, 40f, Typewriter.AnyPress);
+            typing = false;
+            next.alpha = 1f;
+            yield return null;
+            while (!Typewriter.AnyPress()) yield return null;
+            Sfx.Play("sfx_click");
+
+            for (float t = 0; t < 0.2f; t += Dt)
+            {
+                group.alpha = 1f - t / 0.2f;
+                yield return null;
+            }
+            group.alpha = 1f;
+            arrivalPlaying = false;
+            arrivalShown = ArrivalKey;
+            then();
+        }
+
+        /// <summary>The comms level meter: bounces while the voice is speaking, falls flat after.</summary>
+        static IEnumerator Levels(List<RectTransform> bars, Func<bool> speaking)
+        {
+            if (bars.Count == 0) yield break;
+            float next = 0f;
+            while (bars[0] != null)
+            {
+                if (Time.unscaledTime >= next)
+                {
+                    next = Time.unscaledTime + 0.06f;
+                    bool on = speaking();
+                    for (int i = 0; i < bars.Count; i++)
+                    {
+                        float h = on ? Mathf.Round(UnityEngine.Random.Range(4f, 44f) * Mathf.Sin((i + 1) * Mathf.PI / (bars.Count + 1))) + 2f : 2f;
+                        Ui.Place(bars[i], 24 + i * 12, 75 - h / 2f, 8, h);
+                    }
+                    if (!on) yield break;
+                }
+                yield return null;
+            }
+        }
+    }
+}

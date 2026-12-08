@@ -38,7 +38,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "The Cantor",
+   "portrait": "",
+   "greeting": "A dead hauler. Its holds are full of things that were alive. We are hungry."
   },
   {
    "id": "the_voice",
@@ -71,7 +74,10 @@
      "result": "We do not answer. The voice waits. It is good at waiting.",
      "outcomes": []
     }
-   ]
+   ],
+   "speaker": "The Cantor",
+   "portrait": "",
+   "greeting": "It says our name. It says it again, closer."
   },
   {
    "id": "spawning_pool",
@@ -111,7 +117,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "The Cantor",
+   "portrait": "",
+   "greeting": "Warm under the ice. A good place to grow."
   },
   {
    "id": "lost_mote",
@@ -145,7 +154,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "The Cantor",
+   "portrait": "",
+   "greeting": "Motes, alone. They have forgotten how to be part of anything."
   },
   {
    "id": "derelict_relic",
@@ -179,7 +191,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "The Cantor",
+   "portrait": "",
+   "greeting": "Old. Dark. Dead. Something inside it is still warm."
   },
   {
    "id": "black_market",
@@ -244,7 +259,10 @@
      "result": "They will have moved by the time anyone asks.",
      "outcomes": []
     }
-   ]
+   ],
+   "speaker": "Lantern-keeper Tavi Moro",
+   "portrait": "portrait_lantern",
+   "greeting": "Whatever you are, you are not a customer. Not yet. Talk slowly."
   },
   {
    "id": "hunting_song",
@@ -284,7 +302,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "The Cantor",
+   "portrait": "",
+   "greeting": "A picket, alone, lights low. It has not seen us."
   },
   {
    "id": "molt",
@@ -324,7 +345,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "The Cantor",
+   "portrait": "",
+   "greeting": "The bell is tight. Too tight. We want to shed."
   },
   {
    "id": "concord_listener",
@@ -370,7 +394,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "The Cantor",
+   "portrait": "",
+   "greeting": "The warm ones have been recording our song for a day. They have stopped arguing."
   },
   {
    "id": "lost_brood",
@@ -404,7 +431,10 @@
       }
      ]
     }
-   ]
+   ],
+   "speaker": "The Cantor",
+   "portrait": "",
+   "greeting": "A brood of ours. Left behind. It has been waiting."
   },
   {
    "id": "wild_chorister",
@@ -437,7 +467,10 @@
      "result": "Some of us are only animals now.",
      "outcomes": []
     }
-   ]
+   ],
+   "speaker": "The Cantor",
+   "portrait": "",
+   "greeting": "A Chorister alone. Feral. Snapping at itself."
   }
  ]
 }
