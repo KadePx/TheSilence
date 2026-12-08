@@ -11,7 +11,7 @@ namespace Silence.Meta
 {
     /// <summary>
     /// The first thing on screen: a quick flash of the studio mark on black, then the menu, which fades in
-    /// (<see cref="FadeInNext"/>). Uses the sprite "itskade_logo" from the art library when there is one, otherwise the
+    /// (<see cref="FadeInNext"/>). Uses the full-screen sprite "itskade_splash" from the art library, else "itskade_logo", otherwise the
     /// name in the logo font. Any key or click skips it.
     /// </summary>
     public sealed class BootScreen : MonoBehaviour
@@ -34,8 +34,15 @@ namespace Silence.Meta
             var box = Ui.Box(root, "Mark", 0, 0, Ui.RefW, Ui.RefH);
             mark = box.gameObject.AddComponent<CanvasGroup>();
             mark.alpha = 0f;
+            var splash = ArtLibrary.Instance.Sprite("itskade_splash");
             var art = ArtLibrary.Instance.Sprite("itskade_logo");
-            if (art != null)
+            if (splash != null)
+            {
+                // the full 1920x1080 splash, its navy carried out into any letterbox bars
+                Ui.Fill(box, "Ground", -Ui.RefW, -Ui.RefH, Ui.RefW * 3, Ui.RefH * 3, Skin.Hex("0a1024"));
+                Ui.Img(box, "Splash", splash, 0, 0, Ui.RefW, Ui.RefH);
+            }
+            else if (art != null)
             {
                 float w = art.rect.width, h = art.rect.height, k = Mathf.Max(1f, Mathf.Floor(Mathf.Min(900f / w, 400f / h)));
                 Ui.Img(box, "Logo", art, (Ui.RefW - w * k) / 2f, (Ui.RefH - h * k) / 2f, w * k, h * k);
