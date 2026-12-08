@@ -167,7 +167,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 card.Unhovered = v => v.SetSelected(false);
             }
             bool hurt = run.Ships.Any(s => s.Alive && s.Hull < s.MaxHull);
-            var repair = Ui.Btn(d, $"Field repairs instead: +{RunRules.FieldRepairAmount(run, content)} hull each", 130, 596 + top, 500, 60, FieldRepair, 16);
+            var repair = Ui.Btn(d, $"Patch up: +{RunRules.FieldRepairAmount(run, content)} hull each", 130, 596 + top, 500, 60, FieldRepair, 16);
             repair.interactable = hurt;
             Ui.Btn(d, "Take nothing", 660, 596 + top, 250, 60, () => PickReward(-1), 16);
         }
@@ -296,7 +296,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             Ui.Body(d, $"Every service keeps you in dock: the rivals gain {cfg.ShipyardDelayPerPurchase / 10f:0.0} node per purchase. Services bought: {shop.Purchases}.",
                 16, 560, 96, 800, 24, TextAlignmentOptions.TopLeft, Skin.Dim);
             if (!string.IsNullOrEmpty(notice)) Ui.Body(d, $"<color=#f0a040>{notice}</color>", 18, 40, 96, 500, 26);
-            Ui.Btn(d, content.Faction.LeaveYard, 1460, 26, 260, 66, LeaveShipyard, 16);
+            Ui.Btn(d, content.Faction.LeaveYard, 1380, 26, 340, 66, LeaveShipyard, 16);
 
             // ---- services
             float x = 40, y = 140;

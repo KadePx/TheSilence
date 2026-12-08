@@ -206,7 +206,7 @@ namespace Silence.Meta
         static void SizeChip(Transform parent, string size, float x, float y)
         {
             var chip = Ui.Img(parent, "Size", Skin.Chip, x, y, 32, 28, Color.white, true);
-            Ui.Label(chip.transform, size, Skin.Heading, 16, Skin.BrassLight, 0, 5, 32, 20, TextAlignmentOptions.Center);
+            Ui.Label(chip.transform, size, Skin.Heading, 16, Skin.BrassLight, 0, 3, 32, 20, TextAlignmentOptions.Center);
             Tip.On(chip, Fleet.SizeName(size) + " hardpoint", size == Fleet.System ? "Takes a system: shields, a radiator, repairs, flak." : size == Fleet.Large ? "Takes a weapon of any size." : size == Fleet.Medium ? "Takes a small or medium weapon." : "Takes a small weapon.");
         }
 

@@ -60,6 +60,10 @@ the sprint plan.
 - Race and nemesis numbers: `Tools/sim/race_nemesis_sim.cs` the same way (200 bot runs; nemesis fights by commander,
   jump lanes taken, mined lanes, where runs are lost). Writes `Temp/m3sim.txt`. Put `concord` in
   `Temp/sim-faction.txt` first to run it for the Concord.
+- Text margins: in Play Mode on the Map scene after `Game.NewRun(seed, faction)`, evaluate `Tools/ui/ui_scan_map.cs`
+  (opens every map dialog and lists labels tight to or crossing their frame, wrapped button labels and overlapping
+  text). `Tools/ui/ui_scan_screen.cs` scans whatever screen is open (name in `%TEMP%/scanname.txt`; `menu` also opens
+  the menu's pages). Results in `Temp/ui-scan.txt`.
 - Field runs against hex runs (the gridless pivot): `Tools/sim/field_sim.cs` the same way (40 bot runs per faction each;
   the field's enemy tuning is `fieldEnemyDamagePercent` and `fieldEnemyHullPercent` in each run file). Writes `Temp/fieldsim-out.txt`.
 

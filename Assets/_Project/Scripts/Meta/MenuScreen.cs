@@ -254,13 +254,13 @@ namespace Silence.Meta
             {
                 string tab = f;
                 var all = FleetLog.Entries.Where(e => e.Faction == f).ToList();
-                var t = Ui.Btn(d, $"{f} {all.Count(e => profile.Seen.Contains(e.Art))}/{all.Count}", tx, 36, 260, 48, () =>
+                var t = Ui.Btn(d, $"{f} {all.Count(e => profile.Seen.Contains(e.Art))}/{all.Count}", tx, 36, 330, 48, () =>
                 {
                     Destroy(shade.gameObject);
                     ShowFleetLog(tab);
                 }, 16);
                 t.interactable = f != faction;
-                tx += 272;
+                tx += 342;
             }
             // the field art of every hull a player can take out as a starter, any fleet
             var yours = new System.Collections.Generic.HashSet<string>();
@@ -298,7 +298,9 @@ namespace Silence.Meta
                         Ui.Img(cell.transform, "Ship", sprite, Mathf.Round((cw - sw) / 2f), Mathf.Round(8 + (140 - sh) / 2f), sw, sh,
                             seen ? Color.white : new Color(0f, 0f, 0f, 0.9f)).raycastTarget = false;
                     }
-                    Ui.Heading(cell.transform, seen ? e.Name : "Not yet met", 16, 10, 150, cw - 20, 40, TextAlignmentOptions.TopLeft, seen ? Skin.Text : Skin.Faint).raycastTarget = false;
+                    var name = Ui.Heading(cell.transform, seen ? e.Name : "Not yet met", 16, 10, 150, cw - 20, 40, TextAlignmentOptions.TopLeft, seen ? Skin.Text : Skin.Faint);
+                    name.raycastTarget = false;
+                    Ui.FitHeading(name, cw - 20); // a long class name steps down a size rather than running into the line under it
                     string kind = e.Rare ? $"Rare {e.Class}" : e.Role != "" ? $"{e.Role} - {e.Class}" : e.Class;
                     Ui.Stamp(cell.transform, kind, 12, 10, 194, cw - 20, 14, TextAlignmentOptions.Left, e.Rare ? Skin.Hex(Gloss.Relic) : e.Role != "" ? Skin.Bad : Skin.Brass);
                     if (yours.Contains(e.Art)) Ui.Stamp(cell.transform, "Yours to command", 12, 10, 212, cw - 20, 14, TextAlignmentOptions.Left, Skin.Good);
@@ -327,7 +329,7 @@ namespace Silence.Meta
                 Row(rows, "Music", 120, Music.Volume, v => Music.Volume = v, Draw);
                 Row(rows, "Effects", 200, Sfx.Volume, v => { Sfx.Volume = v; Sfx.Play("sfx_click"); }, Draw);
                 Ui.Heading(rows, "Scale", 16, 40, 294, 160, 20);
-                var scale = Ui.Btn(rows, Ui.FitScale ? "Fill screen" : "Pixel-perfect", 210, 280, 220, 48, () => { Ui.FitScale = !Ui.FitScale; Draw(); }, 16);
+                var scale = Ui.Btn(rows, Ui.FitScale ? "Fill screen" : "Pixel-perfect", 210, 280, 300, 48, () => { Ui.FitScale = !Ui.FitScale; Draw(); }, 16);
                 Tip.On(scale.GetComponent<Image>(), "Scale", "Fill screen draws everything as large as the screen allows, so text is bigger on screens between 1080p and 4K, with slightly uneven pixels. Pixel-perfect keeps every pixel even, which can leave everything smaller.");
                 Ui.Body(rows, "The music and effects are synthesized placeholders.", 16, 40, 380, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             }

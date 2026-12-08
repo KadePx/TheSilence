@@ -335,6 +335,7 @@ namespace Silence.View
             btn.navigation = new Navigation { mode = Navigation.Mode.None };
             var t = Heading(img.transform, label, fontSize, 0, 0, w, h, TextAlignmentOptions.Center, Skin.Brass);
             Stretch(t.rectTransform);
+            FitButtonLabel(t, w, h);
             img.gameObject.AddComponent<ButtonLabelTint>().Init(btn, t);
             if (onClick != null)
                 btn.onClick.AddListener(() =>
@@ -343,6 +344,28 @@ namespace Silence.View
                     onClick();
                 });
             return btn;
+        }
+
+        /// <summary>Space kept between a button's edge and its label, each side.</summary>
+        public const float ButtonPadX = 14f, ButtonPadY = 4f;
+
+        /// <summary>
+        /// A button label sits on one line with room either side. Too long at its size, it steps down one pixel size
+        /// (headings: 32 to 16); still too long, it wraps inside the padding at that size.
+        /// </summary>
+        public static void FitButtonLabel(TextMeshProUGUI t, float w, float h)
+        {
+            t.margin = new Vector4(ButtonPadX, ButtonPadY, ButtonPadX, ButtonPadY);
+            float room = w - 2f * ButtonPadX;
+            FitHeading(t, room);
+        }
+
+        /// <summary>A heading wider than <paramref name="room"/> on one line steps down one pixel size (32 to 16), and wraps at that size if it must.</summary>
+        public static void FitHeading(TextMeshProUGUI t, float room)
+        {
+            if (string.IsNullOrEmpty(t.text) || t.GetPreferredValues(t.text, 9999f, 9999f).x <= room) return;
+            float smaller = Skin.Snap(Skin.Heading, 12f);
+            if (smaller < t.fontSize) t.fontSize = smaller;
         }
 
         /// <summary>A key of light, as on the battle screen: glass with a lit edge and the label in cyan.</summary>
@@ -363,6 +386,7 @@ namespace Silence.View
             btn.navigation = new Navigation { mode = Navigation.Mode.None };
             var t = Heading(img.transform, label, fontSize, 0, 0, w, h, TextAlignmentOptions.Center, GlassText);
             Stretch(t.rectTransform);
+            FitButtonLabel(t, w, h);
             img.gameObject.AddComponent<GlassLabelDim>().Init(btn, t);
             if (onClick != null)
                 btn.onClick.AddListener(() =>
