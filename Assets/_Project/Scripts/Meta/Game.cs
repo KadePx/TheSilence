@@ -234,7 +234,7 @@ namespace Silence.Meta
             switch (scene.name)
             {
                 case "Boot":
-                    SceneManager.LoadScene(Game.MenuScene);
+                    if (UnityEngine.Object.FindAnyObjectByType<BootScreen>() == null) new GameObject("BootScreen").AddComponent<BootScreen>();
                     break;
                 case "Menu":
                     if (UnityEngine.Object.FindAnyObjectByType<MenuScreen>() == null) new GameObject("MenuScreen").AddComponent<MenuScreen>();

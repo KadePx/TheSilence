@@ -74,6 +74,8 @@ namespace Silence.Meta
             Ui.Stamp(root, "Alpha build - milestone M3", 12, 20, Ui.RefH - 30, 600, 18, TextAlignmentOptions.Left, Skin.Faint);
             seed = Game.RandomSeed().ToString();
             ShowSeed();
+            // straight after the studio mark: the menu comes up out of black
+            if (BootScreen.FadeInNext) { BootScreen.FadeInNext = false; FadeFromBlack.On(root, 0.9f); }
         }
 
         void OnEnable()
