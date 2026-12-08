@@ -608,37 +608,86 @@ namespace Silence.View
     /// <summary>Plays short sound effects by library name. Missing clips are silently skipped.</summary>
     public static class Sfx
     {
-        static AudioSource source;
-        const string Key = "silence_sfx_volume";
         static float volume = -1f;
 
-        /// <summary>0 to 1, remembered between sessions.</summary>
+        /// <summary>The Effects slider, 0 to 1, remembered between sessions. The bus gain is its square (see <see cref="Bus.Gain"/>).</summary>
         public static float Volume
         {
             get
             {
-                if (volume < 0f) volume = PlayerPrefs.GetFloat(Key, 0.6f);
+                if (volume < 0f) volume = Bus.Load("silence_sfx_level", "silence_sfx_volume", 0.6f);
                 return volume;
             }
             set
             {
                 volume = Mathf.Clamp01(value);
-                PlayerPrefs.SetFloat(Key, volume);
+                PlayerPrefs.SetFloat("silence_sfx_level", volume);
             }
         }
 
-        public static void Play(string clip, float volume = 1f)
+        /// <summary>How far each big hit pushes the music down, in dB. The music comes back on its own.</summary>
+        static readonly System.Collections.Generic.Dictionary<string, float> Ducks = new System.Collections.Generic.Dictionary<string, float>
+        {
+            ["sfx_explosion"] = -9f, ["sfx_hit_heavy"] = -5f, ["sfx_blast"] = -4f, ["sfx_slug"] = -3f, ["sfx_crit"] = -3f,
+        };
+
+        /// <summary>
+        /// The mix: how loud each clip sits against the others. Unity normalizes every clip on import, so the balance
+        /// lives here. A kill is the loudest thing in a fight; engines and the interface sit well under the guns.
+        /// </summary>
+        static readonly System.Collections.Generic.Dictionary<string, float> Mix = new System.Collections.Generic.Dictionary<string, float>
+        {
+            ["sfx_explosion"] = 1f, ["sfx_hit_heavy"] = 0.9f, ["sfx_blast"] = 0.8f, ["sfx_slug"] = 0.75f,
+            ["sfx_hit"] = 0.7f, ["sfx_lance"] = 0.7f, ["sfx_crit"] = 0.65f, ["sfx_plasma"] = 0.6f, ["sfx_acid"] = 0.6f,
+            ["sfx_battery"] = 0.55f, ["sfx_ion"] = 0.55f, ["sfx_overheat"] = 0.55f, ["sfx_pop"] = 0.55f,
+            ["sfx_shield"] = 0.5f, ["sfx_fire"] = 0.5f, ["sfx_missile"] = 0.45f, ["sfx_armor"] = 0.45f,
+            ["sfx_engine"] = 0.28f, ["sfx_click"] = 0.5f, ["sfx_card"] = 0.6f,
+        };
+
+        static AudioSource[] voices;
+        static readonly System.Collections.Generic.Dictionary<string, float> lastPlayed = new System.Collections.Generic.Dictionary<string, float>();
+
+        /// <summary>
+        /// Play a clip. Each play is pitched a few percent off (<paramref name="vary"/>) so a volley never sounds like a
+        /// loop, and can be panned (-1 left to 1 right) to where it happens on screen. Eight voices, so overlapping
+        /// hits ring out together instead of cutting each other off; the same clip twice within 50 ms plays quieter.
+        /// </summary>
+        public static void Play(string clip, float volume = 1f, float pan = 0f, float vary = 0.05f)
         {
             var c = ArtLibrary.Instance.Clip(clip);
             if (c == null) return;
-            if (source == null)
+            if (voices == null || voices[0] == null)
             {
                 var go = new GameObject("Sfx");
                 UnityEngine.Object.DontDestroyOnLoad(go);
-                source = go.AddComponent<AudioSource>();
-                source.playOnAwake = false;
+                voices = new AudioSource[8];
+                for (int i = 0; i < voices.Length; i++)
+                {
+                    voices[i] = go.AddComponent<AudioSource>();
+                    voices[i].playOnAwake = false;
+                    voices[i].spatialBlend = 0f;
+                }
             }
-            source.PlayOneShot(c, Volume * volume);
+            float now = Time.unscaledTime;
+            if (lastPlayed.TryGetValue(clip, out float at) && now - at < 0.05f) volume *= 0.5f;
+            lastPlayed[clip] = now;
+            // a free voice if there is one, else the one nearest its end
+            AudioSource v = voices[0];
+            float best = float.MaxValue;
+            foreach (var s in voices)
+            {
+                if (!s.isPlaying) { v = s; break; }
+                float left = s.clip == null ? 0f : s.clip.length - s.time;
+                if (left < best) { best = left; v = s; }
+            }
+            Bus.EnsureLimiter();
+            if (Ducks.TryGetValue(clip, out float duck)) Music.Duck(duck * Mathf.Clamp01(volume));
+            v.Stop();
+            v.clip = c;
+            v.volume = Bus.Gain(Volume) * volume * (Mix.TryGetValue(clip, out float g) ? g : 1f);
+            v.pitch = 1f + UnityEngine.Random.Range(-vary, vary);
+            v.panStereo = Mathf.Clamp(pan, -1f, 1f) * 0.7f;
+            v.Play();
         }
     }
 
@@ -648,27 +697,39 @@ namespace Silence.View
     /// </summary>
     public sealed class Music : MonoBehaviour
     {
-        const string Key = "silence_music_volume";
         const float FadeSeconds = 1.5f;
         static Music player;
         static float volume = -1f;
 
         AudioSource front, back;
         string current = "";
+        float fade;              // 0 to 1: the cross-fade, apart from the slider and the duck
+        float duckDb, duckHold;  // the duck: how deep, and how long it stays down before it comes back
 
-        /// <summary>0 to 1, remembered between sessions.</summary>
+        /// <summary>The Music slider, 0 to 1, remembered between sessions. The bus gain is its square.</summary>
         public static float Volume
         {
             get
             {
-                if (volume < 0f) volume = PlayerPrefs.GetFloat(Key, 0.35f);
+                if (volume < 0f) volume = Bus.Load("silence_music_level", "silence_music_volume", 0.35f);
                 return volume;
             }
             set
             {
                 volume = Mathf.Clamp01(value);
-                PlayerPrefs.SetFloat(Key, volume);
+                PlayerPrefs.SetFloat("silence_music_level", volume);
             }
+        }
+
+        /// <summary>
+        /// Push the music down by <paramref name="db"/> (negative) under a big hit. The deepest duck wins, holds a
+        /// moment, then the music comes back over about a second. A gain of its own, so it never touches the slider.
+        /// </summary>
+        public static void Duck(float db)
+        {
+            if (player == null || db >= 0f) return;
+            if (db < player.duckDb) player.duckDb = db;
+            player.duckHold = 0.25f;
         }
 
         /// <summary>Name of the track now playing, or empty.</summary>
@@ -701,14 +762,79 @@ namespace Silence.View
             player.front.clip = c;
             player.front.volume = 0f;
             player.front.Play();
+            // the old track keeps the level it had and fades from there; the first track fades in from silence
+            player.fade = player.back.isPlaying ? 1f - player.fade : 0f;
         }
 
         void Update()
         {
-            float step = Time.unscaledDeltaTime / FadeSeconds;
-            front.volume = Mathf.MoveTowards(front.volume, Volume, step);
-            back.volume = Mathf.MoveTowards(back.volume, 0f, step);
+            float dt = Time.unscaledDeltaTime;
+            fade = Mathf.MoveTowards(fade, 1f, dt / FadeSeconds);
+            if (duckHold > 0f) duckHold -= dt;
+            else duckDb = Mathf.MoveTowards(duckDb, 0f, 10f * dt); // 10 dB a second: back from a kill in about a second
+            float gain = Bus.Gain(Volume) * Mathf.Pow(10f, duckDb / 20f);
+            front.volume = gain * fade;
+            back.volume = gain * (1f - fade);
             if (back.isPlaying && back.volume <= 0f) back.Stop();
+        }
+    }
+
+    /// <summary>
+    /// What the Effects and Music buses share: sliders to gain, and a limiter on everything that reaches the speakers.
+    /// </summary>
+    public static class Bus
+    {
+        /// <summary>
+        /// Slider (0 to 1) to gain. Squared, so each step of the slider sounds like an even step: a plain slider puts
+        /// nearly all the change in its bottom fifth. Half way is about -12 dB.
+        /// </summary>
+        public static float Gain(float slider) => slider * slider;
+
+        /// <summary>
+        /// Read a slider. Older saves kept the gain itself under <paramref name="oldKey"/>; its square root is the
+        /// slider that sounds the same, so nobody's game gets quieter when the curve changed.
+        /// </summary>
+        public static float Load(string key, string oldKey, float fallback)
+        {
+            if (PlayerPrefs.HasKey(key)) return Mathf.Clamp01(PlayerPrefs.GetFloat(key));
+            if (PlayerPrefs.HasKey(oldKey)) return Mathf.Sqrt(Mathf.Clamp01(PlayerPrefs.GetFloat(oldKey)));
+            return Mathf.Sqrt(fallback);
+        }
+
+        static AudioListener listener;
+
+        /// <summary>Put the limiter on this scene's listener, once.</summary>
+        public static void EnsureLimiter()
+        {
+            if (listener != null) return;
+            listener = UnityEngine.Object.FindAnyObjectByType<AudioListener>();
+            if (listener != null && listener.GetComponent<Limiter>() == null) listener.gameObject.AddComponent<Limiter>();
+        }
+    }
+
+    /// <summary>
+    /// A safety net on the master: when a kill, a volley and the music land together, it turns the whole mix down
+    /// for a moment instead of letting it clip. Peaks stop at -1 dBFS; it lets go over about a tenth of a second.
+    /// It is not the mix (that is <c>Sfx.Mix</c>); in a normal fight it does nothing.
+    /// </summary>
+    public sealed class Limiter : MonoBehaviour
+    {
+        const float Ceiling = 0.891f; // -1 dBFS
+        float env, release;
+
+        void Awake() => release = Mathf.Exp(-1f / (0.1f * AudioSettings.outputSampleRate));
+
+        void OnAudioFilterRead(float[] data, int channels)
+        {
+            for (int i = 0; i < data.Length; i += channels)
+            {
+                float peak = 0f;
+                for (int c = 0; c < channels; c++) peak = Mathf.Max(peak, Mathf.Abs(data[i + c]));
+                env = peak > env ? peak : env * release + peak * (1f - release);
+                if (env <= Ceiling) continue;
+                float g = Ceiling / env;
+                for (int c = 0; c < channels; c++) data[i + c] *= g;
+            }
         }
     }
 }

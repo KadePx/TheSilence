@@ -264,7 +264,7 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void HeatPastTheCapIsAllowedAndPaidForAtTheEndOfTheTurn()
+        public void HeatALittlePastTheCapIsAllowedAndCostsNothing()
         {
             var b = Duel(out var flag, out var target, 0, 4000);
             b.Start();
@@ -272,9 +272,11 @@ namespace Silence.Tests
             var guns = Give(b, OpenContent.DeckGuns(), flag);
             Assert.IsNull(b.Use(flag.Id, guns, OpenChoice.At(target.Id)), "a ship may run hot");
             Assert.AreEqual(6, flag.Heat);
+            Assert.Less(flag.Heat - flag.HeatCap, OpenBattle.StrainMargin, "the test needs the ship over the cap but short of a strain");
+            Assert.Greater(flag.Heat, flag.HeatCap);
             b.EndTurn();
-            CollectionAssert.Contains(b.Junk, "fire_on_deck", "over the cap at the end of the turn starts a fire");
-            Assert.IsTrue(b.Log.Any(e => e.Kind == OpenEventKind.Overheat && e.ShipId == flag.Id && e.Amount == 0));
+            Assert.IsFalse(b.Log.Any(e => e.Kind == OpenEventKind.Overheat), "short of a strain, nothing happens");
+            Assert.AreEqual(System.Math.Max(0, 6 - flag.Vent), flag.Heat, "and the heat stays, to drain as usual");
         }
 
         [Test]

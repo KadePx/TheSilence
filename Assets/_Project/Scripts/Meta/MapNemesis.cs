@@ -176,7 +176,9 @@ namespace Silence.Meta
                 string cycle = spec.Cycle.Length > 0
                     ? string.Join(" > ", spec.Cycle.Take(4).Select(StepName)) + (spec.Cycle.Length > 4 ? " > more" : "")
                     : spec.Kind == UnitKind.Craft ? $"goes for the aft, {spec.AttackDamage} damage" : "";
-                Ui.Label(row.transform, $"{group.Count()} x {spec.Name.ToUpperInvariant()}", Skin.Heading, 16, Skin.Text, 60, 13, 300, 20);
+                var name = Ui.Label(row.transform, $"{group.Count()} x {spec.Name.ToUpperInvariant()}", Skin.Stencil, 12, Skin.Text, 60, 13, 262, 18);
+                name.textWrappingMode = TextWrappingModes.NoWrap;
+                name.overflowMode = TextOverflowModes.Ellipsis;
                 var orders = Ui.Body(row.transform, $"Hull {spec.Hull}   " + cycle, 16, 330, 14, w - 346, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
                 orders.textWrappingMode = TextWrappingModes.NoWrap;
                 orders.overflowMode = TextOverflowModes.Overflow;

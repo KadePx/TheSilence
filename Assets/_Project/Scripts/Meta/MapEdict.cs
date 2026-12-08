@@ -11,7 +11,9 @@ namespace Silence.Meta
     {
         static readonly Color PrimeGold = new Color(1f, 0.94f, 0.72f);
 
-        string EdictPenalty => $"Broken: an Inquisitor comes aboard (a junk card that costs 1 command whenever it is drawn) and {content.Config.EdictPenaltyOrdinals} Ordinals are taken for the audit.";
+        string EdictPenalty => run.Field
+            ? $"Broken: an Inquisitor comes aboard and takes {content.Config.EdictPenaltyOrdinals} Ordinals for the audit."
+            : $"Broken: an Inquisitor comes aboard (a junk card that costs 1 command whenever it is drawn) and {content.Config.EdictPenaltyOrdinals} Ordinals are taken for the audit.";
 
         /// <summary>Two orders, and no way to refuse both. Shown before the first jump of each sector.</summary>
         void ShowEdictChoice()
@@ -55,7 +57,7 @@ namespace Silence.Meta
             var e = content.Edict(run.Edict.Id);
             var card = Ui.Panel(fleetRoot, "Edict", 0, y, FleetW, 66);
             Ui.Stamp(card.transform, "Edict of the Prime", 12, 16, 12, 220, 14, TextAlignmentOptions.Left, Skin.BrassDark);
-            var name = Ui.Label(card.transform, e.Name.ToUpperInvariant(), Skin.Stencil, 12, PrimeGold, 16, 30, FleetW - 32, 14);
+            var name = Ui.Label(card.transform, e.Name.ToUpperInvariant(), Skin.Stencil, 12, PrimeGold, 16, 28, FleetW - 32, 18);
             name.textWrappingMode = TextWrappingModes.NoWrap;
             name.overflowMode = TextOverflowModes.Ellipsis;
             bool broken = run.Edict.Verdict == 2 || run.Edict.Failed;

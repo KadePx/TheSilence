@@ -290,8 +290,9 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             var d = OpenDialog(1760, 960, 0.6f, "shipyard_bg");
             Ui.Stamp(d, content.Faction.YardName, 14, 40, 24, 400, 20, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Heading(d, content.Faction.YardTitle, 32, 38, 48, 500, 40);
+            // scrap is what every service here costs: big enough to read at a glance
             Ui.Art(d, ScrapIcon, 1080, 30, 1f);
-            Ui.Number(d, $"{run.Scrap} {Scrap}", 24, 1136, 42, 260, 24, TextAlignmentOptions.Left, Skin.Brass);
+            Ui.Number(d, $"{run.Scrap} {Scrap}", 32, 1136, 38, 300, 34, TextAlignmentOptions.Left, Skin.BrassLight);
             Ui.Body(d, $"Every service keeps you in dock: the rivals gain {cfg.ShipyardDelayPerPurchase / 10f:0.0} node per purchase. Services bought: {shop.Purchases}.",
                 16, 560, 96, 800, 24, TextAlignmentOptions.TopLeft, Skin.Dim);
             if (!string.IsNullOrEmpty(notice)) Ui.Body(d, $"<color=#f0a040>{notice}</color>", 18, 40, 96, 500, 26);
@@ -360,7 +361,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 }
                 else if (icon != null) Ui.Img(row.transform, "Icon", icon, 10, 10, icon.rect.width, icon.rect.height).raycastTarget = false;
                 Ui.Stamp(row.transform, (p.Kind == "upgrade" ? "Upgrade" : p.Kind == "ship" ? "Ship" : "New") + " - " + where, 12, 86, 8, 440, 14, TextAlignmentOptions.Left, p.Kind == "upgrade" ? Skin.Good : Skin.Cyan).textWrappingMode = TextWrappingModes.NoWrap;
-                Ui.Heading(row.transform, title, 16, 86, 26, 440, 20);
+                Ui.Label(row.transform, title.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 86, 28, 440, 18);
                 var body = Ui.Stamp(row.transform, text, 12, 86, 50, 440, 28, TextAlignmentOptions.TopLeft, Skin.Dim);
                 body.overflowMode = TextOverflowModes.Ellipsis;
                 Tip.On(row, title, () => text + "\n\n" + Gloss.Legend(text));

@@ -1323,23 +1323,19 @@ namespace Silence.Core.Open
         }
 
         /// <summary>
-        /// End of your turn: a ship over its heat cap starts a fire (a Fire on Deck in the fleet's deck); four or more
-        /// over strains the reactor, 6 hull straight through shields and armor, and the heat falls to the cap.
+        /// End of your turn: a ship four or more over its heat cap strains the reactor, 6 hull straight through shields
+        /// and armor, and the heat falls to the cap. Less than that over costs nothing.
         /// </summary>
         void CheckHeat()
         {
             foreach (var s in Ships)
             {
-                if (!s.Alive || s.Side != OpenSide.Player || s.HeatCap <= 0 || s.Heat <= s.HeatCap) continue;
-                Junk.Add("fire_on_deck");
-                bool strain = s.Heat >= s.HeatCap + StrainMargin;
-                int hull = strain ? Math.Min(s.Hull, StrainDamage) : 0;
-                if (strain)
-                {
-                    s.Hull -= hull;
-                    s.Heat = s.HeatCap;
-                }
-                Log.Add(new OpenEvent { Kind = OpenEventKind.Overheat, ShipId = s.Id, TargetId = -1, Amount = hull, Text = strain ? "REACTOR STRAIN" : "FIRE ON DECK" });
+                // a little over the cap costs nothing yet: only the strain does
+                if (!s.Alive || s.Side != OpenSide.Player || s.HeatCap <= 0 || s.Heat < s.HeatCap + StrainMargin) continue;
+                int hull = Math.Min(s.Hull, StrainDamage);
+                s.Hull -= hull;
+                s.Heat = s.HeatCap;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Overheat, ShipId = s.Id, TargetId = -1, Amount = hull, Text = "REACTOR STRAIN" });
                 if (!s.Alive) Destroy(s);
             }
         }
@@ -1379,7 +1375,7 @@ namespace Silence.Core.Open
             else if (s.Side == OpenSide.Player)
             {
                 Junk.Add(roll <= 2 ? "jammed_mount" : roll <= 4 ? "fire_on_deck" : "hull_breach");
-                text = roll <= 2 ? "MOUNT JAMMED" : roll <= 4 ? "FIRE ON DECK" : "HULL BREACH";
+                text = "CRITICAL"; // junk is never drawn on the field, so the hit is not named after it
             }
             else text = "CRITICAL";
             Log.Add(new OpenEvent { Kind = OpenEventKind.Critical, ShipId = s.Id, TargetId = -1, Amount = roll, Text = text });

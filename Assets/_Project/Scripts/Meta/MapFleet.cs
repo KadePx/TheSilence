@@ -70,7 +70,7 @@ namespace Silence.Meta
             foreach (var o in orders)
             {
                 var well = Ui.Well(d, "Order " + o.Name, HoldX, hy, HoldW, 40);
-                Ui.Heading(well.transform, o.Name, 16, 14, 10, 300, 20);
+                Ui.Label(well.transform, o.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 14, 12, 300, 18);
                 Ui.Number(well.transform, $"{o.Cost} CMD", 12, HoldW - 110, 13, 96, 16, TextAlignmentOptions.Right, Skin.Brass);
                 Tip.On(well, o.Name, o.Text);
                 hy += 46;
@@ -85,7 +85,7 @@ namespace Silence.Meta
             var tab = Ui.Well(d, "Tab " + ship.Name, TabsX, y, TabW, 84);
             if (s == fleetShip) Ui.Accent(tab, Skin.BrassLight);
             var t = tab.transform;
-            Ui.Heading(t, ship.Name, 16, 14, 10, TabW - 28, 20, TextAlignmentOptions.Left, ship.Alive ? Skin.Text : Skin.Faint);
+            Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Faint, 14, 12, TabW - 28, 18);
             Ui.Stamp(t, s == 0 ? $"Flagship - {hull.Class}" : hull.Class, 12, 14, 34, TabW - 28, 14);
             if (ship.Alive)
             {
@@ -176,7 +176,7 @@ namespace Silence.Meta
             SizeChip(t, socket, 10, 22);
             var icon = Ui.Art(t, Skin.CardArt(a.Art), 52, 4);
             if (!icon.enabled) Ui.Fill(t, "Icon", 52, 4, 64, 64, Skin.Steel);
-            Ui.Heading(t, a.Name, 16, 128, 8, 360, 20);
+            Ui.Label(t, a.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 128, 10, 360, 18);
             Ui.Stamp(t, a.Kind == OpenKind.Fire || a.Kind == OpenKind.Mine ? "Weapon" : a.Kind == OpenKind.Launch ? "Hangar" : "System", 12, 128 + Mathf.Min(360, a.Name.Length * 11 + 18), 11, 120, 14);
             float textW = w - 128 - (withHold ? 270 : 140);
             var body = Ui.Body(t, a.Text, 12, 128, 34, textW, 32, TextAlignmentOptions.TopLeft, Skin.Dim);

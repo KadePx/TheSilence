@@ -237,7 +237,8 @@ namespace Silence.Meta
                 var a = b.Ability;
                 var icon = Ui.Art(t, Skin.CardArt(a.Art), 46, 0);
                 if (!icon.enabled) Ui.Fill(t, "Icon", 46, 0, 64, 64, Skin.Steel);
-                var name = Ui.Heading(t, a.Name, 16, 116, 9, CardW - 124, 20);
+                // the box must be as tall as the glyphs, or Ellipsis hides the whole name
+                var name = Ui.Label(t, a.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 116, 12, CardW - 124, 18);
                 name.textWrappingMode = TextWrappingModes.NoWrap;
                 name.overflowMode = TextOverflowModes.Ellipsis;
                 var brief = Ui.Stamp(t, Brief(a), 12, 116, 36, CardW - 172, 14, TextAlignmentOptions.Left, Skin.Dim);
@@ -457,7 +458,7 @@ namespace Silence.Meta
                 if (y > BerthY - 70) break;
                 var well = Ui.Well(d, "Order " + o.Name, BayHoldX, y, BayHoldW, 40);
                 well.raycastTarget = true;
-                Ui.Heading(well.transform, o.Name, 16, 14, 10, 300, 20);
+                Ui.Label(well.transform, o.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 14, 12, 300, 18);
                 Ui.Number(well.transform, $"{o.Cost} CMD", 12, BayHoldW - 110, 13, 96, 16, TextAlignmentOptions.Right, Skin.Brass);
                 Tip.On(well, o.Name, o.Text);
                 y += 46;
@@ -493,7 +494,7 @@ namespace Silence.Meta
                     if (!ship.Alive) pic.color = new Color(0.3f, 0.3f, 0.3f, 1f);
                 }
                 if (s == 0) Ui.Stamp(t, "Flagship", 12, 10, 8, bw - 20, 14, TextAlignmentOptions.Left, Skin.Brass);
-                var name = Ui.Heading(t, ship.Name, 16, 10, 112, bw - 20, 20, TextAlignmentOptions.Left, ship.Alive ? Skin.Text : Skin.Faint);
+                var name = Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Faint, 10, 114, bw - 20, 18);
                 name.textWrappingMode = TextWrappingModes.NoWrap;
                 name.overflowMode = TextOverflowModes.Ellipsis;
                 Ui.Stamp(t, hull.Class, 12, 10, 136, bw - 20, 14);
