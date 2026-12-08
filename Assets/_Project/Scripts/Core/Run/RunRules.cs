@@ -1643,7 +1643,7 @@ namespace Silence.Core.Run
                 }
             for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
             {
-                var options = c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot] && (r.Field || !m.FieldOnly)).ToList();
+                var options = c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot] && (r.Field ? WorksOnField(m) : !m.FieldOnly)).ToList();
                 if (options.Count > 0) shop.Modules.Add(rng.Pick(options).Id);
             }
             r.Shop = shop;
@@ -1752,16 +1752,27 @@ namespace Silence.Core.Run
             return null;
         }
 
+        /// <summary>True if every card the module gives has a field version, so a field run can use all of it.</summary>
+        public static bool WorksOnField(ModuleDef m) => m.Cards.All(id => FieldBattle.Version(PaperCards.Get(id)) != null);
+
         /// <summary>Put a module in a flagship slot: its cards replace the old module's, and the hull follows. Returns what came out.</summary>
         static ModuleDef Refit(RunState r, RunContent c, ModuleDef m, int slot)
         {
             var old = c.Module(r.Modules[slot]);
+            // on the field a ship fights with the gear on its hardpoints, not its cards: the old module's weapons and
+            // systems leave the hold and the new one's come aboard, fitted to the flagship where there is room
+            if (r.Field) Fleet.Ensure(r, c);
             foreach (string card in old.Cards)
             {
                 int at = r.Deck.FindIndex(d => d.Ship == FlagshipIndex && d.Card == card);
                 if (at >= 0) r.Deck.RemoveAt(at);
             }
+            // two copies of a card are one ability on the field, so one item per card
+            if (r.Field)
+                foreach (string card in old.Cards.Distinct().Where(Fleet.IsItem)) Fleet.Remove(r, card, FlagshipIndex);
             foreach (string card in m.Cards) r.Deck.Add(new DeckCard(card, FlagshipIndex));
+            if (r.Field)
+                foreach (string card in m.Cards.Distinct().Where(Fleet.IsItem)) Fleet.Add(r, c, card, FlagshipIndex);
             var flag = r.Flagship;
             flag.MaxHull += m.Hull - old.Hull;
             flag.Hull = Math.Max(1, Math.Min(flag.MaxHull, flag.Hull + Math.Max(0, m.Hull - old.Hull)));

@@ -36,11 +36,12 @@ namespace Silence.Tests
         }
 
         /// <summary>Walk the map, winning fights instantly, until a node of the wanted kind is entered.</summary>
-        RunState Reach(NodeKind kind, long firstSeed = 1)
+        RunState Reach(NodeKind kind, long firstSeed = 1, bool field = false)
         {
             for (long seed = firstSeed; seed < firstSeed + 200; seed++)
             {
                 var r = RunRules.NewRun(seed, c);
+                r.Field = field;
                 for (int guard = 0; guard < 60 && r.Phase != RunPhase.Over; guard++)
                 {
                     switch (r.Phase)
@@ -559,6 +560,35 @@ namespace Silence.Tests
             Assert.IsNull(RunRules.Repair(r, c, 0));
             Assert.AreEqual(13, r.Flagship.Hull);
             Assert.AreEqual(1, r.Scrap);
+        }
+
+        [Test]
+        public void OnTheFieldARefitSwapsTheModulesGearInTheHold()
+        {
+            var r = Reach(NodeKind.Shipyard, field: true);
+            r.Scrap = 500;
+            r.Shop.Modules = new List<string> { "lance_battery" };
+            Fleet.Ensure(r, c);
+            Assert.AreEqual(1, r.Hold.Count(i => i.Card == "lance_volley"), "the spinal lance is one item");
+            int shortsBefore = r.Hold.Count(i => i.Card == "short_lance");
+
+            Assert.IsNull(RunRules.FitModule(r, c, "lance_battery"));
+            Assert.AreEqual(0, r.Hold.Count(i => i.Card == "lance_volley"), "the old module's gear leaves the hold");
+            Assert.AreEqual(shortsBefore + 1, r.Hold.Count(i => i.Card == "short_lance"), "three short lances are one item");
+            var added = r.Hold.Last(i => i.Card == "short_lance");
+            Assert.AreEqual(RunRules.FlagshipIndex, Fleet.Where(r, added.Id).ship, "fitted to the flagship, where the old gun came off");
+        }
+
+        [Test]
+        public void AFieldYardOffersOnlyModulesWhoseAbilitiesWorkOnTheField()
+        {
+            Assert.IsFalse(RunRules.WorksOnField(c.Module("waymind_crown")), "Scry the Void draws cards");
+            Assert.IsTrue(RunRules.WorksOnField(c.Module("lance_battery")));
+            for (long seed = 1; seed <= 30; seed++)
+            {
+                var r = Reach(NodeKind.Shipyard, seed * 7, field: true);
+                foreach (var id in r.Shop.Modules) Assert.IsTrue(RunRules.WorksOnField(c.Module(id)), id);
+            }
         }
 
         [Test]

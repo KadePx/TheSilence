@@ -226,6 +226,21 @@ namespace Silence.Core.Run
             return null;
         }
 
+        /// <summary>
+        /// Take one item of this card out of the fleet for good: the one on this ship first, then one loose in the hold,
+        /// then one on any other ship. False if the fleet has none.
+        /// </summary>
+        public static bool Remove(RunState r, string card, int ship)
+        {
+            var mine = r.Hold.Where(i => i.Card == card).ToList();
+            var item = mine.FirstOrDefault(i => Where(r, i.Id).ship == ship) ?? mine.FirstOrDefault(i => Where(r, i.Id).ship < 0) ?? mine.FirstOrDefault();
+            if (item == null) return false;
+            var (s, k) = Where(r, item.Id);
+            if (s >= 0) r.Ships[s].Fit[k] = -1;
+            r.Hold.Remove(item);
+            return true;
+        }
+
         /// <summary>Take whatever is on a hardpoint back into the hold.</summary>
         public static string Unmount(RunState r, int ship, int socket)
         {
