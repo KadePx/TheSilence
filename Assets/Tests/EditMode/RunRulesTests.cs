@@ -166,8 +166,47 @@ namespace Silence.Tests
                 }
                 for (int layer = 1; layer < last - 1; layer++)
                 {
-                    var kinds = r.Nodes.Where(n => n.Layer == layer).Select(n => n.Kind).Distinct().Count();
-                    Assert.GreaterOrEqual(kinds, 2, $"seed {seed}: layer {layer} offers a real choice");
+                    var row = r.Nodes.Where(n => n.Layer == layer).ToList();
+                    // Different unknowns are a choice too: where every route in already holds a full run of fights,
+                    // a layer may be all unknowns.
+                    if (row.All(n => n.Kind == NodeKind.Event)) continue;
+                    Assert.GreaterOrEqual(row.Select(n => n.Kind).Distinct().Count(), 2, $"seed {seed}: layer {layer} offers a real choice");
+                }
+            }
+        }
+
+        [Test]
+        public void EveryRouteIsAMixNotARunOfOneThing()
+        {
+            bool Fight(NodeKind k) => k == NodeKind.Battle || k == NodeKind.Elite || k == NodeKind.Nemesis;
+            foreach (var faction in new[] { ContentLoader.Ascendancy, ContentLoader.Concord, ContentLoader.Chorus })
+            {
+                var content = ContentLoader.Load(faction);
+                for (long seed = 1; seed <= 200; seed++)
+                {
+                    var r = RunRules.NewRun(seed, content);
+                    // Longest run of fights and of unknowns ending at each node, over every route into it.
+                    var fights = new Dictionary<int, int>();
+                    var unknowns = new Dictionary<int, int>();
+                    foreach (var n in r.Nodes.OrderBy(n => n.Layer))
+                    {
+                        var into = r.Nodes.Where(p => p.Next.Contains(n.Id)).ToList();
+                        fights[n.Id] = Fight(n.Kind) ? 1 + into.Select(p => fights[p.Id]).DefaultIfEmpty(0).Max() : 0;
+                        unknowns[n.Id] = n.Kind == NodeKind.Event ? 1 + into.Select(p => unknowns[p.Id]).DefaultIfEmpty(0).Max() : 0;
+                        string at = $"{faction} seed {seed}, node {n.Id} (layer {n.Layer})";
+                        Assert.LessOrEqual(fights[n.Id], RunRules.MaxFightsInARow, $"{at}: too many fights in a row");
+                        // One unknown more is allowed only where a route of fights at its limit joins.
+                        bool fightsJoin = into.Any(p => fights[p.Id] >= RunRules.MaxFightsInARow);
+                        Assert.LessOrEqual(unknowns[n.Id], RunRules.MaxEventsInARow + (fightsJoin ? 1 : 0), $"{at}: too many unknowns in a row");
+                        foreach (var p in into)
+                        {
+                            Assert.IsFalse(p.Kind == NodeKind.Shipyard && n.Kind == NodeKind.Shipyard, $"{at}: a yard straight after a yard");
+                            Assert.IsFalse(p.Kind == NodeKind.Elite && n.Kind == NodeKind.Elite, $"{at}: an elite straight after an elite");
+                        }
+                    }
+                    Assert.IsTrue(r.Nodes.Any(n => n.Layer == r.BossLayer / 2 && n.Kind == NodeKind.Shipyard), $"{faction} seed {seed}: a yard halfway");
+                    Assert.IsTrue(r.Nodes.Where(n => n.Kind == NodeKind.Event).All(n => !string.IsNullOrEmpty(n.Event)), $"{faction} seed {seed}: every unknown has an event");
+                    Assert.AreEqual(r.Nodes.Count(n => n.Kind == NodeKind.Event), r.Nodes.Where(n => n.Kind == NodeKind.Event).Select(n => n.Event).Distinct().Count(), $"{faction} seed {seed}: no event twice");
                 }
             }
         }

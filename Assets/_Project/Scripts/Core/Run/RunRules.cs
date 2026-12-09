@@ -290,70 +290,96 @@ namespace Silence.Core.Run
             // Only some of the written events turn up in any one sector: the rest are for another run.
             // A later sector draws on the events the fleet has not met yet, before any it has.
             events = events.Where(e => !r.SeenEvents.Contains(e)).Concat(events.Where(e => r.SeenEvents.Contains(e))).ToList();
-            if (c.Config.EventsPerSector > 0 && events.Count > c.Config.EventsPerSector) events.RemoveRange(c.Config.EventsPerSector, events.Count - c.Config.EventsPerSector);
+            // The rest wait in reserve: one is dealt only to break up a long run of fights.
+            var reserve = events.ToList();
+            int dealt = c.Config.EventsPerSector > 0 ? Math.Min(c.Config.EventsPerSector, events.Count) : events.Count;
             int nextEvent = 0;
 
             for (int layer = 0; layer <= last; layer++)
             {
                 int count = layer == last ? 1 : layer == last - 1 ? 2 : layer == 0 ? 3 : rng.Range(2, 5);
                 var nodes = new List<MapNode>();
-                bool yardHere = false;
                 for (int i = 0; i < count; i++)
                 {
                     var n = new MapNode { Id = r.Nodes.Count, Layer = layer, Lane = count == 1 ? 15 : i * 30 / (count - 1) };
-                    if (layer == last) n.Kind = NodeKind.Boss;
-                    else if (layer == last - 1) n.Kind = NodeKind.Shipyard;
-                    else if (layer == 0) n.Kind = NodeKind.Battle;
-                    else
-                    {
-                        int roll = rng.NextInt(100);
-                        if (roll < 46) n.Kind = NodeKind.Battle;
-                        else if (roll < 76) n.Kind = NodeKind.Event;
-                        else if (roll < 86) n.Kind = layer >= 3 ? NodeKind.Elite : NodeKind.Battle;
-                        else n.Kind = layer >= 2 && layer <= last - 3 && !yardHere ? NodeKind.Shipyard : NodeKind.Event;
-                        if (n.Kind == NodeKind.Shipyard) yardHere = true;
-                    }
+                    n.Kind = layer == last ? NodeKind.Boss : layer == last - 1 ? NodeKind.Shipyard : NodeKind.Battle;
                     r.Nodes.Add(n);
                     nodes.Add(n);
                 }
-                if (layer > 0 && layer < last - 1)
+                layers.Add(nodes);
+            }
+            Link(layers, rng);
+
+            // Kinds are dealt layer by layer along the links, so every route is a mix, not just every layer.
+            var parents = r.Nodes.ToDictionary(n => n.Id, n => new List<MapNode>());
+            foreach (var n in r.Nodes) foreach (int id in n.Next) parents[id].Add(n);
+            // The yards the map promises come first: one halfway across, so a mauled fleet has somewhere to go,
+            // and one a third of the way, so a fleet can grow early.
+            var promised = new HashSet<int>();
+            foreach (int L in new[] { last / 2, Math.Max(2, last / 3) })
+                if (L > 0 && L < last - 1 && !layers[L].Any(n => promised.Contains(n.Id)))
+                    promised.Add(layers[L][rng.NextInt(layers[L].Count)].Id);
+            var fights = new Dictionary<int, int>();
+            var unknowns = new Dictionary<int, int>();
+            void Count(MapNode n)
+            {
+                fights[n.Id] = IsFight(n.Kind) ? 1 + parents[n.Id].Select(p => fights[p.Id]).DefaultIfEmpty(0).Max() : 0;
+                unknowns[n.Id] = n.Kind == NodeKind.Event ? 1 + parents[n.Id].Select(p => unknowns[p.Id]).DefaultIfEmpty(0).Max() : 0;
+            }
+            foreach (var n in layers[0]) Count(n);
+
+            // What a node may be, given what leads into it, with the odds of each.
+            List<(NodeKind kind, int weight)> Options(MapNode n, List<MapNode> row, bool forChoice = false)
+            {
+                var into = parents[n.Id];
+                bool fightsFull = into.Any(p => fights[p.Id] >= MaxFightsInARow);
+                bool unknownsFull = into.Any(p => unknowns[p.Id] >= MaxEventsInARow);
+                // Past the sector's share of events, one more is dealt only to break a run of fights or to give a layer a choice.
+                bool eventLeft = nextEvent < dealt || ((fightsFull || forChoice) && nextEvent < reserve.Count);
+                var options = new List<(NodeKind, int)>();
+                if (!fightsFull) options.Add((NodeKind.Battle, 46));
+                // Where a full run of fights meets a full run of unknowns, one unknown too many beats one fight too many.
+                if ((!unknownsFull || fightsFull) && eventLeft) options.Add((NodeKind.Event, 30));
+                if (!fightsFull && n.Layer >= 3 && !into.Any(p => p.Kind == NodeKind.Elite)) options.Add((NodeKind.Elite, 10));
+                if (n.Layer >= 2 && n.Layer <= last - 3 && !row.Any(x => x != n && x.Kind == NodeKind.Shipyard)
+                    && !into.Any(p => p.Kind == NodeKind.Shipyard) && !n.Next.Any(id => promised.Contains(id)))
+                    options.Add((NodeKind.Shipyard, 14));
+                return options;
+            }
+            void Deal(MapNode n, List<(NodeKind kind, int weight)> options)
+            {
+                if (n.Kind == NodeKind.Event) { nextEvent--; reserve.Remove(n.Event); reserve.Insert(nextEvent, n.Event); }
+                n.Event = "";
+                                if (options.Count == 0) { n.Kind = NodeKind.Battle; return; }
+                int roll = rng.NextInt(options.Sum(o => o.weight)), pick = 0;
+                while (roll >= options[pick].weight) roll -= options[pick++].weight;
+                n.Kind = options[pick].kind;
+                if (n.Kind == NodeKind.Event) n.Event = reserve[nextEvent++];
+            }
+
+            for (int layer = 1; layer <= last - 2; layer++)
+            {
+                var row = layers[layer];
+                foreach (var n in row) n.Kind = NodeKind.Battle;
+                foreach (var n in row)
                 {
-                    // A yard is always within reach halfway across, so a mauled fleet has somewhere to go.
-                    if (layer == last / 2 && !nodes.Any(n => n.Kind == NodeKind.Shipyard)) nodes[rng.NextInt(nodes.Count)].Kind = NodeKind.Shipyard;
-                    // and one a third of the way, so a fleet can grow early
-                    if (layer == Math.Max(2, last / 3) && layer != last / 2 && !nodes.Any(n => n.Kind == NodeKind.Shipyard)) nodes[rng.NextInt(nodes.Count)].Kind = NodeKind.Shipyard;
-                    // Every written event appears at most once per sector; further unknowns are fights.
-                    foreach (var n in nodes)
+                    if (promised.Contains(n.Id)) n.Kind = NodeKind.Shipyard;
+                    else Deal(n, Options(n, row));
+                }
+                // A layer is never all one thing: it has to be a choice.
+                if (row.Count > 1 && row.All(n => n.Kind == row[0].Kind))
+                {
+                    var free = row.Where(n => !promised.Contains(n.Id)).ToList();
+                    rng.Shuffle(free);
+                    foreach (var n in free)
                     {
-                        if (n.Kind != NodeKind.Event) continue;
-                        if (nextEvent < events.Count) n.Event = events[nextEvent++];
-                        else n.Kind = NodeKind.Battle;
-                    }
-                    // A layer is never all one thing: it has to be a choice.
-                    if (nodes.All(n => n.Kind == nodes[0].Kind))
-                    {
-                        var pick = nodes[rng.NextInt(nodes.Count)];
-                        if (pick.Kind != NodeKind.Battle)
-                        {
-                            if (pick.Kind == NodeKind.Event)
-                            {
-                                // Hand the most recently dealt event back: whichever node holds it takes this node's instead.
-                                nextEvent--;
-                                var holder = nodes.Find(n => n != pick && n.Event == events[nextEvent]);
-                                if (holder != null) holder.Event = pick.Event;
-                            }
-                            pick.Kind = NodeKind.Battle;
-                            pick.Event = "";
-                        }
-                        else if (nextEvent < events.Count)
-                        {
-                            pick.Kind = NodeKind.Event;
-                            pick.Event = events[nextEvent++];
-                        }
-                        else pick.Kind = layer >= 3 ? NodeKind.Elite : NodeKind.Shipyard;
+                        var other = Options(n, row, true).Where(o => o.kind != n.Kind).ToList();
+                        if (other.Count == 0) continue;
+                        Deal(n, other);
+                        break;
                     }
                 }
-                layers.Add(nodes);
+                foreach (var n in row) Count(n);
             }
 
             foreach (var n in r.Nodes)
@@ -374,8 +400,19 @@ namespace Silence.Core.Run
                         break;
                 }
             }
+        }
 
-            for (int layer = 0; layer < last; layer++)
+        /// <summary>Most fights (battle, elite, nemesis) a route may hold back to back.</summary>
+        public const int MaxFightsInARow = 3;
+        /// <summary>Most unknowns (events) a route may hold back to back; one more only where a full run of fights joins it.</summary>
+        public const int MaxEventsInARow = 2;
+
+        static bool IsFight(NodeKind k) => k == NodeKind.Battle || k == NodeKind.Elite || k == NodeKind.Nemesis;
+
+        /// <summary>Joins each layer to the next without crossing lines; every node is reached and leads on.</summary>
+        static void Link(List<List<MapNode>> layers, Pcg32 rng)
+        {
+            for (int layer = 0; layer < layers.Count - 1; layer++)
             {
                 var a = layers[layer];
                 var b = layers[layer + 1];
