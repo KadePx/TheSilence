@@ -2000,7 +2000,7 @@ namespace Silence.View
                 case OpenKind.Fire when c.Weapon != null && c.Weapon.Missile:
                     return $"The salvo flies {c.Weapon.Speed / 1000} spans a turn and homes in. Wrecks in its path stop it.";
                 case OpenKind.Fire:
-                    return "It fires from where the ship began the turn, in the arcs it had then. Wrecks and rocks block the line.";
+                    return "It fires from where the ship is now, in the arcs it faces now: move or turn first to bring a target in. Wrecks and rocks block the line.";
                 case OpenKind.Guard:
                     return "Ends this ship's turn. In the enemy's move it fires at the first enemy to enter its arcs, and meets salvos.";
                 case OpenKind.Brace:

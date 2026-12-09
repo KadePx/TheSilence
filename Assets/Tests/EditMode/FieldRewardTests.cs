@@ -53,6 +53,27 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void AFleetOrderIsOfferedOnlyWhenNoNewAbilityIsLeft([Values("ascendancy", "concord", "chorus")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            bool IsOrder(string id) => FieldBattle.Order(Silence.Core.Battle.PaperCards.Get(id)) != null;
+            for (long seed = 1; seed <= 20; seed++)
+            {
+                var r = Won(c, seed);
+                var card = r.Reward.Picks.Find(p => p.Kind == "card");
+                if (card == null || !IsOrder(card.Id)) continue;
+                // an order was offered: every ability in the pool that works on the field must already be in the fleet
+                foreach (var x in c.Rewards.Where(x => FieldBattle.Works(x.Card) && !IsOrder(x.Card)))
+                {
+                    if (x.Ship >= 0 && x.Ship < r.Ships.Count && !r.Ships[x.Ship].Alive) continue;
+                    if (!string.IsNullOrEmpty(x.RequiresModule) && !r.Modules.Contains(x.RequiresModule)) continue;
+                    bool held = Fleet.IsItem(x.Card) ? Fleet.Has(r, x.Card) : r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship);
+                    Assert.IsTrue(held, $"{faction} seed {seed}: offered the order {card.Id} while {x.Card} was still new");
+                }
+            }
+        }
+
+        [Test]
         public void AnUpgradeChangesTheWeaponInEveryFightAfter()
         {
             var c = ContentLoader.Load();

@@ -1285,11 +1285,11 @@ namespace Silence.Core.Run
             for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
                 modules.AddRange(c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot] && WorksOnField(m)));
             if (modules.Count > 0 && r.Flagship.Alive) picks.Add(new RewardPick { Kind = "module", Id = rng.Pick(modules).Id, Ship = FlagshipIndex });
-            var card = PickCards(r, c, rng, c.Rewards.Count).FirstOrDefault(x =>
-            {
-                var def = PaperCards.Get(x.Card);
-                return FieldBattle.Order(def) != null || (Fleet.IsItem(x.Card) ? !Fleet.Has(r, x.Card) : !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship));
-            });
+            // A new ability first; a fleet order only once there is no ability left that the fleet does not have.
+            var drawn = PickCards(r, c, rng, c.Rewards.Count);
+            bool IsOrder(RewardCard x) => FieldBattle.Order(PaperCards.Get(x.Card)) != null;
+            var card = drawn.FirstOrDefault(x => !IsOrder(x) && (Fleet.IsItem(x.Card) ? !Fleet.Has(r, x.Card) : !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship)))
+                ?? drawn.FirstOrDefault(IsOrder);
             if (card != null) picks.Add(new RewardPick { Kind = "card", Id = card.Card, Ship = card.Ship });
             var upgrades = Shuffled(UpgradeOptions(r), rng);
             // one upgrade to an ability at a time, so the choice is between abilities

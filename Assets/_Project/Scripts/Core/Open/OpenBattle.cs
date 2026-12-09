@@ -555,8 +555,8 @@ namespace Silence.Core.Open
         }
 
         /// <summary>
-        /// Can this ship hit that one now, in its own turn? A ship of yours fires from where it is, facing the way it
-        /// began the turn: the course you set takes effect as it moves, so steering never changes what it can hit this turn.
+        /// Can this ship hit that one now, in its own turn? A ship of yours fires from where it is and the way it faces
+        /// now: a move or turn made this turn has already happened, so it changes what the ship can hit.
         /// </summary>
         public Shot CheckNow(OpenShip from, OpenWeapon weapon, OpenShip target)
             => Check(from.Pos, from.FacingNow, weapon, target, Steady(from));
