@@ -2313,7 +2313,7 @@ namespace Silence.View
                 RingBurst(sh.Pos, radius + 1200f, Color.white, 0.5f, 0.1f);
                 Jolt(say.Contains("DEEPENS") ? 0.7f : 0.25f);
                 Hear(say.Contains("DEEPENS") ? "sfx_crit" : "sfx_shield", sh.Pos);
-                Flash(Bosses.Describe(battle), 8f);
+                Flash(Bosses.Short(battle), 8f);
                 hint.text = flash;
                 yield return new WaitForSeconds(say.Contains("DEEPENS") ? 0.8f : 0.35f);
             }

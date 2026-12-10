@@ -573,4 +573,17 @@ Not built:
 - All art: new weapons, systems, relics and hulls borrow existing icons and sprites; the new statuses borrow the
   snare and hush chips.
 
-Next: phase 7 (boss framework), which needs decisions 1 and 4.
+Decision 1 is made (Dec 10): **3 sectors plus the Approach.** The run stays at 2 sectors in the data until the
+bosses for Sector 3 and the Approach exist, so the extra sectors are not filled with repeated gate fights.
+
+| Phase | Commit | What is in |
+| --- | --- | --- |
+| Feel | `099d49b` | Feedback for shoves, tethers, heat, fire ships and chained shots |
+| 7 | `ce7dd20` | Boss framework in `Core/Open/OpenBoss.cs`: phases by hull, moves declared a turn ahead (`Telegraphs`), a rule for the whole table each round, parts that ride with a core, a shield ring with one open side, anchored ships. First boss: **the Undertow**, one of the Sector 2 gate fights (the other is the faction's own gate-holder) |
+
+The Undertow as built: 40 hull and a 3-damage lens beam before the run's enemy tuning; the Well from round 2; the
+pulse every third round; at half hull the pull is 5 and the ring opens on one side, moving a side a round. Its
+trophy, Anchor Stone, is in. It borrows the Menders' Oath sprite and has no portrait.
+
+Next: Gallows Reach (it needs the parts and a stolen-weapon rule), then Parhelion. Decision 4 (the Chorus as an
+enemy, for the Anthem) is still open.

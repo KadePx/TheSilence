@@ -207,6 +207,21 @@ namespace Silence.Core.Open
                 if (p.Alive && p.CoreId == ship.Id) b.Scuttle(p);
         }
 
+        /// <summary>The one thing to know right now, short enough for the hint line.</summary>
+        public static string Short(OpenBattle b)
+        {
+            var boss = b.Boss;
+            if (boss == null) return "";
+            switch (boss.Kind)
+            {
+                case "undertow":
+                    return boss.Phase >= 1
+                        ? $"The Well pulls {boss.Pull / S} spans a round now. Only hits through the open side of its ring hurt it."
+                        : $"The Well pulls every ship {boss.Pull / S} spans toward the lens each round. Stay more than {WellReach / S} spans out.";
+            }
+            return "";
+        }
+
         /// <summary>One line on what the boss is and does now, for the hint under its name.</summary>
         public static string Describe(OpenBattle b)
         {
