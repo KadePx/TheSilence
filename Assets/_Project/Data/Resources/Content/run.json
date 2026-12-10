@@ -151,8 +151,8 @@
   "sectors": 2,
   "sectorHullPercent": 0,
   "sectorDamage": 0,
-  "fieldEnemyDamagePercent": 200,
-  "fieldEnemyHullPercent": 180,
+  "fieldEnemyDamagePercent": 210,
+  "fieldEnemyHullPercent": 188,
   "sectorRepairPercent": 100,
   "edictPenaltyOrdinals": 4,
   "fleetCaps": [
@@ -685,6 +685,122 @@
    "price": 0,
    "prize": true,
    "minSector": 1
+  },
+  {
+   "id": "sentence_bearer",
+   "name": "Sentence-Bearer monitor",
+   "shipName": "Sentence-Bearer",
+   "unit": "asc_bastion",
+   "class": "Destroyer",
+   "role": "monitor",
+   "starter": false,
+   "unlock": "",
+   "text": "Monitor. One great gun on a short hull: its large weapon does 2 more, but it turns only 45 degrees a turn.",
+   "hardpoints": [
+    "S",
+    "L",
+    "X"
+   ],
+   "maneuvers": [
+    "brace"
+   ],
+   "fit": [
+    "escort_guns",
+    "lance_volley",
+    ""
+   ],
+   "sale": true,
+   "price": 125,
+   "prize": false,
+   "minSector": 2,
+   "speed": 3
+  },
+  {
+   "id": "cordon",
+   "name": "Cordon interdictor",
+   "shipName": "Cordon",
+   "unit": "asc_cruiser",
+   "class": "Frigate",
+   "role": "interdictor",
+   "starter": false,
+   "unlock": "",
+   "text": "Interdictor. Enemy ships within 6 spans of it move 2 spans less, and its projector tethers what it catches.",
+   "hardpoints": [
+    "S",
+    "S",
+    "M",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "escort_guns",
+    "escort_guns",
+    "short_lance",
+    "tractor_projector"
+   ],
+   "sale": true,
+   "price": 110,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "penitent_pyre",
+   "name": "Penitent Pyre fire ship",
+   "shipName": "Penitent Pyre",
+   "unit": "asc_lancer",
+   "class": "Escort",
+   "role": "brander",
+   "starter": false,
+   "unlock": "",
+   "text": "Brander. A fire ship crewed by Ordinals: it can destroy itself to burn everything within 3 spans.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about",
+    "pyre_detonate"
+   ],
+   "fit": [
+    "escort_guns",
+    "",
+    ""
+   ],
+   "sale": true,
+   "price": 55,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "long_verdict",
+   "name": "Long Verdict siege ship",
+   "shipName": "Long Verdict",
+   "unit": "asc_bastion",
+   "class": "Destroyer",
+   "role": "siege",
+   "starter": false,
+   "unlock": "",
+   "text": "Siege. Its mortar arcs over rocks and wrecks, but cannot fire at anything within 10 spans.",
+   "hardpoints": [
+    "S",
+    "L",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "escort_guns",
+    "siege_mortar",
+    ""
+   ],
+   "sale": true,
+   "price": 130,
+   "prize": false,
+   "minSector": 2
   }
  ],
  "rewards": [

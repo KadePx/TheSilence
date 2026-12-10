@@ -671,6 +671,122 @@
    "price": 0,
    "prize": true,
    "minSector": 1
+  },
+  {
+   "id": "long_gun",
+   "name": "Long Gun monitor",
+   "shipName": "Long Gun",
+   "unit": "line_frigate",
+   "class": "Destroyer",
+   "role": "monitor",
+   "starter": false,
+   "unlock": "",
+   "text": "Monitor. A mass driver with a ship built round it: its large weapon does 2 more, but it turns only 45 degrees a turn.",
+   "hardpoints": [
+    "S",
+    "L",
+    "X"
+   ],
+   "maneuvers": [
+    "brace"
+   ],
+   "fit": [
+    "deck_guns",
+    "mass_driver",
+    ""
+   ],
+   "sale": true,
+   "price": 125,
+   "prize": false,
+   "minSector": 2,
+   "speed": 3
+  },
+  {
+   "id": "harbourmaster",
+   "name": "Harbourmaster interdictor",
+   "shipName": "Harbourmaster",
+   "unit": "line_frigate",
+   "class": "Frigate",
+   "role": "interdictor",
+   "starter": false,
+   "unlock": "",
+   "text": "Interdictor. Enemy ships within 6 spans of it move 2 spans less, and its projector tethers what it catches.",
+   "hardpoints": [
+    "S",
+    "S",
+    "M",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "deck_guns",
+    "outrider_guns",
+    "graviton_lance",
+    "tractor_projector"
+   ],
+   "sale": true,
+   "price": 110,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "tender_tug",
+   "name": "Tender-Tug",
+   "shipName": "Tender-Tug",
+   "unit": "skiff",
+   "class": "Escort",
+   "role": "tug",
+   "starter": false,
+   "unlock": "",
+   "text": "Tug. Its tow cable shoves an enemy ship 4 spans, away or toward it: into rocks, out of cover, or off a friend.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about",
+    "tow_cable"
+   ],
+   "fit": [
+    "deck_guns",
+    "",
+    ""
+   ],
+   "sale": true,
+   "price": 55,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "bombard",
+   "name": "Bombard siege ship",
+   "shipName": "Bombard",
+   "unit": "line_frigate",
+   "class": "Destroyer",
+   "role": "siege",
+   "starter": false,
+   "unlock": "",
+   "text": "Siege. Its mortar arcs over rocks and wrecks, but cannot fire at anything within 10 spans.",
+   "hardpoints": [
+    "S",
+    "L",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "deck_guns",
+    "siege_mortar",
+    ""
+   ],
+   "sale": true,
+   "price": 130,
+   "prize": false,
+   "minSector": 2
   }
  ],
  "rewards": [

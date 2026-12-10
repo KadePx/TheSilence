@@ -62,7 +62,7 @@ namespace Silence.Core.Run
             var a = FieldBattle.Ability(def);
             if (a == null) return null;
             if (sizes.TryGetValue(card, out string size)) return size;
-            if (Arsenal.SizeOf(card) != null) return Arsenal.SizeOf(card);
+            if (Arsenal.Has(card)) return Arsenal.SizeOf(card);
             if (a.Kind == OpenKind.Fire || a.Kind == OpenKind.Mine) return Small;
             if (a.Kind == OpenKind.Launch) return Medium;
             return System;

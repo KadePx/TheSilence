@@ -12,7 +12,7 @@ namespace Silence.Core.Open
     /// <summary>Why a shot can or cannot be taken.</summary>
     public enum Shot { Clear, OutOfArc, OutOfRange, Blocked }
 
-    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie, Flak, Mine, Hush, Spores, Passive }
+    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie, Flak, Mine, Hush, Spores, Passive, Detonate }
 
     /// <summary>What an ability or order is aimed at.</summary>
     public enum OpenTarget { None, Enemy, Ally }
@@ -134,6 +134,9 @@ namespace Silence.Core.Open
         public int Decoy, DecoyReach;
         /// <summary>A mine layer that lays this many in a row astern.</summary>
         public int MineRow = 1;
+        /// <summary>Siege artillery: it arcs over rocks, wrecks and clouds (no line of sight needed), but cannot fire at a target nearer than <see cref="MinRange"/>.</summary>
+        public bool Indirect;
+        public int MinRange;
         /// <summary>What kind of damage it deals, for a nemesis commander's adaptation: "lance", "guns", "craft" or "other".</summary>
         public string Source = "guns";
 
@@ -195,6 +198,8 @@ namespace Silence.Core.Open
         public int RelayReach;
         /// <summary>Magazine: its missile and mine launchers rest a turn less.</summary>
         public bool Magazine;
+        /// <summary>An Interdictor: enemy ships that begin their move within this far of it move <see cref="OpenBattle.InterdictDrag"/> less. 0: none.</summary>
+        public int Interdict;
         /// <summary>Silenced: for this many of its turns a ship of yours can only move and fire; while your flagship is Silenced the fleet gives no orders.</summary>
         public int Silenced;
         /// <summary>A Chorus Cantor: its side's ships within this reach are in synapse (+1 damage, regrow 1 hull a turn). 0: none.</summary>
@@ -380,6 +385,8 @@ namespace Silence.Core.Open
         /// <summary>Ordinals (crew) the ability can spend for more: <see cref="ExpendBonus"/> damage, and past shields if <see cref="ExpendIgnoresShields"/>.</summary>
         public int ExpendCost, ExpendBonus;
         public bool ExpendIgnoresShields;
+        /// <summary>Detonate: the Burning it leaves on every ship it catches.</summary>
+        public int Stacks;
         /// <summary>Crew the ability always spends (a boarding torpedo's party), not an Expend choice.</summary>
         public int CrewCost;
         /// <summary>A passive system (<see cref="OpenKind.Passive"/>): which one, for <see cref="OpenBattle.Grant"/> to switch on.</summary>
@@ -701,9 +708,10 @@ namespace Silence.Core.Open
             if (target.JammerRange > 0 && !weapon.Missile && off > target.JammerRange) return Shot.OutOfRange;
             if (target.ColdRange > 0 && target.Heat == 0 && off > target.ColdRange) return Shot.OutOfRange;
             if (weapon.Missile) return OpenMath.Dist(pos, target.Pos) - target.Radius > weapon.Range ? Shot.OutOfRange : Shot.Clear;
+            if (weapon.MinRange > 0 && off < weapon.MinRange) return Shot.OutOfRange;
             if (!weapon.Bears(OpenMath.ArcOf(pos, heading, target.Pos))) return Shot.OutOfArc;
             if (OpenMath.Dist(pos, target.Pos) - target.Radius > Math.Max(OpenMath.Span, Reach(weapon, pos, target.Pos) + steady)) return Shot.OutOfRange; // jammed guns still reach a span
-            return Clear(pos, target.Pos) ? Shot.Clear : Shot.Blocked;
+            return weapon.Indirect || Clear(pos, target.Pos) ? Shot.Clear : Shot.Blocked;
         }
 
         /// <summary>How far a gun reaches between two points: less if either end is in a cloud.</summary>
@@ -856,6 +864,19 @@ namespace Silence.Core.Open
 
         /// <summary>How far a ship of yours may move in a turn: a span for each point of its speed.</summary>
         public static int MoveRange(OpenShip ship) => FullRing(ship) / (ship.Snared > 0 ? 2 : 1);
+
+        /// <summary>What an Interdictor takes off the move of an enemy near it.</summary>
+        public const int InterdictDrag = 2 * OpenMath.Span;
+
+        /// <summary>How far a ship may move this turn as things stand: its ring, less the drag of an enemy Interdictor in reach (never under a span).</summary>
+        public int Ring(OpenShip ship)
+        {
+            int ring = MoveRange(ship);
+            foreach (var o in Ships)
+                if (o.Alive && o.Side != ship.Side && o.Interdict > 0 && OpenMath.Dist(o.Pos, ship.Pos) - ship.Radius <= o.Interdict)
+                    return ring <= OpenMath.Span ? ring : Math.Max(OpenMath.Span, ring - InterdictDrag);
+            return ring;
+        }
 
         /// <summary>A ship's whole ring, snared or not: what it must move to earn Evading.</summary>
         public static int FullRing(OpenShip ship) => ship.MaxSpeed * OpenMath.Span;
@@ -1126,6 +1147,7 @@ namespace Silence.Core.Open
             {
                 case OpenTarget.Enemy:
                     if (target == null || !target.Alive || target.Side != OpenSide.Enemy) return "Pick an enemy ship.";
+                    if (c.Kind == OpenKind.Fire && c.Weapon.MinRange > 0 && !c.Weapon.Missile && OpenMath.Dist(src.Pos, target.Pos) - target.Radius < c.Weapon.MinRange) return $"Too close: it cannot fire within {c.Weapon.MinRange / 1000} spans.";
                     if (c.Kind == OpenKind.Spores && OpenMath.Dist(src.Pos, target.Pos) - target.Radius > c.Reach) return "Out of range.";
                     if (c.Kind == OpenKind.Fire)
                     {
@@ -1137,6 +1159,7 @@ namespace Silence.Core.Open
                     return null;
                 case OpenTarget.Ally:
                     if (target == null || !target.Alive || target.Side != OpenSide.Player) return "Pick one of your ships.";
+                    if (c.Kind == OpenKind.Detonate && target != src) return $"Click the {src.Name} itself to set it off.";
                     return null;
                 default:
                     return null;
@@ -1155,6 +1178,23 @@ namespace Silence.Core.Open
                     if (card.Weapon.Missile) Launch(src, card.Weapon, target, extra);
                     else Fire(src, card.Weapon, target, extra, choice.Expend && card.ExpendIgnoresShields, choice.Pull);
                     break;
+                case OpenKind.Detonate:
+                {
+                    // a fire ship goes up: everything near it is hit and set alight, friend or foe, and the ship is gone
+                    var at = src.Pos;
+                    src.Hull = 0;
+                    Destroy(src);
+                    Burst(at, src.Id, card.Reach, card.Amount, card.Name, "other", src, "cluster");
+                    foreach (var s in Ships)
+                    {
+                        if (!s.Alive || s.IsCraft || s == src || OpenMath.Dist(at, s.Pos) - s.Radius > card.Reach) continue;
+                        int stacks = Math.Max(0, card.Stacks - (s.Side == OpenSide.Player ? Perks.StatusWard : 0));
+                        if (stacks == 0) continue;
+                        s.Burning += stacks;
+                        Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Burning, Text = $"BURNING {s.Burning}" });
+                    }
+                    break;
+                }
                 case OpenKind.Mine:
                     for (int i = 0; i < Math.Max(1, card.Weapon.MineRow); i++) LayMine(src, card.Weapon, i);
                     break;
@@ -1392,7 +1432,7 @@ namespace Silence.Core.Open
                 s.Heat = Math.Max(0, s.Heat - s.Vent);
                 s.StartHeading = s.Heading;
                 s.Speed = 0;
-                s.MoveLeft = MoveRange(s);
+                s.MoveLeft = Ring(s);
                 s.Snared = 0;
                 s.FaceBonus = 0;
                 s.AP = ionised ? Math.Max(1, s.MaxAP - 1) : s.MaxAP; // an ionised ship of yours has an action fewer

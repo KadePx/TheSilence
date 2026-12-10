@@ -90,7 +90,7 @@ namespace Silence.Data
         [Serializable]
         class HullDto
         {
-            public string id, name, shipName, unit, @class, text, unlock, goal, art;
+            public string id, name, shipName, unit, @class, text, unlock, goal, art, role;
             public string[] hardpoints, maneuvers, fit;
             public bool starter, sale, prize, alone;
             public int price, minSector, speed;
@@ -214,7 +214,7 @@ namespace Silence.Data
                     {
                         Id = h.id, Name = h.name ?? h.id, ShipName = string.IsNullOrEmpty(h.shipName) ? (h.name ?? h.id) : h.shipName, Unit = h.unit ?? "", Art = h.art ?? "", Class = h.@class ?? "", Text = h.text ?? "", Unlock = h.unlock ?? "",
                         Hardpoints = new List<string>(h.hardpoints ?? new string[0]), Maneuvers = new List<string>(h.maneuvers ?? new string[0]), Starter = h.starter,
-                        Goal = h.goal ?? "", Alone = h.alone, Speed = h.speed,
+                        Goal = h.goal ?? "", Alone = h.alone, Speed = h.speed, Role = h.role ?? "",
                         Fit = new List<string>(h.fit ?? new string[0]), Sale = h.sale, Prize = h.prize, Price = h.price, MinSector = Math.Max(1, h.minSector),
                     });
             foreach (var r in dto.rewards)

@@ -152,7 +152,7 @@ namespace Silence.Core.Open
         {
             var target = Nearest(b, ship);
             if (target == null) return ship.Pos;
-            int ideal = Ideal(ship), range = OpenBattle.MoveRange(ship);
+            int ideal = Ideal(ship), range = b.Ring(ship);
             var best = ship.Pos;
             int bestScore = BestFacing(b, ship, target, ship.Pos, ship.Heading, ideal).Score - 60;
             for (int ring = 1; ring <= 3; ring++)
@@ -235,7 +235,7 @@ namespace Silence.Core.Open
             var target = Nearest(b, ship);
             if (target == null) return ship.Heading;
             var to = ship.Pos;
-            if (ship.IntentMoves && OpenMath.Dist(ship.Pos, ship.IntentPos) <= OpenBattle.MoveRange(ship) && b.PathTo(ship, ship.Pos, ship.IntentPos) == Stop.None) to = ship.IntentPos;
+            if (ship.IntentMoves && OpenMath.Dist(ship.Pos, ship.IntentPos) <= b.Ring(ship) && b.PathTo(ship, ship.Pos, ship.IntentPos) == Stop.None) to = ship.IntentPos;
             else if (ship.IntentMoves) to = Spot(b, ship);
             ship.IntentMoves = false;
             int from = to == ship.Pos ? ship.Heading : OpenMath.Bearing(ship.Pos, to);

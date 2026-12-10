@@ -240,11 +240,22 @@ namespace Silence.Core.Run
                     var order = def == null || def.IsJunk ? null : Order(def);
                     if (order != null) Gain(order);
                 }
-                foreach (int id in ship.Fit)
+                var hullDef = Fleet.HullOf(c, ship);
+                // a role's trait: a Monitor turns slowly, an Interdictor drags at enemies near it
+                if (hullDef.Role == "monitor") s.Agility = Math.Min(s.Agility, MonitorTurn);
+                if (hullDef.Role == "interdictor") s.Interdict = InterdictReach;
+                for (int slot = 0; slot < ship.Fit.Count; slot++)
                 {
+                    int id = ship.Fit[slot];
                     var item = id >= 0 ? Fleet.Item(r, id) : null;
                     var a = item != null ? Fleet.Ability(item) : null;
                     if (a == null) continue;
+                    // a Monitor is built round its one big gun
+                    if (hullDef.Role == "monitor" && slot < hullDef.Hardpoints.Count && hullDef.Hardpoints[slot] == Fleet.Large && a.Weapon != null && !a.Weapon.NoDamage)
+                    {
+                        a.Weapon.Damage += MonitorDamage;
+                        a.Text = a.Kind == OpenKind.Fire ? GunText(a) : a.Text;
+                    }
                     if (s.Flagship && a.Weapon != null) a.Weapon.Damage += fit.Sum(o => o.WeaponBonus);
                     if (a.Weapon != null) a.Weapon.Damage += Veterancy.DamageBonus(cfg, ship);
                     if (a.Kind == OpenKind.Repair) a.Amount += fit.Sum(o => o.RepairBonus);
@@ -360,6 +371,9 @@ namespace Silence.Core.Run
         /// heat projector (it pushes your heat up); anyone else an arc projector (it jumps between your ships) or a
         /// graviton lance (it shoves the ship it hits). Which of the two comes from the run's seed and the node.
         /// </summary>
+        /// <summary>Role traits: a Monitor's large weapon does this much more and it turns at most this far; an Interdictor's drag reaches this far.</summary>
+        public const int MonitorDamage = 2, MonitorTurn = 45, InterdictReach = 6 * OpenMath.Span;
+
         public static OpenWeapon FamilyGun(string fleet, bool first)
         {
             if (fleet == "ascendancy")

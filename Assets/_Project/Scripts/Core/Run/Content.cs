@@ -102,6 +102,8 @@ namespace Silence.Core.Run
         public string Art = "";
         /// <summary>Escort, Frigate, Destroyer, Cruiser, Battleship or Carrier.</summary>
         public string Class = "";
+        /// <summary>A role inside the class, with a trait of its own: "monitor", "interdictor", "tug", "brander" or "siege"; empty for none.</summary>
+        public string Role = "";
         public string Text = "";
         /// <summary>"S", "M", "L" or "X" (a system), in the order the fleet screen shows them.</summary>
         public List<string> Hardpoints = new List<string>();

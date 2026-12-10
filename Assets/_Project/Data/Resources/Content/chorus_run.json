@@ -571,6 +571,120 @@
    "price": 0,
    "prize": true,
    "minSector": 1
+  },
+  {
+   "id": "tremolo",
+   "name": "Tremolo",
+   "shipName": "Tremolo",
+   "unit": "cho_chorister",
+   "class": "Frigate",
+   "role": "interdictor",
+   "starter": false,
+   "unlock": "",
+   "text": "Interdictor. Enemy ships within 6 spans of it move 2 spans less; its tendril drags them in.",
+   "hardpoints": [
+    "S",
+    "M",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "acid_spit",
+    "undertow_tendril",
+    "membrane"
+   ],
+   "sale": true,
+   "price": 100,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "ostinato",
+   "name": "Ostinato",
+   "shipName": "Ostinato",
+   "unit": "cho_chorister",
+   "class": "Escort",
+   "role": "tug",
+   "starter": false,
+   "unlock": "",
+   "text": "Tug. Its tow line shoves an enemy ship 4 spans, away or toward it.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about",
+    "tow_cable"
+   ],
+   "fit": [
+    "acid_spit",
+    "",
+    ""
+   ],
+   "sale": true,
+   "price": 55,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "thrall",
+   "name": "Thrall",
+   "shipName": "Thrall",
+   "unit": "cho_chorister",
+   "class": "Escort",
+   "role": "brander",
+   "starter": false,
+   "unlock": "",
+   "text": "Brander. It can burst, destroying itself to burn everything within 3 spans.",
+   "hardpoints": [
+    "S",
+    "S",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about",
+    "detonate"
+   ],
+   "fit": [
+    "acid_spit",
+    "",
+    ""
+   ],
+   "sale": true,
+   "price": 50,
+   "prize": false,
+   "minSector": 1
+  },
+  {
+   "id": "overtone",
+   "name": "Overtone",
+   "shipName": "Overtone",
+   "unit": "cho_chorister",
+   "class": "Destroyer",
+   "role": "siege",
+   "starter": false,
+   "unlock": "",
+   "text": "Siege. Its mortar arcs over rocks and wrecks, but cannot fire at anything within 10 spans.",
+   "hardpoints": [
+    "S",
+    "L",
+    "X"
+   ],
+   "maneuvers": [
+    "come_about"
+   ],
+   "fit": [
+    "acid_spit",
+    "siege_mortar",
+    "membrane"
+   ],
+   "sale": true,
+   "price": 130,
+   "prize": false,
+   "minSector": 2
   }
  ],
  "rewards": [

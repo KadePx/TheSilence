@@ -112,6 +112,25 @@ namespace Silence.Core.Open
             return a;
         }
 
+        public static OpenCard SiegeMortar() => Gun("mass_driver", "Siege Mortar", 2, 2, new OpenWeapon { Fore = true, Sides = true, Range = 26 * S, Damage = 7, Indirect = true, MinRange = 10 * S, Source = "lance" });
+
+        public static OpenCard TowCable() => Gun("harpoon_tendril", "Tow Cable", 1, 0, new OpenWeapon { Family = "graviton", Fore = true, Sides = true, Aft = true, Range = 6 * S, NoDamage = true, Push = 4 * S, Source = "other" });
+
+        public static OpenCard Detonate() => new OpenCard
+        {
+            Art = "sacrificial_ram", Name = "Detonate", Kind = OpenKind.Detonate, Type = CardType.Weapon, Cost = 1, Target = OpenTarget.Ally, Amount = 8, Reach = 3 * S, Stacks = 3,
+            Text = "This ship destroys itself: 8 dmg and Burning 3 to every ship within 3 spans, yours too. The ship is lost for good. Click the ship itself to set it off.",
+        };
+
+        public static OpenCard PyreDetonate()
+        {
+            var a = Detonate();
+            a.Name = "Penitent Fire";
+            a.CrewCost = 2;
+            a.Text = a.Text.Replace("Click the ship", "Costs 2 crew. Click the ship");
+            return a;
+        }
+
         public static OpenCard FeverSpore() => new OpenCard
         {
             Art = "spore_pod", Name = "Fever Spore", Kind = OpenKind.Spores, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy, Amount = 3, Reach = 12 * S, Cooldown = 2, CloudHeat = 1,
@@ -141,6 +160,9 @@ namespace Silence.Core.Open
             new Entry { Id = "cold_running", Size = "X", Make = ColdRunning }, new Entry { Id = "tractor_projector", Size = "X", Make = TractorProjector },
             new Entry { Id = "command_relay", Size = "X", Make = CommandRelay }, new Entry { Id = "magazine", Size = "X", Make = Magazine },
             new Entry { Id = "hangar_extension", Size = "X", Make = HangarExtension },
+            new Entry { Id = "siege_mortar", Size = "L", Make = SiegeMortar },
+            // a hull's own: never items for the hold
+            new Entry { Id = "tow_cable", Size = null, Make = TowCable }, new Entry { Id = "detonate", Size = null, Make = Detonate }, new Entry { Id = "pyre_detonate", Size = null, Make = PyreDetonate },
         };
 
         static CardDef[] cards;
@@ -175,7 +197,15 @@ namespace Silence.Core.Open
             return null;
         }
 
-        /// <summary>The hardpoint it needs ("S", "M" or "L"); null if the id is not one of these.</summary>
+        /// <summary>Is the id one of these at all (an item or a hull's own ability)?</summary>
+        public static bool Has(string id)
+        {
+            foreach (var e in entries)
+                if (e.Id == id) return true;
+            return false;
+        }
+
+        /// <summary>The hardpoint it needs ("S", "M", "L" or "X"); null if the id is not one of these, or is a hull's own ability.</summary>
         public static string SizeOf(string id)
         {
             foreach (var e in entries)
@@ -189,6 +219,7 @@ namespace Silence.Core.Open
         public static string FamilyText(OpenWeapon w)
         {
             string t = "";
+            if (w.Indirect) t += $" Arcs over rocks, wrecks and clouds: no line of sight needed. Cannot fire at a target within {Spans(w.MinRange)} spans.";
             if (w.Shots > 1) t += $" Fires {w.Shots} times: each is a hit of its own, so the second gets focus fire.";
             if (w.Sweep) t += " Hits every enemy ship and craft in its arc and range.";
             if (w.Pierce > 0) t += $" Goes on through: the next enemy behind the target within {Spans(w.Pierce)} spans takes half, rounded down.";

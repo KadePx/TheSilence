@@ -203,6 +203,7 @@ namespace Silence.Tests
                 var def = PaperCards.Get(id);
                 var a = FieldBattle.Ability(def);
                 Assert.IsNotNull(a, id);
+                if (Arsenal.SizeOf(id) == null) { Assert.IsFalse(Fleet.IsItem(id), id + " is a hull's own ability, not an item"); continue; }
                 Assert.IsFalse(string.IsNullOrEmpty(a.Text), id);
                 Assert.IsTrue(Fleet.IsItem(id), id + " is an item");
                 Assert.Contains(Fleet.SizeOf(id), new[] { "S", "M", "L", "X" }, id);
