@@ -540,3 +540,37 @@ cycle 1.
 3. **The Silence's look:** negative-space shader (cheap, strange) or drawn hollows like the rest?
 4. **The Chorus as an enemy** (needed for the Anthem): yes, or swap the Anthem for another neutral boss?
 5. **Pilots first:** OK to spend ~60 generations on Dec 26 on three pilots before the big wave?
+
+## 14. Progress (Dec 10, 2026)
+
+Code phases 1 to 6 are done on `iso-prototype`, all on placeholder art (existing icons and sprites). 560 EditMode
+tests pass. Bot win rates over 40 field runs: Ascendancy 23, Concord 25, Chorus 24.
+
+| Phase | Commit | What is in |
+| --- | --- | --- |
+| 1 | `5322dfc` | Tethered, Jammed, Silenced, Shove (2 dmg into a rock) |
+| 2 | `d5ec7ac` | Rail, Arc, Graviton, Thermal; 12 weapons plus the Chorus's three; enemy heat (an enemy at its cap holds fire and vents); one ship of an elite, gate or commander fleet carries a family gun |
+| 3 | `2b1981b` | Swarm Rockets, Hunter-Killer, Breaching, Ion, Lance, Boarding and Heavy torpedoes, Gravity Bomb, Mine Spread, Decoy Drone, Point Defence |
+| 4 | `251b1e2` | 13 systems: Reactive Armor, Ablative Plating, Afterburners, Heat Sink, Shield Capacitor, Damage Control, Targeting Computer, Jammer, Cold Running, Tractor Projector, Command Relay, Magazine, Hangar Extension |
+| 5 | `7e603f2` | Roles: monitor, interdictor, tug, brander, siege; 12 hulls for sale (4 a faction) |
+| 6 | `1b68f08` | 23 build relics, Prize Court Seal, Spare Keel |
+
+Where the code differs from the plan above:
+
+- **Tethered:** the line is as long as the two ships were apart when it caught, plus 1 span a turn of the tether.
+- **Enemy heat:** an enemy's cap is a sixth of its hull (4 to 10); at the cap it holds fire for a turn and vents all.
+- **Tug:** the tow cable shoves enemy ships 4 spans (push or pull). Towing friends, wrecks and rocks is not built.
+- **Ablative Plating** is +8 hull at the start of each fight (a Repair in the fight can mend it).
+- **Damage Control** is automatic at the start of the ship's turn, not a button.
+- **Sun Lance** does not raise the firer's heat cap.
+- **Enemy tuning** went up to hold the balance: Ascendancy run 210/188 (was 200/180), Concord run 155/138 (was 145/130).
+
+Not built:
+
+- Systems: Ordinal Barracks, Wardroom (they change the run, not the fight).
+- Relics: Flight Deck Chits (craft already act the turn they launch), Smuggler's Lane, Black Book, Rival's Dispatch,
+  Grave Map, and all six cursed relics (decision 2 below is still open, and there are no Relic Sites yet).
+- All art: new weapons, systems, relics and hulls borrow existing icons and sprites; the new statuses borrow the
+  snare and hush chips.
+
+Next: phase 7 (boss framework), which needs decisions 1 and 4.
