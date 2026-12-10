@@ -68,6 +68,7 @@ foreach (var ev in c.Events) {
 }
 RR.GetMethod("OpenShop", BF).Invoke(null, new object[] { r, c, new Silence.Core.Random.Pcg32(5UL) });
 r.Phase = Silence.Core.Run.RunPhase.Shipyard; show("ShowShipyard");
+Silence.Meta.MapScreen.NoHailIntro = true;
 r.Phase = Silence.Core.Run.RunPhase.Hail; show("ShowHail");
 r.Phase = Silence.Core.Run.RunPhase.Map;
 Silence.Core.Run.RunRules.Travel(r, c, Silence.Core.Run.RunRules.Choices(r)[0].Id);
