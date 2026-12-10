@@ -465,7 +465,7 @@ namespace Silence.Core.Run
 
         // ------------------------------------------------------------ cards
 
-        static CardDef Card(string id)
+        internal static CardDef Card(string id)
         {
             try { return PaperCards.Get(id); }
             catch (ArgumentException) { return null; }
@@ -587,12 +587,26 @@ namespace Silence.Core.Run
             isNew = false;
             var o = d == null ? null : Order(d);
             if (o == null) return null;
-            int had = (Standing.Contains(o.Name) ? 1 : 0)
-                + r.Deck.Select(x => Card(x.Card)).Count(x => x != null && !x.IsJunk && Order(x)?.Name == o.Name);
+            int had = OrderCopies(r, o);
             isNew = had == 0;
             for (int i = 0; i < had; i++) Upgrade(o);
             return o;
         }
+
+        /// <summary>A card's fleet order as the fleet has it now; null when the card is not an order or the fleet has none.</summary>
+        public static OpenCard OrderAsHeld(RunState r, CardDef d)
+        {
+            var o = d == null ? null : Order(d);
+            if (o == null) return null;
+            int had = OrderCopies(r, o);
+            if (had == 0) return null;
+            for (int i = 1; i < had; i++) Upgrade(o);
+            return o;
+        }
+
+        /// <summary>How many copies of an order the fleet has: a standing order counts as one.</summary>
+        static int OrderCopies(RunState r, OpenCard o) => (Standing.Contains(o.Name) ? 1 : 0)
+            + r.Deck.Select(x => Card(x.Card)).Count(x => x != null && !x.IsJunk && Order(x)?.Name == o.Name);
 
         /// <summary>A card that works for the whole fleet becomes a fleet order; null when it is a ship's ability.</summary>
         public static OpenCard Order(CardDef d)

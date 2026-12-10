@@ -340,9 +340,9 @@ namespace Silence.Meta
             {
                 var relic = content.Relic(run.Relics[i]);
                 var icon = Ui.Art(card.transform, ArtOr(relic.Icon, "icon_relic"), 18 + (i % perRow) * 54, 32 + (i / perRow) * 54, 1f);
-                Tip.On(icon, relic.Name, () => relic.Text + (relic.Trophy ? "\n\nA trophy, taken from the commander who hunted you." : ""), Gloss.Relic);
+                Tip.Relic(icon, relic);
                 var relay = icon.gameObject.AddComponent<PointerRelay>();
-                relay.Enter = () => SetInfo($"<color=#c9a24a>{(relic.Trophy ? "TROPHY" : "RELIC")}</color>  {relic.Name}: {relic.Text}");
+                relay.Enter = () => SetInfo($"<color=#c9a24a>{(relic.Trophy ? "TROPHY" : "RELIC")}</color>  {relic.Name}: {Gloss.Numbers(relic.Text)}");
                 relay.Exit = () => SetInfo(DefaultInfo());
             }
             return y + h + 8;
