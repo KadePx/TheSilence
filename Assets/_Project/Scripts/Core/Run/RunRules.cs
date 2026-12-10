@@ -1761,18 +1761,118 @@ namespace Silence.Core.Run
             return null;
         }
 
-        /// <summary>Buy one of the abilities, orders or upgrades a yard sells on a field run.</summary>
-        public static string BuyPick(RunState r, RunContent c, int index)
+        /// <summary>
+        /// Why one of the yard's picks can't be bought now, or null: the fleet is at its cap (a ship), no living ship
+        /// has a hardpoint the weapon or system fits, the ship chosen for it can't take it, or the scrap is short.
+        /// </summary>
+        public static string CheckBuyPick(RunState r, RunContent c, int index, int ship = -1, int socket = -1)
         {
-            if (r.Phase != RunPhase.Shipyard) return "not at a shipyard";
+            if (r.Phase != RunPhase.Shipyard || !r.Shop.Active) return "not at a shipyard";
             if (index < 0 || index >= r.Shop.Picks.Count) return "nothing like that on offer";
-            if (r.Shop.Picks[index].Kind == "ship" && LiveShips(r) >= FleetCap(r, c)) return $"the fleet is at its cap of {FleetCap(r, c)} ships for this sector";
-            string err = Pay(r, r.Shop.PickPrices[index]);
+            var p = r.Shop.Picks[index];
+            if (p.Kind == "ship" && LiveShips(r) >= FleetCap(r, c)) return $"the fleet is at its cap of {FleetCap(r, c)} ships for this sector";
+            string size = p.Kind == "card" && r.Field ? Fleet.SizeOf(p.Id) : null;
+            if (size != null)
+            {
+                string what = size == Fleet.System ? "a system hardpoint" : $"a {Fleet.SizeName(size).ToLowerInvariant()} weapon hardpoint{(size == Fleet.Large ? "" : " or larger")}";
+                if (Fleet.Places(r, c, p.Id).Count == 0) return $"no ship in the fleet has {what}";
+                if (ship >= 0)
+                {
+                    if (Fleet.RoomFor(r, c, ship, size) == Fleet.Room.None) return $"{(ship < r.Ships.Count ? r.Ships[ship].Name : "that ship")} has no {what.Substring(2)}";
+                    if (socket >= 0 && !Fleet.SocketsFor(r, c, ship, size).Contains(socket)) return "it does not fit that hardpoint";
+                }
+            }
+            if (r.Scrap < r.Shop.PickPrices[index]) return $"needs {r.Shop.PickPrices[index]} scrap";
+            return null;
+        }
+
+        /// <summary>
+        /// Buy one of the abilities, orders, upgrades or ships a yard sells on a field run. A weapon or system goes on
+        /// the hardpoint chosen (<paramref name="ship"/>, <paramref name="socket"/>: what was there goes to the hold),
+        /// or with none chosen, on the first ship with room for it.
+        /// </summary>
+        public static string BuyPick(RunState r, RunContent c, int index, int ship = -1, int socket = -1)
+        {
+            string err = CheckBuyPick(r, c, index, ship, socket) ?? Pay(r, r.Shop.PickPrices[index]);
             if (err != null) return err;
-            ApplyPick(r, c, r.Shop.Picks[index]);
+            var p = r.Shop.Picks[index];
+            if (ship >= 0 && p.Kind == "card" && r.Field && Fleet.IsItem(p.Id))
+            {
+                var item = Fleet.Add(r, c, p.Id, ship);
+                if (socket < 0) socket = Fleet.Places(r, c, p.Id).Where(x => x.ship == ship).Select(x => x.socket).DefaultIfEmpty(-1).First();
+                if (socket >= 0 && Fleet.Where(r, item.Id) != (ship, socket)) Fleet.Mount(r, c, item.Id, ship, socket);
+            }
+            else ApplyPick(r, c, p);
             r.Shop.Picks.RemoveAt(index);
             r.Shop.PickPrices.RemoveAt(index);
             return null;
+        }
+
+        /// <summary>Why a refit can't be bought now, or null.</summary>
+        public static string CheckFitModule(RunState r, RunContent c, string moduleId)
+        {
+            if (r.Phase != RunPhase.Shipyard || !r.Shop.Active) return "not at a shipyard";
+            if (!r.Shop.Modules.Contains(moduleId)) return "that module is not on offer";
+            if (!r.Flagship.Alive) return "the flagship is lost";
+            if (r.Scrap < c.Config.ModuleCost) return $"needs {c.Config.ModuleCost} scrap";
+            return null;
+        }
+
+        /// <summary>
+        /// What an upgrade changes, as one number before and after: ("Damage", "4", "5"), ("Rests", "2 turns", "1 turn").
+        /// Null when the pick is not an upgrade or the ability can't take it.
+        /// </summary>
+        public static (string stat, string before, string after)? UpgradeStep(RunState r, RewardPick p)
+        {
+            if (p == null || p.Kind != "upgrade") return null;
+            var held = p.Item >= 0 ? Fleet.Item(r, p.Item) : null;
+            var before = held != null ? Fleet.Ability(held) : FieldBattle.Version(r, new DeckCard(p.Id, p.Ship));
+            var after = held != null ? Fleet.Ability(held) : FieldBattle.Version(r, new DeckCard(p.Id, p.Ship));
+            if (before == null || !UpgradeFits(before, p.Upgrade)) return null;
+            FieldBattle.Upgrade(after, new[] { p.Upgrade });
+            string InSpans(int v) => (v / OpenMath.Span).ToString();
+            string Turns(int v) => v == 1 ? "1 turn" : $"{v} turns";
+            switch (p.Upgrade)
+            {
+                case "damage": return before.Weapon.Type == OpenDamage.Ion ? ("Strips", before.Weapon.Damage.ToString(), after.Weapon.Damage.ToString()) : ("Damage", before.Weapon.Damage.ToString(), after.Weapon.Damage.ToString());
+                case "range": return ("Range", InSpans(before.Weapon.Range), InSpans(after.Weapon.Range));
+                case "cool": return ("Heat", before.Heat.ToString(), after.Heat.ToString());
+                case "stacks": return (before.Weapon.Type == OpenDamage.Ion ? "Ionised" : "Burning", before.Weapon.Stacks.ToString(), after.Weapon.Stacks.ToString());
+                case "reach": return ("Reach", InSpans(before.Reach), InSpans(after.Reach));
+                case "quick": return ("Rests", Turns(before.Cooldown), Turns(after.Cooldown));
+                default:
+                    string stat = before.Kind == OpenKind.Shields ? "Shields" : before.Kind == OpenKind.Vent ? "Vents" : before.Kind == OpenKind.Repair ? "Mends"
+                        : before.Kind == OpenKind.Brace ? "Armor" : "Flak";
+                    return (stat, before.Amount.ToString(), after.Amount.ToString());
+            }
+        }
+
+        /// <summary>What a hull brings to the field, for comparing ships: hull, speed in spans, actions a turn, shields.</summary>
+        public static (int hull, int speed, int actions, int shields) HullStats(HullDef hull)
+        {
+            var spec = UnitLibrary.Get(hull.Unit);
+            return (Math.Max(1, spec.Hull), hull.Speed > 0 ? hull.Speed : Math.Max(2, spec.MaxSpeed * 2), 2, spec.Shields);
+        }
+
+        /// <summary>The same for a ship of the fleet as it is: its own hull, and the flagship's modules and extra action.</summary>
+        public static (int hull, int speed, int actions, int shields) ShipStats(RunState r, RunContent c, int ship)
+        {
+            var s = r.Ships[ship];
+            var hull = Fleet.HullOf(c, s);
+            var spec = UnitLibrary.Get(s.Unit);
+            int speed = hull.Speed > 0 ? hull.Speed : Math.Max(2, spec.MaxSpeed * 2), actions = 2, shields = spec.Shields;
+            if (ship == FlagshipIndex)
+            {
+                actions = 3;
+                foreach (string id in r.Modules)
+                {
+                    var m = c.Module(id);
+                    speed += m.MaxSpeed * 2;
+                    shields += m.Shields;
+                }
+                speed = Math.Max(2, speed);
+            }
+            return (s.MaxHull, speed, actions, shields);
         }
 
         /// <summary>Refit a flagship slot with an offered module: its cards replace the old module's cards.</summary>

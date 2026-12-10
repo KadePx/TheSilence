@@ -226,6 +226,58 @@ namespace Silence.Core.Run
             return null;
         }
 
+        /// <summary>How a ship could take an item of some size: on a free hardpoint, only by swapping one out, or not at all.</summary>
+        public enum Room { None, Swap, Free }
+
+        /// <summary>
+        /// Whether this ship could take an item of this size: <see cref="Room.Free"/> if a hardpoint it fits is empty,
+        /// <see cref="Room.Swap"/> if every one it fits is taken, <see cref="Room.None"/> if it has none (or is lost).
+        /// </summary>
+        public static Room RoomFor(RunState r, RunContent c, int ship, string size)
+        {
+            if (size == null || ship < 0 || ship >= r.Ships.Count || !r.Ships[ship].Alive) return Room.None;
+            var room = Room.None;
+            foreach (int k in SocketsFor(r, c, ship, size))
+                if (IsFree(r.Ships[ship], k)) return Room.Free;
+                else room = Room.Swap;
+            return room;
+        }
+
+        /// <summary>The hardpoints of a ship an item of this size fits, in hull order (lost ships: none).</summary>
+        public static List<int> SocketsFor(RunState r, RunContent c, int ship, string size)
+        {
+            var list = new List<int>();
+            if (size == null || ship < 0 || ship >= r.Ships.Count || !r.Ships[ship].Alive) return list;
+            var hull = HullOf(c, r.Ships[ship]);
+            for (int k = 0; k < hull.Hardpoints.Count; k++)
+                if (Fits(size, hull.Hardpoints[k])) list.Add(k);
+            return list;
+        }
+
+        /// <summary>A hardpoint with nothing on it (a ship from before the hold has no fit yet: all of it is free).</summary>
+        static bool IsFree(ShipState s, int socket) => socket >= s.Fit.Count || s.Fit[socket] < 0;
+
+        /// <summary>
+        /// Every place a new item of this card could go, to choose between when buying it: for a ship with a free
+        /// hardpoint it fits, that hardpoint (the smallest); for a ship whose fitting hardpoints are all taken, each of
+        /// them, with the item it would send to the hold. Ships in fleet order. Empty when no living ship can take it.
+        /// </summary>
+        public static List<(int ship, int socket, int replaces)> Places(RunState r, RunContent c, string card)
+        {
+            var list = new List<(int ship, int socket, int replaces)>();
+            string size = SizeOf(card);
+            for (int s = 0; s < r.Ships.Count; s++)
+            {
+                var sockets = SocketsFor(r, c, s, size);
+                if (sockets.Count == 0) continue;
+                var hull = HullOf(c, r.Ships[s]);
+                var free = sockets.Where(k => IsFree(r.Ships[s], k)).OrderBy(k => Rank(hull.Hardpoints[k])).ToList();
+                if (free.Count > 0) list.Add((s, free[0], -1));
+                else foreach (int k in sockets) list.Add((s, k, r.Ships[s].Fit[k]));
+            }
+            return list;
+        }
+
         /// <summary>
         /// Take one item of this card out of the fleet for good: the one on this ship first, then one loose in the hold,
         /// then one on any other ship. False if the fleet has none.
