@@ -85,7 +85,8 @@ namespace Silence.Meta
             y += 22;
             float end = FleetRows(d, units, textX, y, textW);
             if (boss) end = Mathf.Max(end, 116 + 272 + 52);
-            Ui.PopFooter(d, end, ("Engage", Engage));
+            if (CanSimulate && run.Field) Ui.PopFooter(d, end, ("Simulate", Simulate), ("Engage", Engage));
+            else Ui.PopFooter(d, end, ("Engage", Engage));
         }
 
         static string StepName(IntentStep s)
@@ -116,7 +117,8 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             float top = hasRelic ? 56 : 0;
             var d = OpenDialog(1040, 690 + top);
             Ui.PopHeader(d, "After action", "Salvage");
-            Ui.Body(d, offer.Note, 16, 40, 104, 960, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
+            string note = simReport != "" ? $"<color=#f0a040>{simReport}</color> {offer.Note}" : offer.Note;
+            Ui.Body(d, note, 16, 40, 104, 960, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
             Ui.Art(d, ScrapIcon, 640, 40, 1f);
             Ui.Number(d, $"+{offer.Scrap} {Scrap}", 24, 700, 52, 200, 24, TextAlignmentOptions.Left, Skin.Brass);
             if (offer.Ordinals > 0)

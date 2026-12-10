@@ -23,6 +23,29 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void ASimulatedFightEndsLeavesTheRunAloneAndIsTheSameEachTime([Values("ascendancy", "concord", "chorus")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            for (long seed = 1; seed <= 6; seed++)
+            {
+                var r = AtFirstBattle(c, seed);
+                int hull = r.Flagship.Hull, scrap = r.Scrap;
+                var b = FieldBattle.Simulate(r, c);
+                Assert.IsTrue(b.Outcome != OpenOutcome.Ongoing || b.Turn > FieldBattle.SimulateTurns, $"{faction} seed {seed}: the fight ends or is called");
+                Assert.AreEqual(RunPhase.Battle, r.Phase, "simulating changes nothing until the result is taken");
+                Assert.AreEqual(hull, r.Flagship.Hull);
+                Assert.AreEqual(scrap, r.Scrap);
+
+                var again = FieldBattle.Simulate(AtFirstBattle(c, seed), c);
+                Assert.AreEqual(b.Outcome, again.Outcome, $"{faction} seed {seed}: same seed, same fight");
+                Assert.AreEqual(b.Turn, again.Turn);
+
+                RunRules.FinishBattle(r, c, FieldBattle.Result(b, r));
+                Assert.Contains(r.Phase, new[] { RunPhase.Reward, RunPhase.Over }, $"{faction} seed {seed}: taken like a played fight");
+            }
+        }
+
+        [Test]
         public void EveryEncounterOpensWithAHailFromANamedCaptain()
         {
             foreach (string faction in new[] { ContentLoader.Ascendancy, ContentLoader.Concord, ContentLoader.Chorus })

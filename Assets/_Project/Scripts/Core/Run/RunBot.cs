@@ -69,10 +69,7 @@ namespace Silence.Core.Run
                 {
                     if (r.Field)
                     {
-                        var f = FieldBattle.Build(r, c);
-                        f.Start();
-                        while (f.Outcome == Open.OpenOutcome.Ongoing && f.Turn <= 80) Open.OpenBot.PlayTurn(f);
-                        RunRules.FinishBattle(r, c, FieldBattle.Result(f, r));
+                        RunRules.FinishBattle(r, c, FieldBattle.Result(FieldBattle.Simulate(r, c), r));
                         break;
                     }
                     var b = RunRules.BuildBattle(r, c);

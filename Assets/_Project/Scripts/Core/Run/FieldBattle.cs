@@ -21,6 +21,22 @@ namespace Silence.Core.Run
         /// <summary>A hex of gun range on the field: three hexes of movement, so fleets fight at a distance and a gun reaches further than one move.</summary>
         public const int RangeSpan = 4500;
 
+        /// <summary>Most turns a simulated fight runs before it is called (a stand-off, as in play).</summary>
+        public const int SimulateTurns = 80;
+
+        /// <summary>
+        /// Fight the run's pending field battle with no screen: the bot plays your side, the enemy plays its own, to the
+        /// end or <see cref="SimulateTurns"/>. Changes nothing in the run; hand the battle to <see cref="Result"/> and
+        /// <see cref="RunRules.FinishBattle(RunState, RunContent, BattleResult)"/> to take its outcome.
+        /// </summary>
+        public static OpenBattle Simulate(RunState r, RunContent c)
+        {
+            var b = Build(r, c);
+            b.Start();
+            while (b.Outcome == OpenOutcome.Ongoing && b.Turn <= SimulateTurns) OpenBot.PlayTurn(b);
+            return b;
+        }
+
         /// <summary>The pending battle on the field, not yet started. Nothing in the run changes.</summary>
         public static OpenBattle Build(RunState r, RunContent c)
         {

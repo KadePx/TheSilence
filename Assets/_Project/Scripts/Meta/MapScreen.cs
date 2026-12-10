@@ -96,6 +96,7 @@ namespace Silence.Meta
 
         public void Refresh()
         {
+            if (run.Phase != RunPhase.Reward) simReport = "";
             // A new sector has its own sky: load the map again rather than repaint this one.
             if (run.Sector != shownSector)
             {
@@ -456,6 +457,36 @@ namespace Silence.Meta
         }
 
         public void Engage() => Game.StartBattle();
+
+        /// <summary>A test aid, in the editor and development builds only: Simulate on the battle prompt.</summary>
+        static bool CanSimulate => Debug.isDebugBuild;
+        /// <summary>What the last simulated fight came to, shown on the salvage screen after it.</summary>
+        string simReport = "";
+
+        /// <summary>Let the bot fight the pending field battle with no screen, and take its outcome as if it had been played.</summary>
+        public void Simulate()
+        {
+            if (!run.Field || run.Phase != RunPhase.Battle) return;
+            Sfx.Play("sfx_click");
+            var before = run.Ships.Select(s => (s.Alive, s.Hull)).ToList();
+            var b = FieldBattle.Simulate(run, content);
+            if (FleetLog.See(Game.Profile, b).Count > 0) Game.SaveProfile(); // as a played fight does
+            RunRules.FinishBattle(run, content, FieldBattle.Result(b, run));
+            var hurt = new List<string>();
+            for (int i = 0; i < before.Count && i < run.Ships.Count; i++)
+            {
+                var s = run.Ships[i];
+                if (!before[i].Alive) continue;
+                if (!s.Alive) hurt.Add($"{s.Name} lost");
+                else if (s.Hull < before[i].Hull) hurt.Add($"{s.Name} -{before[i].Hull - s.Hull} hull");
+            }
+            string how = b.Outcome == Silence.Core.Open.OpenOutcome.Victory ? "won" : b.Outcome == Silence.Core.Open.OpenOutcome.Defeat ? "lost"
+                : b.Outcome == Silence.Core.Open.OpenOutcome.Withdrawal ? "ended in a withdrawal" : "was called off";
+            simReport = $"Simulated: {how} in {b.Turn} turns. {(hurt.Count == 0 ? "No damage." : string.Join(", ", hurt) + ".")}";
+            Commit(null);
+            notice = simReport;
+            SetInfo(DefaultInfo());
+        }
 
         public void PickReward(int index)
         {
