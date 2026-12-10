@@ -128,6 +128,8 @@
    }
   ],
   "fieldRepair": 5,
+  "fieldPatchPercent": 25,
+  "rankFights": [4, 8],
   "playerStartCol": 2,
   "enemyAdvance": 2,
   "jumpLanes": 2,

@@ -164,6 +164,11 @@ Weapons and overcharges add heat; venting and cooling remove it. After venting: 
 - Win with at least one capital ship left and you may **rebuild it** at a high cost (scrap, crew, and lost modules, max-hull or a relic; to be tuned). The Ascendancy pays in Ordinals, the Concord's Council votes, the Chorus regrows the Cantor from a seed.
 - Lose the flagship and every other capital ship and the run ends. Other lost capital ships are gone; shipyards rarely sell new hulls.
 
+### Patch and veterancy (field runs)
+
+- **Patch.** After every won fight each surviving ship mends `fieldPatchPercent` (25 to start, in each run file) of its missing hull for free, rounded down, at least 1 when damaged. The salvage screen says what was mended. Relics: Damage Control Drills (+15% patch), Self-Sealing Hull (each ship mends 1 at the start of each of your turns after the first), Yard Contracts (yard repairs 1 scrap less a point, never below 1), Last-Ditch Plating (+2 armor on every side below half hull).
+- **Veterancy.** Every won fight a ship comes through alive counts. Rank I to start, Veteran II at 4, Veteran III at 8 (`rankFights` in each run file). Each rank past I: +2 max hull at once and +1 damage on each of its weapons. At II and III the player picks one of three perks for that ship: Fleet-Footed (+2 move), Hardened Shields (+1 shield), Opening Salvo (first shot each fight +3), Ready Crew (+1 action on turn 1). A rebuilt escort starts again at rank I.
+
 ### The deck
 
 One **shared command deck** for the fleet; each card is tagged to its ship and module and can't be played if that ship is gone or the module is offline. Cards come from the flagship's bridge, modules (1–3 each), faction rewards (Edicts, Council, mutations), officers, Wayminds and mutations; relics change rules passively.

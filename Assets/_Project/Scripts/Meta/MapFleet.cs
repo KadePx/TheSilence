@@ -85,7 +85,9 @@ namespace Silence.Meta
             var tab = Ui.Well(d, "Tab " + ship.Name, TabsX, y, TabW, 84);
             if (s == fleetShip) Ui.Accent(tab, Skin.BrassLight);
             var t = tab.transform;
-            Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Faint, 14, 12, TabW - 28, 18);
+            int rank = Veterancy.Rank(content, ship);
+            Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Faint, 14, 12, TabW - (rank > 1 ? 130 : 28), 18);
+            if (rank > 1 && ship.Alive) Ui.Stamp(t, $"Veteran {Veterancy.Numeral(rank)}", 12, TabW - 120, 14, 106, 14, TextAlignmentOptions.Right, Skin.Hex(Gloss.Command));
             Ui.Stamp(t, s == 0 ? $"Flagship - {hull.Class}" : hull.Class, 12, 14, 34, TabW - 28, 14);
             if (ship.Alive)
             {
@@ -120,6 +122,13 @@ namespace Silence.Meta
             }
             var spec = UnitLibrary.Get(ship.Unit);
             int speed = hull.Speed > 0 ? hull.Speed : spec.MaxSpeed * 2;
+            if (ship.Alive)
+            {
+                int rank = Veterancy.Rank(content, ship);
+                string perks = ship.Perks.Count == 0 ? "" : ": " + string.Join(", ", ship.Perks.Select(id => Veterancy.Perk(id).Name));
+                var vet = Ui.Stamp(t, $"Veteran {Veterancy.Numeral(rank)}{perks}", 12, 18, h - 74, ArtW, 14, TextAlignmentOptions.Left, Skin.Hex(Gloss.Command));
+                Tip.On(vet, $"Veteran {Veterancy.Numeral(rank)}", () => VeteranText(ship));
+            }
             Ui.Stamp(t, $"Shields {spec.Shields}   Speed {speed}", 12, 18, h - 54, ArtW, 14, TextAlignmentOptions.Left, Skin.Dim);
             Ui.Stamp(t, $"Armor {spec.Armor[0]} fore, {spec.Armor[1]} sides, {spec.Armor[2]} aft", 12, 18, h - 34, ArtW, 14, TextAlignmentOptions.Left, Skin.Dim);
             Ui.Heading(t, ship.Name, 24, 18, 12, 520, 30);

@@ -113,12 +113,15 @@ namespace Silence.Meta
                 ShowRelicChoice();
                 return;
             }
-bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
-            float top = hasRelic ? 56 : 0;
+            bool hasRelic = !string.IsNullOrEmpty(offer.Relic), hasPatch = !string.IsNullOrEmpty(offer.Patch);
+            // the free patch: one line under the note
+            float patchH = hasPatch ? 30 : 0;
+            float top = (hasRelic ? 56 : 0) + patchH;
             var d = OpenDialog(1040, 690 + top);
             Ui.PopHeader(d, "After action", "Salvage");
             string note = simReport != "" ? $"<color=#f0a040>{simReport}</color> {offer.Note}" : offer.Note;
             Ui.Body(d, note, 16, 40, 104, 960, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
+            if (hasPatch) Ui.Body(d, offer.Patch, 16, 40, 146, 960, 22, TextAlignmentOptions.TopLeft, Skin.Text);
             Ui.Art(d, ScrapIcon, 640, 40, 1f);
             Ui.Number(d, $"+{offer.Scrap} {Scrap}", 24, 700, 52, 200, 24, TextAlignmentOptions.Left, Skin.Brass);
             if (offer.Ordinals > 0)
@@ -129,8 +132,8 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             if (!string.IsNullOrEmpty(offer.Relic))
             {
                 var relic = content.Relic(offer.Relic);
-                Ui.Art(d, ArtOr(relic.Icon, "icon_relic"), 40, 150, 1f);
-                Ui.Body(d, $"<color=#ffc46a>{(relic.Trophy ? "Trophy" : "Relic")}: {relic.Name}.</color> {relic.Text}", 16, 100, 156, 900, 40);
+                Ui.Art(d, ArtOr(relic.Icon, "icon_relic"), 40, 150 + patchH, 1f);
+                Ui.Body(d, $"<color=#ffc46a>{(relic.Trophy ? "Trophy" : "Relic")}: {relic.Name}.</color> {relic.Text}", 16, 100, 156 + patchH, 900, 40);
             }
             Ui.Label(d, run.Field ? "TAKE ONE, OR PATCH THE FLEET UP" : "TAKE ONE CARD FOR THE DECK, OR PATCH THE FLEET UP", Skin.Stencil, 12, Skin.Dim, 40, 162 + top, 800, 14, TextAlignmentOptions.Left);
 
@@ -318,9 +321,10 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                     continue;
                 }
                 int missing = ship.MaxHull - ship.Hull;
-                int cost = Mathf.Min(missing * cfg.RepairCostPerHull, run.Scrap / Mathf.Max(1, cfg.RepairCostPerHull) * cfg.RepairCostPerHull);
-                Service(d, x, ref y, $"Repair {ship.Name}", missing == 0 ? "Hull is whole." : $"Hull {ship.Hull}/{ship.MaxHull}. {cfg.RepairCostPerHull} {Scrap} a point, as far as the {Scrap} goes.",
-                    Mathf.Max(cost, missing > 0 ? cfg.RepairCostPerHull : 0), missing > 0, () => Shop(() => RunRules.Repair(run, content, index)));
+                int per = RunRules.RepairCostPerHull(run, content);
+                int cost = Mathf.Min(missing * per, run.Scrap / Mathf.Max(1, per) * per);
+                Service(d, x, ref y, $"Repair {ship.Name}", missing == 0 ? "Hull is whole." : $"Hull {ship.Hull}/{ship.MaxHull}. {per} {Scrap} a point, as far as the {Scrap} goes.",
+                    Mathf.Max(cost, missing > 0 ? per : 0), missing > 0, () => Shop(() => RunRules.Repair(run, content, index)));
             }
             // a field run fights with the hold, not a deck: junk and striking cards do nothing there
             int keep = run.Deck.Count(card => card.Ship >= 0);

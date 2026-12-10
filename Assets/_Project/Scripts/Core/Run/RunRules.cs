@@ -1056,6 +1056,13 @@ namespace Silence.Core.Run
             for (int i = 1; i < r.Ships.Count; i++)
                 if (b.Lost(i)) r.Journal.Add($"{enc.Name}: the {r.Ships[i].Name} was lost.");
             RecoverFlagship(r, c);
+            if (r.Field)
+            {
+                // the crews patch what they can for free, and the ships that came through count the fight toward their rank
+                r.Reward.Patch = Patch(r, c);
+                if (r.Reward.Patch != "") r.Journal.Add(r.Reward.Patch);
+                r.Journal.AddRange(Veterancy.CountFight(r, c, b, rng));
+            }
 
             if (enc.Tier == 3)
             {
@@ -1107,6 +1114,31 @@ namespace Silence.Core.Run
             r.Journal.Add($"{enc.Name}: won in {b.Turns} turns.");
             r.Phase = RunPhase.Reward;
             Keep(r, rng);
+        }
+
+        /// <summary>Percent of its missing hull each ship mends for free after a won field fight.</summary>
+        public static int PatchPercent(RunState r, RunContent c) => Math.Max(0, c.Config.FieldPatchPercent + RelicSum(r, c, x => x.PatchPercent));
+
+        /// <summary>What the free patch would mend on this ship: its share of the missing hull, rounded down, at least 1 when it is damaged.</summary>
+        public static int PatchAmount(RunState r, RunContent c, ShipState s)
+        {
+            int missing = s.MaxHull - s.Hull, pct = PatchPercent(r, c);
+            if (!s.Alive || missing <= 0 || pct <= 0) return 0;
+            return Math.Min(missing, Math.Max(1, missing * pct / 100));
+        }
+
+        /// <summary>The free patch after a won field fight, on every living ship. Returns the line for the salvage screen (empty: nothing mended).</summary>
+        static string Patch(RunState r, RunContent c)
+        {
+            var parts = new List<string>();
+            foreach (var s in r.Ships)
+            {
+                int mend = PatchAmount(r, c, s);
+                if (mend <= 0) continue;
+                s.Hull += mend;
+                parts.Add($"{s.Name} +{mend} hull");
+            }
+            return parts.Count == 0 ? "" : "Crews patched the fleet: " + string.Join(", ", parts) + ".";
         }
 
         /// <summary>
@@ -1699,7 +1731,14 @@ namespace Silence.Core.Run
         }
 
         public static int RepairCost(RunState r, RunContent c, int ship)
-            => ship < r.Ships.Count && r.Ships[ship].Alive ? (r.Ships[ship].MaxHull - r.Ships[ship].Hull) * c.Config.RepairCostPerHull : 0;
+            => ship < r.Ships.Count && r.Ships[ship].Alive ? (r.Ships[ship].MaxHull - r.Ships[ship].Hull) * RepairCostPerHull(r, c) : 0;
+
+        /// <summary>What a yard charges a point of hull, less what the relics take off (never below 1 while it charges at all).</summary>
+        public static int RepairCostPerHull(RunState r, RunContent c)
+        {
+            int per = c.Config.RepairCostPerHull;
+            return per <= 0 ? per : Math.Max(1, per - RelicSum(r, c, x => x.YardRepairDiscount));
+        }
 
         /// <summary>Repair a ship as far as the scrap goes.</summary>
         public static string Repair(RunState r, RunContent c, int ship)
@@ -1707,7 +1746,7 @@ namespace Silence.Core.Run
             if (r.Phase != RunPhase.Shipyard) return "not at a shipyard";
             if (ship < 0 || ship >= r.Ships.Count || !r.Ships[ship].Alive) return "no such ship";
             var s = r.Ships[ship];
-            int per = c.Config.RepairCostPerHull;
+            int per = RepairCostPerHull(r, c);
             int hull = Math.Min(s.MaxHull - s.Hull, per > 0 ? r.Scrap / per : s.MaxHull);
             if (s.MaxHull == s.Hull) return $"{s.Name} is not damaged";
             if (hull <= 0) return $"needs {per} scrap per hull point";
@@ -1828,6 +1867,11 @@ namespace Silence.Core.Run
             string err = Pay(r, c.Config.RebuildEscortCost);
             if (err != null) return err;
             r.Escort.Alive = true;
+            // a new ship and a new crew: the old one's rank went down with it
+            r.Escort.MaxHull -= (Veterancy.Rank(c, r.Escort) - 1) * c.Config.RankHull;
+            r.Escort.Fights = 0;
+            r.Escort.Perks.Clear();
+            r.Escort.PerkChoices.Clear();
             r.Escort.Hull = r.Escort.MaxHull;
             r.Journal.Add($"A new {r.Escort.Name} joined the fleet.");
             return null;

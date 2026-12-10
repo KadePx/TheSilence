@@ -228,7 +228,8 @@ namespace Silence.Tests
             b.EndTurn();
             Assert.AreEqual(OpenOutcome.Victory, b.Outcome);
             RunRules.FinishBattle(r, c, FieldBattle.Result(b, r));
-            Assert.AreEqual(11, r.Flagship.Hull);
+            int missing = r.Flagship.MaxHull - 11;
+            Assert.AreEqual(11 + System.Math.Max(1, missing * c.Config.FieldPatchPercent / 100), r.Flagship.Hull, "what it had left, and the free patch");
             Assert.IsFalse(r.Escort.Alive);
             Assert.AreEqual(1, r.BattlesWon);
             Assert.AreEqual(RunPhase.Reward, r.Phase);

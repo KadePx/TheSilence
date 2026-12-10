@@ -107,6 +107,10 @@ namespace Silence.Core.Run
                     s.Shields = s.MaxShields;
                     s.SynapseReach = cfg.SynapseReach * OpenMath.Span;
                 }
+                // a veteran's perks, and the repair relics
+                Veterancy.Apply(s, ship);
+                s.MendPerTurn = RunRules.RelicSum(r, c, x => x.MendPerTurn);
+                s.LowHullArmor = RunRules.RelicSum(r, c, x => x.LowHullArmor);
                 int k = mine.Count;
                 // the flagship in the middle, the rest either side of it; closer together when the line is long
                 int step = r.Ships.Count(x => x.Alive) > 3 ? 5000 : 7500;
@@ -237,6 +241,7 @@ namespace Silence.Core.Run
                     var a = item != null ? Fleet.Ability(item) : null;
                     if (a == null) continue;
                     if (s.Flagship && a.Weapon != null) a.Weapon.Damage += fit.Sum(o => o.WeaponBonus);
+                    if (a.Weapon != null) a.Weapon.Damage += Veterancy.DamageBonus(cfg, ship);
                     if (a.Kind == OpenKind.Repair) a.Amount += fit.Sum(o => o.RepairBonus);
                     b.Grant(s, a);
                 }

@@ -424,6 +424,37 @@
    "text": "When a Burning enemy is destroyed, enemies within 3 spans are Burning 2.",
    "fieldOnly": true,
    "burnSpread": 2
+  },
+  {
+   "id": "damage_control_drills",
+   "name": "Damage Control Drills",
+   "text": "The free patch after each won fight mends 15% more of each ship's missing hull.",
+   "icon": "res_supplies",
+   "fieldOnly": true,
+   "patchPercent": 15
+  },
+  {
+   "id": "self_sealing_hull",
+   "name": "Self-Sealing Hull",
+   "text": "Each of your ships mends 1 hull at the start of each of your turns after the first.",
+   "icon": "res_hull",
+   "fieldOnly": true,
+   "mendPerTurn": 1
+  },
+  {
+   "id": "yard_contracts",
+   "name": "Yard Contracts",
+   "text": "Repairs at the yards cost 1 less a point of hull.",
+   "icon": "node_shipyard",
+   "yardRepairDiscount": 1
+  },
+  {
+   "id": "last_ditch_plating",
+   "name": "Last-Ditch Plating",
+   "text": "A ship of yours below half its hull has +2 armor on every side.",
+   "icon": "relic_koyls_plate",
+   "fieldOnly": true,
+   "lowHullArmor": 2
   }
  ]
 }

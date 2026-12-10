@@ -179,6 +179,14 @@ namespace Silence.Core.Run
         /// <summary>Percent added to battle scrap.</summary>
         public int ScrapPercent;
         public int OrdinalsPerVictory, FieldRepair;
+        /// <summary>Percent added to the free patch after every won field fight.</summary>
+        public int PatchPercent;
+        /// <summary>Scrap off each point of hull a yard repairs (never below 1 a point).</summary>
+        public int YardRepairDiscount;
+        /// <summary>Field: each ship of yours mends this much hull at the start of each of your turns after the first.</summary>
+        public int MendPerTurn;
+        /// <summary>Field: a ship of yours below half its hull has this much more armor on every side.</summary>
+        public int LowHullArmor;
         public bool FreeJumps;
         /// <summary>Mined lanes cost this fleet nothing.</summary>
         public bool MineProof;
@@ -285,6 +293,11 @@ namespace Silence.Core.Run
         /// <summary>Field runs: the chance in percent that an ordinary enemy capital is its rare variant, and the scrap
         /// each one destroyed in a won battle pays (<see cref="FleetLog"/>).</summary>
         public int FieldRarePercent = 5, RareBounty = 30;
+        /// <summary>Field runs: percent of its missing hull each surviving ship mends for free after a won fight (rounded down, at least 1).</summary>
+        public int FieldPatchPercent;
+        /// <summary>Veterancy: won fights survived to reach rank II and III, and what each rank past I adds (max hull, weapon damage).</summary>
+        public List<int> RankFights = new List<int> { 4, 8 };
+        public int RankHull = 2, RankDamage = 1;
         /// <summary>Percent of missing hull every ship gets back in the gate yards between sectors.</summary>
         public int SectorRepairPercent = 60;
         /// <summary>Failing an Edict: Ordinals taken for the audit, and an Inquisitor comes aboard (a junk card).</summary>
