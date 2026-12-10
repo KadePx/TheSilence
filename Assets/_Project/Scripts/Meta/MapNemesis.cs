@@ -187,7 +187,7 @@ namespace Silence.Meta
             float Step() => Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
             float Steps(float k, int n) => Mathf.Ceil(Mathf.Clamp01(k) * n) / n;
 
-            var plate = d.GetComponent<CanvasGroup>() ?? d.gameObject.AddComponent<CanvasGroup>();
+            var plate = d.TryGetComponent<CanvasGroup>(out var cg) ? cg : d.gameObject.AddComponent<CanvasGroup>(); // not ??: Unity's missing component is not null
             Vector2 home = d.anchoredPosition;
             float dimTo = dim != null ? dim.color.a : 0f;
             var faceCol = portrait.color;

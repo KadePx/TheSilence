@@ -337,7 +337,7 @@ namespace Silence.View
         {
             if (g == null) return;
             g.raycastTarget = true;
-            var src = g.GetComponent<TipSource>() ?? g.gameObject.AddComponent<TipSource>();
+            var src = g.TryGetComponent<TipSource>(out var have) ? have : g.gameObject.AddComponent<TipSource>();
             src.Title = title;
             src.Body = body;
             src.Colour = colour;

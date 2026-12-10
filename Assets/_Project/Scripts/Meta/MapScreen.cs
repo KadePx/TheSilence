@@ -31,8 +31,8 @@ namespace Silence.Meta
 
         void Awake()
         {
-            content = Game.Content;
             run = Game.Run ?? Game.EnsureRun();
+            content = Game.Content; // after the run: the save says which faction's content
             Music.Play("music_map");
             Gloss.Rival = content.Faction.RivalName;
             Gloss.Crew = content.Faction.CrewName;
