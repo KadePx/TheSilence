@@ -112,7 +112,7 @@ namespace Silence.Core.Open
             {
                 if (w.Missile) continue;
                 foreach (var t in b.Ships)
-                    if (t.Alive && t.Side != ship.Side && !t.IsCraft && b.Check(at, heading, w, t) == Shot.Clear) { shots += 600 + w.Damage * 10; break; }
+                    if (t.Alive && t.Side != ship.Side && !t.IsCraft && b.Check(at, heading, w, t, -OpenBattle.Jam(ship)) == Shot.Clear) { shots += 600 + w.Damage * 10; break; }
             }
             if (shots > 0) score += shots;
             else if (b.Clear(at, target.Pos)) score += 200;
@@ -459,7 +459,7 @@ namespace Silence.Core.Open
             {
                 if (c.Kind != OpenKind.Fire || c.Weapon.Missile) continue; // missiles fly from any heading
                 foreach (var t in b.Ships)
-                    if (t.Alive && t.Side != src.Side && b.Check(at, heading, c.Weapon, t) == Shot.Clear) { n++; break; }
+                    if (t.Alive && t.Side != src.Side && b.Check(at, heading, c.Weapon, t, -OpenBattle.Jam(src)) == Shot.Clear) { n++; break; }
             }
             return n;
         }

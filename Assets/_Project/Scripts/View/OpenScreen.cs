@@ -961,21 +961,23 @@ namespace Silence.View
                 under.Line(Polar(centre, a, range), Polar(centre, Mathf.Min(to, a + 5f), range), 2f, line);
         }
 
-        void WeaponArcs(Vector2 centre, int heading, int radius, OpenWeapon w, Color col)
+        /// <summary><paramref name="jam"/>: reach the guns have lost to jamming (<see cref="OpenBattle.Jam(OpenShip)"/>).</summary>
+        void WeaponArcs(Vector2 centre, int heading, int radius, OpenWeapon w, Color col, int jam = 0)
         {
+            int reach = Mathf.Max(OpenMath.Span, w.Range - jam);
             if (w.Missile)
             {
                 // a launcher reaches every way: just its range
                 Ring(under, centre, w.Range, new Color(col.r, col.g, col.b, Mathf.Min(1f, col.a * 6f)), 1f, 2);
                 return;
             }
-            if (w.Fore) Wedge(centre, heading - 30, heading + 30, radius, w.Range, col);
+            if (w.Fore) Wedge(centre, heading - 30, heading + 30, radius, reach, col);
             if (w.Sides)
             {
-                Wedge(centre, heading + 30, heading + 150, radius, w.Range, col);
-                Wedge(centre, heading - 150, heading - 30, radius, w.Range, col);
+                Wedge(centre, heading + 30, heading + 150, radius, reach, col);
+                Wedge(centre, heading - 150, heading - 30, radius, reach, col);
             }
-            if (w.Aft) Wedge(centre, heading + 150, heading + 210, radius, w.Range, col);
+            if (w.Aft) Wedge(centre, heading + 150, heading + 210, radius, reach, col);
         }
 
         void Redraw()
@@ -990,12 +992,12 @@ namespace Silence.View
             if (!busy && selected != null && selected.Kind == OpenKind.Fire && !selected.IsOrder)
             {
                 var src = battle.Get(selected.SourceId);
-                WeaponArcs(shown[src.Id].Pos, src.FacingNow, src.Radius, selected.Weapon, new Color(Lit.r, Lit.g, Lit.b, 0.1f));
+                WeaponArcs(shown[src.Id].Pos, src.FacingNow, src.Radius, selected.Weapon, new Color(Lit.r, Lit.g, Lit.b, 0.1f), OpenBattle.Jam(src));
             }
             else if (!busy && selected == null && hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
-                foreach (var w in e.Weapons) WeaponArcs(shown[e.Id].Pos, e.Heading, e.Radius, w, new Color(EnemyCol.r, EnemyCol.g, EnemyCol.b, 0.08f));
+                foreach (var w in e.Weapons) WeaponArcs(shown[e.Id].Pos, e.Heading, e.Radius, w, new Color(EnemyCol.r, EnemyCol.g, EnemyCol.b, 0.08f), OpenBattle.Jam(e));
             }
 
             // Burn and the turn abilities, hovered or picked: where they take the ship, before you commit
@@ -1193,7 +1195,7 @@ namespace Silence.View
                     var ge = g.Pos;
                     foreach (var a in g.Abilities)
                         if (a.Kind == OpenKind.Fire && !a.Weapon.Missile)
-                            WeaponArcs(new Vector2(ge.X, ge.Y), g.Heading, g.Radius, a.Weapon, new Color(ActionCol.r, ActionCol.g, ActionCol.b, 0.05f));
+                            WeaponArcs(new Vector2(ge.X, ge.Y), g.Heading, g.Radius, a.Weapon, new Color(ActionCol.r, ActionCol.g, ActionCol.b, 0.05f), OpenBattle.Jam(g));
                     Callout(Model(shown[g.Id].Pos) + new Vector2(0, -g.Radius * U - 30), "ON GUARD", ActionCol);
                 }
                 foreach (var m in battle.Ships)
@@ -1318,12 +1320,12 @@ namespace Silence.View
                 if (RangesOn)
                     foreach (var a in s.Abilities)
                         if (a.Kind == OpenKind.Fire && a.Weapon != null && !a.Weapon.Missile)
-                            WeaponArcs(to, face, s.Radius, a.Weapon, new Color(Lit.r, Lit.g, Lit.b, 0.08f));
+                            WeaponArcs(to, face, s.Radius, a.Weapon, new Color(Lit.r, Lit.g, Lit.b, 0.08f), OpenBattle.Jam(s));
             }
             float spans = (to - c).magnitude / 1000f;
             string how = dragMove != null ? "RELEASE" : "CLICK, OR DRAG TO FACE";
             Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 22f), mined ? $"MOVE {spans:0.#} SPANS  -  SETS OFF A MINE"
-                : stop != Stop.None ? (stop == Stop.Wreck ? "WRECKAGE IN THE WAY" : stop == Stop.Edge ? "OFF THE FIELD" : stop == Stop.Ship ? "AN ENEMY IN THE WAY" : "ONE OF YOURS IS THERE")
+                : stop != Stop.None ? (stop == Stop.Wreck ? "WRECKAGE IN THE WAY" : stop == Stop.Edge ? "OFF THE FIELD" : stop == Stop.Ship ? "AN ENEMY IN THE WAY" : stop == Stop.Tether ? "TETHERED: NO FURTHER" : "ONE OF YOURS IS THERE")
                 : burn ? $"{(burnsNeeded > 1 ? $"BURN x{burnsNeeded}" : "BURN")} AND MOVE {spans:0.#} SPANS  -  {how}" : $"MOVE {spans:0.#} SPANS  -  {how}", col);
         }
 
@@ -1467,6 +1469,10 @@ namespace Silence.View
             if (ship.Corroded > 0) list.Add(("st_acid", ship.Corroded.ToString(), AcidCol, $"Corroded {ship.Corroded}"));
             if (ship.Hushed > 0) list.Add(("st_hush", ship.Hushed.ToString(), HushCol, "Hushed"));
             if (ship.Snared > 0) list.Add(("st_snare", "", AcidCol, "Snared"));
+            // no icons of their own yet: the snare's for a line that holds, the hush's for what takes control away
+            if (ship.Tethered > 0) list.Add(("st_snare", ship.Tethered.ToString(), Skin.Bad, $"Tethered {ship.Tethered}"));
+            if (ship.Jammed > 0) list.Add(("st_hush", ship.Jammed.ToString(), HushCol, $"Jammed {ship.Jammed}"));
+            if (ship.Silenced > 0) list.Add(("st_hush", "", HushCol, "Silenced"));
             string sides = "", names = "";
             for (int a = 0; a < 4; a++)
             {
@@ -2836,7 +2842,7 @@ namespace Silence.View
         }
 
         /// <summary>Did the course run into something? (Holding short of a friend costs nothing.)</summary>
-        static bool Crash(Stop stop) => stop != Stop.None && stop != Stop.Held;
+        static bool Crash(Stop stop) => stop != Stop.None && stop != Stop.Held && stop != Stop.Tether;
 
         /// <summary>A ship still to act this turn: alive, yours, with actions left, not on guard, not marked Done, and with something it can do.</summary>
         bool Waiting(OpenShip s)

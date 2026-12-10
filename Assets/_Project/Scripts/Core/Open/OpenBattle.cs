@@ -17,8 +17,8 @@ namespace Silence.Core.Open
     /// <summary>What an ability or order is aimed at.</summary>
     public enum OpenTarget { None, Enemy, Ally }
 
-    /// <summary>What stopped a ship that was moving. Held: nothing it hit, but a friend (or a craft) sits where it would have ended.</summary>
-    public enum Stop { None, Edge, Wreck, Ship, Held }
+    /// <summary>What stopped a ship that was moving. Held: nothing it hit, but a friend (or a craft) sits where it would have ended. Tether: a line holds it back.</summary>
+    public enum Stop { None, Edge, Wreck, Ship, Held, Tether }
 
     /// <summary>
     /// What a weapon's shot is made of. Kinetic: shields, then armor, then hull. Lance: armor does nothing to it.
@@ -119,6 +119,15 @@ namespace Silence.Core.Open
         public int Hushed;
         /// <summary>Snared by a tendril: on its next turn it moves at most half its ring.</summary>
         public int Snared;
+        /// <summary>
+        /// Tethered: for this many of its turns it cannot end a move further than <see cref="TetherLength"/> from the
+        /// ship that holds it (<see cref="TetheredBy"/>), unless the move brings it nearer. The line parts if that ship dies.
+        /// </summary>
+        public int Tethered, TetheredBy = -1, TetherLength;
+        /// <summary>Jammed: its guns reach 3 spans less for each stack (missiles are not guns). Drops by 1 at the end of each of its turns.</summary>
+        public int Jammed;
+        /// <summary>Silenced: for this many of its turns a ship of yours can only move and fire; while your flagship is Silenced the fleet gives no orders.</summary>
+        public int Silenced;
         /// <summary>A Chorus Cantor: its side's ships within this reach are in synapse (+1 damage, regrow 1 hull a turn). 0: none.</summary>
         public int SynapseReach;
         /// <summary>Feral this turn: a Chorus ship that began it outside synapse. It has an action more, but its guns fire at the nearest enemy they can hit.</summary>
@@ -345,6 +354,8 @@ namespace Silence.Core.Open
         /// <summary>Half the size of the field. Nothing may leave it.</summary>
         public int HalfWidth = 36000, HalfHeight = 22000;
         const int StepSize = 100;
+        /// <summary>What each stack of Jammed takes off a gun's reach, and what a ship shoved into a rock takes.</summary>
+        public const int JamReach = 3 * OpenMath.Span, ShoveRockDamage = 2;
 
         public readonly Pcg32 Rng;
         public readonly List<OpenShip> Ships = new List<OpenShip>();
@@ -550,7 +561,10 @@ namespace Silence.Core.Open
         public Shot Check(OpenShip from, OpenWeapon weapon, OpenShip target) => Check(from.Pos, from.Heading, weapon, target, Steady(from));
 
         /// <summary>Extra reach for a ship that has not moved this turn (an enemy: in its last move): steady guns.</summary>
-        public int Steady(OpenShip ship) => Momentum && ship.MovedThisTurn == 0 && !ship.IsCraft ? SteadyReach + (ship.Side == OpenSide.Player ? Perks.SteadyReach : 0) : 0;
+        public int Steady(OpenShip ship) => (Momentum && ship.MovedThisTurn == 0 && !ship.IsCraft ? SteadyReach + (ship.Side == OpenSide.Player ? Perks.SteadyReach : 0) : 0) - Jam(ship);
+
+        /// <summary>Reach a Jammed ship's guns lose: <see cref="JamReach"/> for each stack.</summary>
+        public static int Jam(OpenShip ship) => ship.Jammed * JamReach;
 
         /// <summary>Which band a shot falls in: +1 inside a third of the gun's range, -1 past two thirds, else 0.</summary>
         public static int BandOf(OpenWeapon weapon, Vec from, OpenShip target)
@@ -571,7 +585,7 @@ namespace Silence.Core.Open
         {
             if (weapon.Missile) return OpenMath.Dist(pos, target.Pos) - target.Radius > weapon.Range ? Shot.OutOfRange : Shot.Clear;
             if (!weapon.Bears(OpenMath.ArcOf(pos, heading, target.Pos))) return Shot.OutOfArc;
-            if (OpenMath.Dist(pos, target.Pos) - target.Radius > Reach(weapon, pos, target.Pos) + steady) return Shot.OutOfRange;
+            if (OpenMath.Dist(pos, target.Pos) - target.Radius > Math.Max(OpenMath.Span, Reach(weapon, pos, target.Pos) + steady)) return Shot.OutOfRange; // jammed guns still reach a span
             return Clear(pos, target.Pos) ? Shot.Clear : Shot.Blocked;
         }
 
@@ -749,7 +763,8 @@ namespace Silence.Core.Open
                 return ship.MoveLeft <= 0 ? $"{ship.Name} has moved as far as it can this turn." : $"{ship.Name} can move {ship.MoveLeft / 1000.0:0.#} more spans this turn.";
             var stop = PathTo(ship, ship.Pos, to);
             if (stop != Stop.None)
-                return stop == Stop.Edge ? "That is off the field." : stop == Stop.Wreck ? "Wreckage is in the way." : stop == Stop.Ship ? "An enemy ship is in the way." : "Another of your ships is there.";
+                return stop == Stop.Edge ? "That is off the field." : stop == Stop.Wreck ? "Wreckage is in the way." : stop == Stop.Ship ? "An enemy ship is in the way."
+                    : stop == Stop.Tether ? $"{ship.Name} is Tethered to the {Get(ship.TetheredBy).Name}: it cannot move further from it." : "Another of your ships is there.";
             var from = ship.Pos;
             ship.Pos = to;
             ship.MoveLeft -= dist;
@@ -790,7 +805,93 @@ namespace Silence.Core.Open
                 var stop = Blocked(ship, OpenMath.Toward(from, to, d));
                 if (stop != Stop.None) return stop;
             }
-            return Crowded(ship, to, null) ? Stop.Held : Stop.None;
+            return Crowded(ship, to, null) ? Stop.Held : TetherHolds(ship, from, to) ? Stop.Tether : Stop.None;
+        }
+
+        /// <summary>Would a tether stop this move? Only one that ends past the line's length and further from the holder than it began.</summary>
+        public bool TetherHolds(OpenShip ship, Vec from, Vec to)
+        {
+            var by = ship.Tethered > 0 ? Get(ship.TetheredBy) : null;
+            if (by == null || !by.Alive) return false;
+            int d = OpenMath.Dist(to, by.Pos);
+            return d > ship.TetherLength && d > OpenMath.Dist(from, by.Pos);
+        }
+
+        /// <summary>
+        /// Tether a ship to another for some of its turns: the line is as long as they are apart now plus a span for
+        /// each turn. A longer hold replaces a shorter one.
+        /// </summary>
+        public void Tether(OpenShip by, OpenShip target, int turns)
+        {
+            if (by == null || target == null || !target.Alive || target.IsCraft || turns <= 0 || (target.Tethered >= turns && Get(target.TetheredBy)?.Alive == true)) return;
+            target.Tethered = turns;
+            target.TetheredBy = by.Id;
+            target.TetherLength = OpenMath.Dist(by.Pos, target.Pos) + turns * OpenMath.Span;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = by.Id, Amount = turns, Text = $"TETHERED {turns}" });
+            Replan(target);
+        }
+
+        /// <summary>Jam a ship's guns: each stack takes <see cref="JamReach"/> off their reach. More jamming adds to it.</summary>
+        public void Jam(OpenShip target, int stacks)
+        {
+            if (target == null || !target.Alive || target.IsCraft || stacks <= 0) return;
+            target.Jammed += stacks;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Jammed, Text = $"JAMMED {target.Jammed}" });
+        }
+
+        /// <summary>Silence a ship for some of its turns: it can only move and fire. The longer of two silences stands.</summary>
+        public void Silence(OpenShip target, int turns)
+        {
+            if (target == null || !target.Alive || target.IsCraft || turns <= target.Silenced) return;
+            target.Silenced = turns;
+            target.Guarding = false;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = turns, Text = "SILENCED" });
+        }
+
+        /// <summary>
+        /// Shove a ship straight away from a point (or toward it: <paramref name="pull"/>), at once and whatever it has
+        /// left to move. It stops short of the edge, a rock or a ship in its way; shoved into a rock it takes
+        /// <see cref="ShoveRockDamage"/>, through shields and armor. A pull stops short of the point. Returns how far it went.
+        /// </summary>
+        public int Shove(Vec from, OpenShip target, int distance, bool pull = false)
+        {
+            if (target == null || !target.Alive || target.IsCraft || distance <= 0 || from == target.Pos) return 0;
+            if (pull) distance = Math.Min(distance, Math.Max(0, OpenMath.Dist(from, target.Pos) - target.Radius - OpenMath.Span));
+            if (distance <= 0) return 0;
+            var start = target.Pos;
+            int apart = OpenMath.Dist(from, start);
+            int sign = pull ? -1 : 1;
+            var end = new Vec(start.X + (int)((long)(start.X - from.X) * sign * distance / apart), start.Y + (int)((long)(start.Y - from.Y) * sign * distance / apart));
+            // step by step along the line: it stops at the first thing in its way, and may pass a friend but not rest on one
+            var to = start;
+            var stop = Stop.None;
+            for (int d = Math.Min(StepSize, distance); d > 0; d = d == distance ? 0 : Math.Min(d + StepSize, distance))
+            {
+                var next = OpenMath.Toward(start, end, d);
+                stop = Blocked(target, next);
+                // a shoved ship does not slip past its own side as a ship under way does: any ship stops it (craft get out of the way)
+                if (stop == Stop.None && Ships.Exists(o => o != target && o.Alive && !o.IsCraft && OpenMath.Dist(next, o.Pos) < target.Radius + o.Radius)) stop = Stop.Ship;
+                if (stop != Stop.None) break;
+                if (!Crowded(target, next, null)) to = next;
+            }
+            target.Pos = to;
+            if (to != start) Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = target.Id, TargetId = -1, From = start, To = to, Path = new[] { start, to }, Text = "SHOVED" });
+            if (to != start) CheckMines(target, start, to);
+            if (target.Alive && stop == Stop.Wreck)
+            {
+                int damage = Math.Min(target.Hull, ShoveRockDamage);
+                target.Hull -= damage;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Collision, ShipId = target.Id, TargetId = -1, Amount = damage, Text = "a rock" });
+                if (!target.Alive) Destroy(target);
+            }
+            if (target.Alive) Replan(target);
+            return OpenMath.Dist(start, to);
+        }
+
+        /// <summary>An enemy that was shoved or tethered in your turn declares its move afresh, so what you see is what it will do.</summary>
+        void Replan(OpenShip s)
+        {
+            if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft && Outcome == OpenOutcome.Ongoing && Turn > 0) OpenAi.PlanMove(this, s);
         }
 
         /// <summary>
@@ -816,6 +917,8 @@ namespace Silence.Core.Open
         {
             if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
             if (!Orders.Contains(card)) return "Not one of the fleet's orders.";
+            var flag = Flag();
+            if (flag != null && flag.Silenced > 0) return $"{flag.Name} is Silenced: the fleet gives no orders this turn.";
             if (card.Wait > 0) return card.Wait == 1 && card.Cooldown == 0 ? $"{card.Name} has been given this turn." : $"{card.Name} is ready in {card.Wait} turn{(card.Wait > 1 ? "s" : "")}.";
             if (CostOf(card) > Command) return "Not enough command.";
             return null;
@@ -826,6 +929,7 @@ namespace Silence.Core.Open
         {
             if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
             if (ship == null || !ship.Alive || ship.Side != OpenSide.Player || !ship.Abilities.Contains(ability)) return "Not that ship's.";
+            if (ship.Silenced > 0 && ability.Kind != OpenKind.Fire) return $"{ship.Name} is Silenced: it can only move and fire this turn.";
             if (ability.Wait > 0)
                 return ability.Wait == 1 && ability.Cooldown == 0 ? $"{ability.Name} has {(ability.Kind == OpenKind.Fire ? "fired" : "been used")} this turn." : $"{ability.Name} is ready in {ability.Wait} turn{(ability.Wait > 1 ? "s" : "")}.";
             if (ship.AP < Math.Max(1, ability.Cost) && ability.Kind == OpenKind.Guard) return $"{ship.Name} has no actions left.";
@@ -1066,6 +1170,7 @@ namespace Silence.Core.Open
             if (Outcome != OpenOutcome.Ongoing) return;
             CheckHeat();
             if (CheckOver()) return;
+            foreach (var s in Live(OpenSide.Player)) WearOff(s);
             // your ships moved when you clicked; nothing of yours drifts
             FlyCraft(OpenSide.Player);
             if (CheckOver()) return;
@@ -1105,6 +1210,7 @@ namespace Silence.Core.Open
                     }
                     else facings.Add((s, OpenAi.Manoeuvre(this, s)));
                     s.Snared = 0;
+                    WearOff(s);
                 }
             foreach (var (s, heading) in facings) SetHeading(s, heading);
             foreach (var s in Ships)
@@ -1311,6 +1417,14 @@ namespace Silence.Core.Open
             s.Snared = 1;
             if (s.IntentMoves && OpenMath.Dist(s.Pos, s.IntentPos) > MoveRange(s)) s.IntentPos = OpenMath.Toward(s.Pos, s.IntentPos, MoveRange(s));
             Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = 1, Text = "SNARED" });
+        }
+
+        /// <summary>The end of a ship's own turn: a tether, a jam and a silence each have a turn less to run.</summary>
+        void WearOff(OpenShip s)
+        {
+            if (s.Tethered > 0 && --s.Tethered == 0) s.TetheredBy = -1;
+            if (s.Jammed > 0) s.Jammed--;
+            if (s.Silenced > 0) s.Silenced--;
         }
 
         void Statuses(OpenShip s)
