@@ -173,6 +173,28 @@ namespace Silence.Core.Open
         /// <summary>Point Defence: each time the enemy's salvoes fly, it shoots down the first that ends its flight within this far of the ship. 0: none.</summary>
         public int PointDefence;
         public bool PointDefenceUsed;
+        /// <summary>Reactive Armor: the first hit on each side each turn does this much less. <see cref="ReactiveUsed"/>: the sides it has gone off on.</summary>
+        public int Reactive;
+        public bool[] ReactiveUsed = new bool[4];
+        /// <summary>Ablative Plating: hull bolted on for this fight only, lost first. What is left of it does not go home with the ship.</summary>
+        public int Ablative;
+        /// <summary>Heat Sink: its Vent clears this much more, and it shrugs off this many thermal hits.</summary>
+        public int VentBonus, ThermalWard;
+        /// <summary>Shield Capacitor: shields charge this far past their maximum on every side.</summary>
+        public int ShieldOver;
+        /// <summary>Damage Control: at the start of each of its turns it puts out its fire, or else closes a breach, or else scrubs 1 Corroded.</summary>
+        public bool DamageControl;
+        /// <summary>Targeting Computer: no long-range penalty on its guns, and this much more at point blank.</summary>
+        public bool NoLongPenalty;
+        public int PointBlankMore;
+        /// <summary>Jammer: guns further off than this cannot target it, and seekers aimed at it fly as plain missiles. 0: none.</summary>
+        public int JammerRange;
+        /// <summary>Cold Running: at 0 Heat nothing can target it from further off than this. 0: none.</summary>
+        public int ColdRange;
+        /// <summary>Command Relay: +1 command on a turn that begins with it within this far of the flagship (always, on the flagship). 0: none.</summary>
+        public int RelayReach;
+        /// <summary>Magazine: its missile and mine launchers rest a turn less.</summary>
+        public bool Magazine;
         /// <summary>Silenced: for this many of its turns a ship of yours can only move and fire; while your flagship is Silenced the fleet gives no orders.</summary>
         public int Silenced;
         /// <summary>A Chorus Cantor: its side's ships within this reach are in synapse (+1 damage, regrow 1 hull a turn). 0: none.</summary>
@@ -610,11 +632,31 @@ namespace Silence.Core.Open
             switch (system.Passive)
             {
                 case "point_defence": ship.PointDefence = Math.Max(ship.PointDefence, system.Reach); break;
+                case "reactive_armor": ship.Reactive = Math.Max(ship.Reactive, system.Amount); break;
+                case "ablative_plating": ship.Ablative += system.Amount; ship.MaxHull += system.Amount; ship.Hull += system.Amount; break;
+                case "heat_sink": ship.VentBonus += system.Amount; ship.ThermalWard += 1; break;
+                case "shield_capacitor": ship.ShieldOver = Math.Max(ship.ShieldOver, system.Amount); break;
+                case "damage_control": ship.DamageControl = true; break;
+                case "targeting_computer": ship.NoLongPenalty = true; ship.PointBlankMore += system.Amount; break;
+                case "jammer": ship.JammerRange = system.Reach; break;
+                case "cold_running": ship.ColdRange = system.Reach; break;
+                case "command_relay": ship.RelayReach = Math.Max(ship.RelayReach, system.Reach); break;
+                case "magazine": ship.Magazine = true; break;
+                case "hangar_extension": HangarBonus += system.Amount; break;
             }
         }
 
+        /// <summary>Craft a Hangar Extension adds to the bay for this fight (added when the battle starts; they do not go home).</summary>
+        public int HangarBonus;
+
         public void Start()
         {
+            if (Hangar >= 0) Hangar += HangarBonus;
+            // a magazine: every missile and mine launcher aboard rests a turn less
+            foreach (var s in Ships)
+                if (s.Magazine)
+                    foreach (var a in s.Abilities)
+                        if (a.Cooldown > 0 && a.Weapon != null && (a.Weapon.Missile || a.Kind == OpenKind.Mine)) a.Cooldown--;
             BeginPlayerTurn();
         }
 
@@ -654,6 +696,10 @@ namespace Silence.Core.Open
 
         public Shot Check(Vec pos, int heading, OpenWeapon weapon, OpenShip target, int steady = 0)
         {
+            // a jammer hides it from guns far off; a cold ship from everything far off
+            int off = OpenMath.Dist(pos, target.Pos) - target.Radius;
+            if (target.JammerRange > 0 && !weapon.Missile && off > target.JammerRange) return Shot.OutOfRange;
+            if (target.ColdRange > 0 && target.Heat == 0 && off > target.ColdRange) return Shot.OutOfRange;
             if (weapon.Missile) return OpenMath.Dist(pos, target.Pos) - target.Radius > weapon.Range ? Shot.OutOfRange : Shot.Clear;
             if (!weapon.Bears(OpenMath.ArcOf(pos, heading, target.Pos))) return Shot.OutOfArc;
             if (OpenMath.Dist(pos, target.Pos) - target.Radius > Math.Max(OpenMath.Span, Reach(weapon, pos, target.Pos) + steady)) return Shot.OutOfRange; // jammed guns still reach a span
@@ -1057,7 +1103,7 @@ namespace Silence.Core.Open
             ship.AP -= ability.Kind == OpenKind.Guard ? ship.AP : ability.Cost;
             ship.Heat += ability.Heat;
             if (ability.Cooldown > 0) ability.Wait = ability.Cooldown + 1;
-            else if (ability.Kind == OpenKind.Fire || ability.Kind == OpenKind.Turn) ability.Wait = 1; // each weapon fires, and each turn ability turns, once a turn
+            else if (ability.Kind == OpenKind.Fire || ability.Kind == OpenKind.Turn || (ability.Kind == OpenKind.Burn && ability.Cost == 0)) ability.Wait = 1; // each weapon fires, and each turn ability turns, once a turn
             Apply(ability, ship, choice);
             CheckOver();
             return null;
@@ -1149,7 +1195,7 @@ namespace Silence.Core.Open
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Shields, ShipId = src.Id, TargetId = -1, Amount = card.Amount });
                     break;
                 case OpenKind.Vent:
-                    int vented = Math.Min(src.Heat, card.Amount);
+                    int vented = Math.Min(src.Heat, card.Amount + src.VentBonus);
                     src.Heat -= vented;
                     src.Burning = 0; // venting puts a fire out
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Vented, ShipId = src.Id, TargetId = -1, Amount = vented });
@@ -1264,6 +1310,7 @@ namespace Silence.Core.Open
                 var s = Ships[i];
                 if (!s.Alive || s.Side != OpenSide.Enemy || s.IsCraft) continue;
                 Regen(s);
+                TurnStartSystems(s);
                 Statuses(s);
                 if (CheckOver()) return;
                 if (!s.Alive || s.StunnedThroughTurn >= Turn) continue;
@@ -1319,6 +1366,9 @@ namespace Silence.Core.Open
             }
             Turn++;
             Command = MaxCommand + (Turn == 1 ? FirstTurnCommand : 0);
+            var relayFlag = Flag();
+            foreach (var s in Live(OpenSide.Player))
+                if (s.RelayReach > 0 && !s.IsCraft && relayFlag != null && (s == relayFlag || OpenMath.Dist(s.Pos, relayFlag.Pos) <= s.RelayReach)) Command++;
             foreach (var o in Orders)
                 if (o.Wait > 0) o.Wait--;
             Spores();
@@ -1334,6 +1384,7 @@ namespace Silence.Core.Open
                 // Shields come back on every arc; a Ring Shield's extra does not last.
                 Regen(s);
                 bool ionised = s.Ionised > 0;
+                TurnStartSystems(s);
                 Statuses(s);
                 if (!s.Alive) continue;
                 s.MovedThisTurn = 0;
@@ -1472,8 +1523,9 @@ namespace Silence.Core.Open
         {
             for (int i = 0; i < 4; i++)
             {
-                if (s.ShieldArcs[i] > s.MaxShields) s.ShieldArcs[i] = s.MaxShields;
-                else if (!NoShieldRegen && s.Ionised == 0) s.ShieldArcs[i] = Math.Min(s.MaxShields, s.ShieldArcs[i] + s.ShieldRegen);
+                int cap = s.MaxShields + s.ShieldOver;
+                if (s.ShieldArcs[i] > cap) s.ShieldArcs[i] = cap;
+                else if (!NoShieldRegen && s.Ionised == 0) s.ShieldArcs[i] = Math.Min(cap, s.ShieldArcs[i] + s.ShieldRegen);
             }
         }
 
@@ -1529,6 +1581,18 @@ namespace Silence.Core.Open
             foreach (var w in s.Weapons)
                 if (w.Disabled > 0) w.Disabled--;
             if (s.Silenced > 0) s.Silenced--;
+        }
+
+        /// <summary>What a ship's systems do as its turn begins: reactive plates reset, and damage control sees to one thing.</summary>
+        void TurnStartSystems(OpenShip s)
+        {
+            for (int i = 0; i < 4; i++) s.ReactiveUsed[i] = false;
+            if (!s.DamageControl) return;
+            string did = null;
+            if (s.Burning > 0) { s.Burning = 0; did = "FIRE OUT"; }
+            else if (Array.IndexOf(s.Breached, true) >= 0) { s.Breached[Array.IndexOf(s.Breached, true)] = false; did = "BREACH CLOSED"; }
+            else if (s.Corroded > 0) { s.Corroded--; did = "PLATING SCRUBBED"; }
+            if (did != null) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Text = "DAMAGE CONTROL  " + did });
         }
 
         void Statuses(OpenShip s)
@@ -1731,7 +1795,12 @@ namespace Silence.Core.Open
                 t.Breached[arc] = true;
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED" });
             }
-            if (w.HeatDealt > 0)
+            if (w.HeatDealt > 0 && t.ThermalWard > 0)
+            {
+                t.ThermalWard--;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Text = "HEAT SINK HOLDS" });
+            }
+            else if (w.HeatDealt > 0)
             {
                 t.Heat += w.HeatDealt;
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = t.Heat, Text = t.HeatCap > 0 ? $"+{w.HeatDealt} HEAT  {t.Heat}/{t.HeatCap}" : $"+{w.HeatDealt} HEAT" });
@@ -1776,8 +1845,8 @@ namespace Silence.Core.Open
             if (RangeBands && weapon != null)
             {
                 r.Band = BandOf(weapon, fromPos, target);
-                bool steadyLance = mine && Perks.LanceNoLong && weapon.Type == OpenDamage.Lance;
-                damage += r.Band > 0 ? PointBlankBonus + (mine ? Perks.PointBlank : 0) : r.Band < 0 && !steadyLance ? -LongPenalty : 0;
+                bool steadyLance = (mine && Perks.LanceNoLong && weapon.Type == OpenDamage.Lance) || (shooter != null && shooter.NoLongPenalty);
+                damage += r.Band > 0 ? PointBlankBonus + (mine ? Perks.PointBlank : 0) + (shooter != null ? shooter.PointBlankMore : 0) : r.Band < 0 && !steadyLance ? -LongPenalty : 0;
             }
             if (FocusFire && target.HitsTaken > 0)
             {
@@ -1790,6 +1859,7 @@ namespace Silence.Core.Open
             if (mine && target.Ionised > 0) damage += Perks.IonisedBonus;
             if (shooter != null && shooter.Side == OpenSide.Enemy && shooter.Ionised > 0) damage -= 1;
             if (source == "lance") damage -= target.LanceWard;
+            if (target.Reactive > 0 && !target.ReactiveUsed[arc] && damage > 0 && (weapon == null || !weapon.NoDamage)) damage -= target.Reactive;
             damage = Math.Max(0, damage);
             if (weapon != null && weapon.NoDamage) { r.Band = 0; r.Focus = 0; return r; }
             if (weapon != null && weapon.Type == OpenDamage.Ion)
@@ -1818,6 +1888,8 @@ namespace Silence.Core.Open
             int absorbed = r.Absorbed, armored = r.Armored, hull = r.Hull;
             target.ShieldArcs[(int)arc] -= absorbed;
             target.Hull -= hull;
+            target.Ablative = Math.Max(0, target.Ablative - hull);
+            if (target.Reactive > 0 && damage > 0 && (weapon == null || !weapon.NoDamage)) target.ReactiveUsed[(int)arc] = true;
             target.HitsTaken++;
             if (target.Marked > 0) target.Marked--;
             if (target.IsCommander && hull > 0)
@@ -2011,7 +2083,7 @@ namespace Silence.Core.Open
             {
                 if (!m.Alive || m.Side != side || m.Mine) continue;
                 var t = Get(m.TargetId);
-                bool seeker = m.Weapon != null && m.Weapon.Seeker;
+                bool seeker = m.Weapon != null && m.Weapon.Seeker && (t == null || t.JammerRange == 0);
                 var lure = t != null && t.Alive ? DecoyFor(t) : null;
                 if (lure != null)
                 {

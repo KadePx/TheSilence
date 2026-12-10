@@ -167,8 +167,8 @@
   "sectors": 2,
   "sectorHullPercent": 0,
   "sectorDamage": 0,
-  "fieldEnemyDamagePercent": 145,
-  "fieldEnemyHullPercent": 130,
+  "fieldEnemyDamagePercent": 155,
+  "fieldEnemyHullPercent": 138,
   "sectorRepairPercent": 100,
   "fleetCaps": [
    3,
@@ -953,6 +953,97 @@
    "requiresModule": "",
    "weight": 6,
    "price": 45
+  },
+  {
+   "card": "reactive_armor",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 45
+  },
+  {
+   "card": "ablative_plating",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 40
+  },
+  {
+   "card": "afterburners",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 40
+  },
+  {
+   "card": "heat_sink",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 4,
+   "price": 40
+  },
+  {
+   "card": "shield_capacitor",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 45
+  },
+  {
+   "card": "damage_control",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 45
+  },
+  {
+   "card": "targeting_computer",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 50
+  },
+  {
+   "card": "jammer",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 4,
+   "price": 45
+  },
+  {
+   "card": "cold_running",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 3,
+   "price": 40
+  },
+  {
+   "card": "command_relay",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 4,
+   "price": 50
+  },
+  {
+   "card": "magazine",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 4,
+   "price": 40
+  },
+  {
+   "card": "hangar_extension",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 4,
+   "price": 40
+  },
+  {
+   "card": "tractor_projector",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 4,
+   "price": 40
   }
  ],
  "officers": [

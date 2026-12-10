@@ -273,12 +273,13 @@ namespace Silence.Core.Run
                 Outcome = b.Outcome == OpenOutcome.Victory ? BattleOutcome.Victory : b.Outcome == OpenOutcome.Defeat ? BattleOutcome.Defeat : BattleOutcome.Withdrawal,
                 Turns = b.Turn,
                 Ordinals = b.Ordinals >= 0 ? b.Ordinals : r.Ordinals,
-                Darts = b.Hangar >= 0 ? b.Hangar + b.CraftOut(OpenSide.Player) : -1,
+                // craft a Hangar Extension added are the first lost and never go home
+                Darts = b.Hangar >= 0 ? (b.HangarBonus > 0 ? Math.Min(r.Darts, b.Hangar + b.CraftOut(OpenSide.Player)) : b.Hangar + b.CraftOut(OpenSide.Player)) : -1,
                 OrdinalsExpended = b.OrdinalsExpended,
                 Hull = Enumerable.Repeat(-1, r.Ships.Count).ToArray(),
             };
             foreach (var s in b.Ships)
-                if (s.Side == OpenSide.Player && s.Slot >= 0 && s.Slot < res.Hull.Length) res.Hull[s.Slot] = Math.Max(0, s.Hull);
+                if (s.Side == OpenSide.Player && s.Slot >= 0 && s.Slot < res.Hull.Length) res.Hull[s.Slot] = s.Hull <= 0 ? 0 : Math.Max(1, s.Hull - s.Ablative); // ablative plating stays in the yard
             // junk is never drawn on the field, so a field run collects none: res.Junk stays empty
             var flag = b.Ships.Find(s => s.Side == OpenSide.Player && s.Slot == RunRules.FlagshipIndex);
             res.RareKills = b.Ships.Count(s => s.Side == OpenSide.Enemy && s.Rare && s.Hull <= 0 && !s.Escaped);
@@ -556,7 +557,7 @@ namespace Silence.Core.Run
                 case OpenKind.Brace: return $"+{a.Amount} armor on every side until your next turn.{heat}{rest}";
                 case OpenKind.Repair: return $"Mend {a.Amount} hull on this ship and every ship of yours within {a.Reach / 1000} spans, and put out their fires and close their breaches.{heat}{rest}";
                 case OpenKind.Flak: return $"Flak: {a.Amount} dmg to every enemy craft within {a.Reach / 1000} spans, and every enemy salvo and mine there is destroyed.{heat}{rest}";
-                case OpenKind.Burn: return $"Move {a.Amount} spans further this turn.{heat}";
+                case OpenKind.Burn: return $"Move {a.Amount} spans further this turn.{(a.Cost == 0 ? " Free, once a turn." : "")}{heat}";
                 case OpenKind.Mine: return MineText(a);
                 case OpenKind.Hush: return $"Every enemy ship within {a.Reach / 1000} spans is Hushed: it holds still through its next turn.{heat}{rest}";
                 default: return a.Text;

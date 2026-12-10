@@ -82,6 +82,36 @@ namespace Silence.Core.Open
             Text = "Always on. Each enemy turn, shoots down the first enemy missile that ends its flight within 6 spans of this ship.",
         };
 
+        static OpenCard Sys(string id, string art, string name, string text, int amount = 0, int reach = 0) => new OpenCard
+        {
+            Art = art, Name = name, Kind = OpenKind.Passive, Type = CardType.Defense, Passive = id, Amount = amount, Reach = reach, Text = "Always on. " + text,
+        };
+
+        public static OpenCard ReactiveArmor() => Sys("reactive_armor", "brace", "Reactive Armor", "The first hit on each side of this ship each turn does 3 less.", 3);
+        public static OpenCard AblativePlating() => Sys("ablative_plating", "brace", "Ablative Plating", "+8 hull at the start of every fight, lost first. What is left of it is not kept; damage past it is.", 8);
+        public static OpenCard HeatSink() => Sys("heat_sink", "vent_plasma", "Heat Sink", "This ship's Vent clears 3 more Heat, and the first thermal hit on it each fight adds none.", 3);
+        public static OpenCard ShieldCapacitor() => Sys("shield_capacitor", "ring_shield", "Shield Capacitor", "Shields on every side charge up to 2 past their maximum.", 2);
+        public static OpenCard DamageControl() => Sys("damage_control", "patch_crews", "Damage Control", "As each of this ship's turns begins it puts out its fire; if there is none, closes one Breached side; if none, scrubs 1 Corroded.");
+        public static OpenCard TargetingComputer() => Sys("targeting_computer", "waymind_targeting", "Targeting Computer", "This ship's guns lose nothing at long range and do 1 more at point blank.", 1);
+        public static OpenCard Jammer() => Sys("jammer", "scry_the_void", "Jammer", "Guns more than 12 spans away cannot target this ship, and seekers aimed at it fly as plain missiles: wrecks stop them.", 0, 12 * S);
+        public static OpenCard ColdRunning() => Sys("cold_running", "cold_discipline", "Cold Running", "While this ship has 0 Heat, nothing more than 15 spans away can target it.", 0, 15 * S);
+        public static OpenCard CommandRelay() => Sys("command_relay", "precision_edict", "Command Relay", "+1 command on every turn that begins with this ship within 8 spans of the flagship.", 0, 8 * S);
+        public static OpenCard Magazine() => Sys("magazine", "ripple_salvo", "Magazine", "Every missile and mine launcher on this ship rests a turn less.");
+        public static OpenCard HangarExtension() => Sys("hangar_extension", "launch_darts", "Hangar Extension", "+2 craft in the bay at the start of every fight. They are the first lost and are not kept.", 2);
+
+        public static OpenCard Afterburners() => new OpenCard
+        {
+            Art = "burn", Name = "Afterburners", Kind = OpenKind.Burn, Type = CardType.Maneuver, Cost = 0, Heat = 2, Amount = 3,
+            Text = "Move 3 spans further this turn. Free, once a turn. +2 Heat.",
+        };
+
+        public static OpenCard TractorProjector()
+        {
+            var a = TractorBeam();
+            a.Name = a.Weapon.Name = "Tractor Projector";
+            return a;
+        }
+
         public static OpenCard FeverSpore() => new OpenCard
         {
             Art = "spore_pod", Name = "Fever Spore", Kind = OpenKind.Spores, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy, Amount = 3, Reach = 12 * S, Cooldown = 2, CloudHeat = 1,
@@ -104,6 +134,13 @@ namespace Silence.Core.Open
             new Entry { Id = "boarding_torpedo", Size = "M", Make = BoardingTorpedo }, new Entry { Id = "heavy_torpedo", Size = "M", Make = HeavyTorpedo },
             new Entry { Id = "mine_spread", Size = "M", Make = MineSpread }, new Entry { Id = "decoy_drone", Size = "S", Make = DecoyDrone },
             new Entry { Id = "point_defence", Size = "X", Make = PointDefence },
+            new Entry { Id = "reactive_armor", Size = "X", Make = ReactiveArmor }, new Entry { Id = "ablative_plating", Size = "X", Make = AblativePlating },
+            new Entry { Id = "afterburners", Size = "X", Make = Afterburners }, new Entry { Id = "heat_sink", Size = "X", Make = HeatSink },
+            new Entry { Id = "shield_capacitor", Size = "X", Make = ShieldCapacitor }, new Entry { Id = "damage_control", Size = "X", Make = DamageControl },
+            new Entry { Id = "targeting_computer", Size = "X", Make = TargetingComputer }, new Entry { Id = "jammer", Size = "X", Make = Jammer },
+            new Entry { Id = "cold_running", Size = "X", Make = ColdRunning }, new Entry { Id = "tractor_projector", Size = "X", Make = TractorProjector },
+            new Entry { Id = "command_relay", Size = "X", Make = CommandRelay }, new Entry { Id = "magazine", Size = "X", Make = Magazine },
+            new Entry { Id = "hangar_extension", Size = "X", Make = HangarExtension },
         };
 
         static CardDef[] cards;

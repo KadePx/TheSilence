@@ -678,6 +678,41 @@
    "requiresModule": "",
    "weight": 6,
    "price": 45
+  },
+  {
+   "card": "reactive_armor",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 45
+  },
+  {
+   "card": "ablative_plating",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 40
+  },
+  {
+   "card": "heat_sink",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 4,
+   "price": 40
+  },
+  {
+   "card": "shield_capacitor",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 45
+  },
+  {
+   "card": "damage_control",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 45
   }
  ],
  "officers": [
