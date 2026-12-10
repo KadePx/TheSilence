@@ -79,7 +79,7 @@ namespace Silence.Tests
         {
             Assert.GreaterOrEqual(c.Events.Count, 5, "M2 asks for 5 written events");
             for (int sector = 1; sector <= c.Config.Sectors; sector++)
-                Assert.AreEqual(1, c.Encounters.Count(e => e.Tier == 3 && System.Math.Max(1, e.Sector) == sector), $"one gate fight for sector {sector}");
+                Assert.GreaterOrEqual(c.Encounters.Count(e => e.Tier == 3 && System.Math.Max(1, e.Sector) == sector), 1, $"a gate fight for sector {sector}");
             foreach (int tier in new[] { 0, 1, 2 }) Assert.GreaterOrEqual(c.Encounters.Count(e => e.Tier == tier), 2, $"tier {tier}");
 
             foreach (var e in c.Encounters)

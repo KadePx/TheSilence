@@ -202,6 +202,8 @@ namespace Silence.Core.Run
         public bool Field;
         /// <summary>The Spare Keel relic has brought a lost ship back: it does so once a run.</summary>
         public bool SpareKeelUsed;
+        /// <summary>The last gate fight won (an encounter id), for the ending.</summary>
+        public string LastGate = "";
         public long RngState;
         public long RngIncrement;
 

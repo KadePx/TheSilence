@@ -552,6 +552,13 @@ namespace Silence.Core.Run
         internal static int RelicSum(RunState r, RunContent c, Func<RelicDef, int> value) => r.Relics.Sum(id => value(c.Relic(id)));
 
         /// <summary>Relics this run can still be offered: no commander's trophy, none already held, and one that only works on the open field only in a field run.</summary>
+        /// <summary>The gate fight of this sector as the map has it; null if there is none.</summary>
+        public static EncounterDef Gate(RunState r, RunContent c)
+        {
+            var node = r.Nodes.Find(n => n.Kind == NodeKind.Boss);
+            return node == null ? null : c.Encounters.Find(e => e.Id == node.Encounter);
+        }
+
         /// <summary>Does the fleet hold a relic with this rule of its own?</summary>
         public static bool HasPerk(RunState r, RunContent c, string key) => r.Relics.Any(id => c.Relic(id).Perk == key);
 
@@ -1077,6 +1084,12 @@ namespace Silence.Core.Run
             if (enc.Tier == 3)
             {
                 r.Journal.Add($"{enc.Name}: the gate is open after {b.Turns} turns.");
+                if (enc.Trophy != "" && !r.Relics.Contains(enc.Trophy))
+                {
+                    GainRelic(r, c, enc.Trophy);
+                    r.Journal.Add($"Taken from the wreck: {c.Relic(enc.Trophy).Name}.");
+                }
+                r.LastGate = enc.Id;
                 if (r.Sector < cfg.Sectors) ClearSector(r, c, rng);
                 else End(r, RunResult.Victory);
                 Keep(r, rng);

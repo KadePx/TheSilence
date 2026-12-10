@@ -32,6 +32,8 @@ namespace Silence.Meta
             {
                 var well = Ui.Well(d, "Comms", 40, 116, 272, 272);
                 var fac = content.Faction.SectorInfo(run.Sector);
+                // a boss of its own speaks for itself, not as the sector's gate-holder
+                if (enc.Boss != "") fac = new SectorDef { BossName = enc.BossName, BossShip = enc.BossShip, BossPortrait = enc.BossPortrait, BossHail = enc.BossHail, BossHailEnraged = "" };
                 var portrait = Ui.Art(well.transform, fac.BossPortrait, 8, 8, 2f);
                 if (!portrait.enabled) Ui.Body(well.transform, "NO SIGNAL", 20, 0, 120, 272, 30, TextAlignmentOptions.Center, Skin.Faint);
                 Ui.Stamp(d, fac.BossName, 14, 20, 394, 312, 18, TextAlignmentOptions.Center, Skin.Hex("ffc46a"));
@@ -39,7 +41,7 @@ namespace Silence.Meta
                 textX = 340;
                 textW = w - 380;
                 string hail = fac.BossHail;
-                if (run.VennEnraged) hail += "\n\n" + fac.BossHailEnraged;
+                if (run.VennEnraged && fac.BossHailEnraged != "") hail += "\n\n" + fac.BossHailEnraged;
                 // The same comms well the commanders speak from.
                 float speechH = run.VennEnraged ? 142 : 102;
                 var speech = Ui.Well(d, "Speech", textX, y, textW, speechH);
@@ -390,6 +392,8 @@ namespace Silence.Meta
             {
                 var last = fx.SectorInfo(run.Sector);
                 story = RunRules.ConcordAhead(run) ? (last.WinBehind != "" ? last.WinBehind : fx.WinBehind) : (last.WinAhead != "" ? last.WinAhead : fx.WinAhead);
+                var gate = content.Encounters.Find(e => e.Id == run.LastGate);
+                if (gate != null && gate.Boss != "" && gate.WinAhead != "") story = RunRules.ConcordAhead(run) && gate.WinBehind != "" ? gate.WinBehind : gate.WinAhead;
                 if (run.Nemesis.LastOutcome == NemesisOutcome.Killed && run.Nemesis.Id != "") story += $" {content.Nemesis(run.Nemesis.Id).Name} did not live to see it.";
                 if (RunRules.ChorusAhead(run)) story += " " + fx.WinThirdAhead;
             }

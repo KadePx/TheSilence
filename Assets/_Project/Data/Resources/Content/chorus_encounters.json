@@ -1147,6 +1147,61 @@
    "reinforcements": [],
    "speaker": "Captain Ruth Abara",
    "taunt": "You ate the Open Question. We have come for the receipt."
+  },
+  {
+   "id": "undertow",
+   "name": "The Undertow",
+   "tier": 3,
+   "sector": 2,
+   "scrap": 0,
+   "turnLimit": 45,
+   "intro": "A ring of sodium lights round one dark lens, and two slow ships that do not drift. Everything on the table slides toward it each round. Stay out past 4 spans, and watch for the pulse.",
+   "units": [
+    {
+     "unit": "asc_cruiser",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [
+    {
+     "col": 3,
+     "row": 1,
+     "asteroid": true
+    },
+    {
+     "col": 3,
+     "row": 5,
+     "asteroid": true
+    },
+    {
+     "col": 5,
+     "row": 3,
+     "asteroid": true
+    }
+   ],
+   "scatterAsteroids": 2,
+   "scatterDebris": 0,
+   "reinforcements": [],
+   "speaker": "Abbot Ferrant, Order of the Anchor",
+   "taunt": "Still running your drives. It is all right. Everyone does, at first.",
+   "boss": "undertow",
+   "bossName": "Abbot Ferrant",
+   "bossShip": "Order of the Anchor - The Undertow",
+   "bossPortrait": "",
+   "bossHail": "\"You are falling. Everyone who comes this way is falling; we only keep the count.\"\n\n\"I am Abbot Ferrant, of the Order of the Anchor. Shut down your drives and the Well will set you down gently. Run them, and it will not.\"",
+   "trophy": "anchor_stone",
+   "winAhead": "The lens went dark, and for the first time in a hundred years nothing in the Drift was falling. The monks who lived asked only that someone keep the count. Beyond the gate the broadcast is waiting, and you are the first to hear it.",
+   "winBehind": "The lens went dark, and nothing in the Drift was falling any more. But the gate was already open when you reached it: another fleet went through while the Well held you."
   }
  ]
 }

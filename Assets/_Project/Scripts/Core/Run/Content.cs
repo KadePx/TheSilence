@@ -36,6 +36,14 @@ namespace Silence.Core.Run
         public int TurnLimit;
         /// <summary>Units added when the Concord fleet reached the gate first or Venn is enraged.</summary>
         public List<EncounterUnit> Reinforcements = new List<EncounterUnit>();
+        /// <summary>A boss of its own (<see cref="Open.Bosses"/>) that joins the units on the field; empty for none. The units are its escorts.</summary>
+        public string Boss = "";
+        /// <summary>For a boss: who holds this gate, in place of the sector's own gate-holder.</summary>
+        public string BossName = "", BossShip = "", BossPortrait = "", BossHail = "";
+        /// <summary>A relic taken from it when it is beaten; empty for none.</summary>
+        public string Trophy = "";
+        /// <summary>For a boss that holds the last gate: how the run ends, in place of the sector's own endings.</summary>
+        public string WinAhead = "", WinBehind = "";
     }
 
     public enum OutcomeKind

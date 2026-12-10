@@ -599,6 +599,14 @@
    "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "spare_keel"
+  },
+  {
+   "id": "anchor_stone",
+   "name": "Anchor Stone",
+   "text": "Taken from the Undertow. Your ships cannot be shoved, pulled or Tethered.",
+   "icon": "icon_relic",
+   "trophy": true,
+   "perk": "anchor_stone"
   }
  ]
 }

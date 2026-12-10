@@ -1050,6 +1050,29 @@ namespace Silence.View
                     }
                 }
 
+            // what a boss has declared for its turn: a ring on the table and what it will do
+            foreach (var tele in battle.Telegraphs)
+            {
+                var where = new Vector2(tele.Pos.X, tele.Pos.Y);
+                var warn = Skin.Alpha(Skin.Hex(Gloss.Hazard), 0.9f);
+                Ring(under, where, tele.Radius, warn, 2f, 2);
+                Ring(under, where, tele.Radius - 300f, Skin.Alpha(warn, 0.35f), 1f, 2);
+                Callout(P(where + new Vector2(0f, -tele.Radius)) + new Vector2(0f, -14f), tele.Text, Skin.Hex(Gloss.Hazard));
+            }
+            // a shield ring closed but for one side: the open side is lit, the rest is a wall
+            foreach (var ringed in battle.Ships)
+            {
+                if (!ringed.Alive || ringed.GapArc < 0) continue;
+                var at = shown[ringed.Id].Pos;
+                float r0 = ringed.Radius + 300f, r1 = ringed.Radius + 900f;
+                for (int a = 0; a < 4; a++)
+                {
+                    // sides in the rules' order: fore, starboard, aft, port
+                    int mid = ringed.Heading + a * 90;
+                    Wedge(at, mid - 45, mid + 45, r0, r1, a == ringed.GapArc ? Skin.Alpha(Skin.Good, 0.35f) : Skin.Alpha(Skin.Cyan, 0.3f));
+                }
+                Callout(P(at) + new Vector2(0f, -ringed.Radius * U - 34f), "OPEN: " + ArcName((OpenArc)ringed.GapArc).ToUpperInvariant(), Skin.Good);
+            }
             // a tether: a taut line from the ship that holds to the ship held, for as long as it lasts
             foreach (var held in battle.Ships)
             {
@@ -2189,7 +2212,7 @@ namespace Silence.View
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
-                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}." + (w.Type == OpenDamage.Lance ? " Ignores armor." : w.Type == OpenDamage.Plasma && w.Stacks > 0 ? $" Burning {w.Stacks} past shields." : w.Type == OpenDamage.Ion ? $" Strips shields, Ionised {w.Stacks}." : "") + (w.Missile ? $" Flies {w.Speed / 1000} spans a turn." : "") + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "") + EnemyFamily(w)))
+                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + (battle.Boss != null && e.Id == battle.Boss.CoreId ? Bosses.Describe(battle) + "  " : "") + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}." + (w.Type == OpenDamage.Lance ? " Ignores armor." : w.Type == OpenDamage.Plasma && w.Stacks > 0 ? $" Burning {w.Stacks} past shields." : w.Type == OpenDamage.Ion ? $" Strips shields, Ionised {w.Stacks}." : "") + (w.Missile ? $" Flies {w.Speed / 1000} spans a turn." : "") + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "") + EnemyFamily(w)))
                     + (e.MineEvery > 0 && e.MineWeapon != null ? $"  Minelayer: every {e.MineEvery} turns it lays a Mine astern, {e.MineWeapon.Damage} dmg to every ship within {e.MineWeapon.Blast / 1000} spans of it." : "")
                     + (e.FlakReach > 0 ? $"  Flak: each turn it shoots down one salvo and hits every craft within {e.FlakReach / 1000} spans." : "")
                     + (e.Spotter > 0 ? $"  Spotter: every third turn the ship it aims at is Marked {e.Spotter}." : "")
@@ -2281,7 +2304,20 @@ namespace Silence.View
             var at = P(sh.Pos) + new Vector2(0, -60);
             float radius = battle.Ships[e.ShipId].Radius;
             Color danger = Skin.Hex(Gloss.Danger), hazard = Skin.Hex(Gloss.Hazard), heat = Skin.Hex(Gloss.Heat);
-            if (t.StartsWith("OVERHEATED"))
+            if (t.StartsWith("BOSS  "))
+            {
+                // a boss changes the fight: said large, with the table shaking, and kept in the hint line
+                string say = t.Substring(6);
+                Floater(Model(sh.Pos) + new Vector2(0, -110), say, Skin.Hex(Gloss.Hazard), e.Amount == 1 && say.Contains("DEEPENS") ? 36 : 24, true);
+                RingBurst(sh.Pos, radius + 2500f, Skin.Hex(Gloss.Hazard), 0.7f);
+                RingBurst(sh.Pos, radius + 1200f, Color.white, 0.5f, 0.1f);
+                Jolt(say.Contains("DEEPENS") ? 0.7f : 0.25f);
+                Hear(say.Contains("DEEPENS") ? "sfx_crit" : "sfx_shield", sh.Pos);
+                Flash(Bosses.Describe(battle), 8f);
+                hint.text = flash;
+                yield return new WaitForSeconds(say.Contains("DEEPENS") ? 0.8f : 0.35f);
+            }
+            else if (t.StartsWith("OVERHEATED"))
             {
                 Floater(Model(sh.Pos) + new Vector2(0, -70), "OVERHEATED", heat, 24, true);
                 Floater(at + new Vector2(0, 26), "HOLDS FIRE", Muted, 12);
@@ -3315,7 +3351,8 @@ namespace Silence.View
                         RingBurst(where, e.Amount, bc, 0.5f);
                         RingBurst(where, e.Amount * 0.6f, Color.white, 0.35f, 0.05f);
                         RingBurst(where, e.Amount * 0.3f, bc, 0.3f, 0.1f);
-                        bool pyre = e.Style == "detonate";
+                        bool pyre = e.Style == "detonate" || e.Style == "pulse";
+                        if (e.Style == "pulse") bc = Skin.Hex(Gloss.Hazard);
                         SparkBurst(where, pyre ? 34 : 16, bc, pyre ? 0.8f : 0.5f);
                         if (pyre)
                         {
@@ -3324,7 +3361,7 @@ namespace Silence.View
                         }
                         Jolt(pyre ? 0.9f : 0.45f);
                         Hear("sfx_blast", where);
-                        Floater(P(where) + new Vector2(0, -44), pyre ? "DETONATION" : e.Style == "mine" ? "MINE" : "BURST", pyre ? Color.white : bc, pyre ? 36 : 12, pyre);
+                        Floater(P(where) + new Vector2(0, -44), e.Style == "pulse" ? "LENS PULSE" : pyre ? "DETONATION" : e.Style == "mine" ? "MINE" : "BURST", pyre ? Color.white : bc, pyre ? 36 : 12, pyre);
                         Redraw();
                         if (pyre) yield return new WaitForSecondsRealtime(0.12f);
                         yield return new WaitForSeconds(0.25f);
@@ -3435,6 +3472,7 @@ namespace Silence.View
                         if (e.Band != 0) Floater(at + new Vector2(0, -100), e.Band > 0 ? "POINT BLANK" : "LONG RANGE", e.Band > 0 ? Lit : Muted, 12);
                         if (e.Focus > 0) Floater(at + new Vector2(0, -116), "FOCUS FIRE", Lit, 12);
                         if (e.Absorbed > 0) Floater(at + new Vector2(0, 46), e.Amount > 0 ? $"SHIELDS TOOK {e.Absorbed}" : "SHIELDS HOLD", Skin.Cyan, 12);
+                        else if (e.Deflected) Floater(at + new Vector2(0, 46), "THE RING TURNS IT  -  HIT THE OPEN SIDE", Skin.Cyan, 12);
                         else if (e.Amount == 0) Floater(at + new Vector2(0, 46), "ARMOR HOLDS", Muted, 12);
                         Flash($"{battle.Ships[e.ShipId].Name} hit {battle.Ships[e.TargetId].Name} to {ArcName(e.Arc).ToLowerInvariant()} with {e.Text}: -{e.Amount} hull" + (e.Absorbed > 0 || e.Armored > 0 ? $" ({e.Absorbed} to shields, {e.Armored} to armor)" : ""), 5f);
                         hint.text = flash;

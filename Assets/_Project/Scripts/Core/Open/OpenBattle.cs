@@ -68,6 +68,8 @@ namespace Silence.Core.Open
         public int Focus;
         /// <summary>Something got past the shields (so plasma takes hold).</summary>
         public bool Past;
+        /// <summary>A closed shield ring turned the whole hit (<see cref="OpenShip.GapArc"/>).</summary>
+        public bool Deflected;
     }
 
     /// <summary>A gun: which arcs it bears on, how far it reaches (edge of the target's base), what it does.</summary>
@@ -205,6 +207,14 @@ namespace Silence.Core.Open
         public bool Magazine;
         /// <summary>It has fired a weapon this turn (Patient Hull rewards a ship that has not).</summary>
         public bool FiredThisTurn;
+        /// <summary>A part of a boss: the id of the core it rides with (it does not move on its own, and dies with the core). -1: its own ship.</summary>
+        public int CoreId = -1;
+        /// <summary>A part: where it sits from its core's centre.</summary>
+        public Vec PartOffset;
+        /// <summary>Nothing shoves, pulls or tethers it.</summary>
+        public bool Anchored;
+        /// <summary>A shield ring closed but for one side: only hits that come in on this side do anything. -1: none.</summary>
+        public int GapArc = -1;
         /// <summary>An Interdictor: enemy ships that begin their move within this far of it move <see cref="OpenBattle.InterdictDrag"/> less. 0: none.</summary>
         public int Interdict;
         /// <summary>Silenced: for this many of its turns a ship of yours can only move and fire; while your flagship is Silenced the fleet gives no orders.</summary>
@@ -417,6 +427,8 @@ namespace Silence.Core.Open
         public Vec[] Path;
         /// <summary>Fired: the hit was a missile arriving, not a gun.</summary>
         public bool Missile;
+        /// <summary>Fired: a closed shield ring turned the hit.</summary>
+        public bool Deflected;
         /// <summary>Fired: the shot came on from the ship struck just before (a rail shot going through, an arc jumping), not from the gun.</summary>
         public bool Chain;
         /// <summary>Fired: the range band it landed in (+1 point blank, -1 long) and the focus-fire bonus in it.</summary>
@@ -660,6 +672,29 @@ namespace Silence.Core.Open
                 case "magazine": ship.Magazine = true; break;
                 case "hangar_extension": HangarBonus += system.Amount; break;
             }
+        }
+
+        /// <summary>The boss of this fight, if it is one (<see cref="Bosses"/>), and what it has declared for its next turn.</summary>
+        public OpenBoss Boss;
+        public readonly List<OpenTelegraph> Telegraphs = new List<OpenTelegraph>();
+
+        /// <summary>Hull lost to something that is not a hit (the Well): straight through shields and armor.</summary>
+        public void Crush(OpenShip s, int damage, string what)
+        {
+            if (s == null || !s.Alive || damage <= 0) return;
+            int hull = Math.Min(s.Hull, damage);
+            s.Hull -= hull;
+            s.Ablative = Math.Max(0, s.Ablative - hull);
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Collision, ShipId = s.Id, TargetId = -1, Amount = hull, Text = what });
+            if (!s.Alive) Destroy(s);
+        }
+
+        /// <summary>A ship goes with the thing it was part of.</summary>
+        public void Scuttle(OpenShip s)
+        {
+            if (s == null || !s.Alive) return;
+            s.Hull = 0;
+            Destroy(s);
         }
 
         /// <summary>Craft a Hangar Extension adds to the bay for this fight (added when the battle starts; they do not go home).</summary>
@@ -971,6 +1006,7 @@ namespace Silence.Core.Open
         public void Tether(OpenShip by, OpenShip target, int turns)
         {
             if (by == null || target == null || !target.Alive || target.IsCraft || turns <= 0 || (target.Tethered >= turns && Get(target.TetheredBy)?.Alive == true)) return;
+            if (target.Anchored || (target.Side == OpenSide.Player && Perks.Has("anchor_stone"))) return;
             target.Tethered = turns;
             target.TetheredBy = by.Id;
             target.TetherLength = OpenMath.Dist(by.Pos, target.Pos) + turns * OpenMath.Span;
@@ -1003,6 +1039,7 @@ namespace Silence.Core.Open
         public int Shove(Vec from, OpenShip target, int distance, bool pull = false, int rockDamage = ShoveRockDamage)
         {
             if (target == null || !target.Alive || target.IsCraft || distance <= 0 || from == target.Pos) return 0;
+            if (target.Anchored || (target.Side == OpenSide.Player && Perks.Has("anchor_stone"))) return 0;
             if (pull) distance = Math.Min(distance, Math.Max(0, OpenMath.Dist(from, target.Pos) - target.Radius - OpenMath.Span));
             if (distance <= 0) return 0;
             var start = target.Pos;
@@ -1369,6 +1406,8 @@ namespace Silence.Core.Open
                 s.HitsTaken = 0;
                 if (s.Side == OpenSide.Player && !s.IsCraft) s.Evading = Momentum && s.MovedThisTurn > 0 && s.MovedThisTurn >= FullRing(s) - OpenMath.Span / 2 ? 1 + Perks.Evading : 0;
             }
+            Bosses.Act(this);
+            if (CheckOver()) return;
             // by index: a carrier's launch adds ships to the list
             for (int i = 0, count = Ships.Count; i < count; i++)
             {
@@ -1408,11 +1447,22 @@ namespace Silence.Core.Open
                         s.Evading = 0;
                         facings.Add((s, s.Heading));
                     }
+                    else if (s.CoreId >= 0) facings.Add((s, s.Heading)); // a part of something bigger goes where that goes
                     else facings.Add((s, OpenAi.Manoeuvre(this, s)));
                     s.Snared = 0;
                     WearOff(s);
                 }
             foreach (var (s, heading) in facings) SetHeading(s, heading);
+            // parts ride with their core
+            foreach (var p in Ships)
+            {
+                var core = p.Alive && p.CoreId >= 0 ? Get(p.CoreId) : null;
+                if (core == null || !core.Alive) continue;
+                var to = new Vec(core.Pos.X + p.PartOffset.X, core.Pos.Y + p.PartOffset.Y);
+                if (to == p.Pos) continue;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = p.Id, TargetId = -1, From = p.Pos, To = to, Path = new[] { p.Pos, to } });
+                p.Pos = to;
+            }
             foreach (var s in Ships)
             {
                 if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) CheckGuards(s);
@@ -1435,6 +1485,8 @@ namespace Silence.Core.Open
                 return;
             }
             Turn++;
+            Bosses.RoundStart(this);
+            if (CheckOver()) return;
             Command = MaxCommand + (Turn == 1 ? FirstTurnCommand : 0);
             int mineShips = 0;
             foreach (var s in Live(OpenSide.Player)) if (!s.IsCraft) mineShips++;
@@ -1515,6 +1567,7 @@ namespace Silence.Core.Open
                     OpenAi.Plan(this, s);
                     OpenAi.PlanMove(this, s);
                 }
+            Bosses.Plan(this);
         }
 
         /// <summary>Is this craft within 6 spans of a ship of its side that launches craft?</summary>
@@ -1974,6 +2027,7 @@ namespace Silence.Core.Open
             if (target.Reactive > 0 && !target.ReactiveUsed[arc] && damage > 0 && (weapon == null || !weapon.NoDamage)) damage -= target.Reactive;
             damage = Math.Max(0, damage);
             if (weapon != null && weapon.NoDamage) { r.Band = 0; r.Focus = 0; return r; }
+            if (target.GapArc >= 0 && arc != target.GapArc) { r.Deflected = true; return r; } // the ring is closed on this side
             if (weapon != null && weapon.Type == OpenDamage.Ion)
             {
                 r.Absorbed = Math.Min(target.ShieldArcs[arc], damage * 2);
@@ -2021,7 +2075,7 @@ namespace Silence.Core.Open
             {
                 Kind = OpenEventKind.Fired, ShipId = fromId, TargetId = target.Id, From = fromPos, To = target.Pos,
                 Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile, Band = r.Band, Focus = r.Focus,
-                Type = weapon != null ? weapon.Type : OpenDamage.Kinetic, Style = missile ? StyleOf(weapon) : weapon?.Family, Chain = chaining && !missile,
+                Type = weapon != null ? weapon.Type : OpenDamage.Kinetic, Style = missile ? StyleOf(weapon) : weapon?.Family, Chain = chaining && !missile, Deflected = r.Deflected,
             });
             if (target.Alive && weapon != null && weapon.Snare && !target.IsCraft) Snare(target);
             if (target.Alive && weapon != null && weapon.Stacks > 0)
@@ -2332,6 +2386,7 @@ namespace Silence.Core.Open
         void Destroy(OpenShip ship)
         {
             Log.Add(new OpenEvent { Kind = OpenEventKind.Destroyed, ShipId = ship.Id, TargetId = -1 });
+            Bosses.Destroyed(this, ship);
             if (ship.Side == OpenSide.Enemy && !ship.IsCraft && Perks.Has("contagion_logic") && (ship.Burning > 0 || ship.Ionised > 0 || ship.Corroded > 0 || ship.Marked > 0))
             {
                 // Contagion Logic: what it carried passes to the nearest of its fleet within 4 spans
@@ -2364,6 +2419,7 @@ namespace Silence.Core.Open
         bool CheckOver()
         {
             if (Outcome != OpenOutcome.Ongoing) return true;
+            Bosses.CheckPhase(this);
             bool player = false, enemy = false;
             foreach (var s in Ships)
             {

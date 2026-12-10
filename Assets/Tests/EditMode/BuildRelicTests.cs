@@ -187,7 +187,7 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load(faction);
             Assert.GreaterOrEqual(c.Relics.Count(x => x.Perk != ""), 15, "the build relics are in this faction's pool");
-            foreach (var relic in c.Relics.Where(x => x.Perk != "")) Assert.IsTrue(relic.FieldOnly && !relic.Trophy && relic.Text != "", relic.Id);
+            foreach (var relic in c.Relics.Where(x => x.Perk != "" && !x.Trophy)) Assert.IsTrue(relic.FieldOnly && relic.Text != "", relic.Id);
 
             var r = RunRules.NewRun(3, c);
             r.Field = true;

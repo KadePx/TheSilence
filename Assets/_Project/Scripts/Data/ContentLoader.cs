@@ -230,6 +230,7 @@ namespace Silence.Data
         class EncounterDto
         {
             public string id, name, intro, aftermath, taunt, speaker;
+            public string boss, bossName, bossShip, bossPortrait, bossHail, trophy, winAhead, winBehind;
             public int sector;
             public int tier, scrap, turnLimit, scatterAsteroids, scatterDebris;
             public UnitDto[] units;
@@ -253,6 +254,8 @@ namespace Silence.Data
                 {
                     Id = e.id, Name = e.name, Intro = e.intro ?? "", Taunt = e.taunt ?? "", Speaker = e.speaker ?? "", Aftermath = e.aftermath ?? "", Sector = e.sector, Tier = e.tier, Scrap = e.scrap, TurnLimit = e.turnLimit,
                     ScatterAsteroids = e.scatterAsteroids, ScatterDebris = e.scatterDebris,
+                    Boss = e.boss ?? "", BossName = e.bossName ?? "", BossShip = e.bossShip ?? "", BossPortrait = e.bossPortrait ?? "", BossHail = e.bossHail ?? "",
+                    Trophy = e.trophy ?? "", WinAhead = e.winAhead ?? "", WinBehind = e.winBehind ?? "",
                 };
                 foreach (var u in e.units ?? new UnitDto[0]) def.Units.Add(Unit(u));
                 foreach (var u in e.reinforcements ?? new UnitDto[0]) def.Reinforcements.Add(Unit(u));

@@ -161,8 +161,11 @@ namespace Silence.Core.Run
                 b.Add(s, at.X, at.Y, 180, Math.Max(1, Math.Min(s.MaxSpeed, u.Speed * 2)));
             }
 
+            // ---- a boss of its own joins its escorts; it takes the place of the lead ship's extras below
+            if (enc.Boss != "" && Bosses.Known(enc.Boss)) Bosses.Build(b, enc.Boss, cfg.FieldEnemyHullPercent, cfg.FieldEnemyDamagePercent);
+
             // ---- an elite, a gate fight or a nemesis: the lead ship carries its fleet's signature weapon
-            var signature = Signature(FleetOf(c, enc, r.Faction), enc.Tier, nemesisFight);
+            var signature = b.Boss != null ? null : Signature(FleetOf(c, enc, r.Faction), enc.Tier, nemesisFight);
             if (signature != null)
             {
                 OpenShip lead = null;
