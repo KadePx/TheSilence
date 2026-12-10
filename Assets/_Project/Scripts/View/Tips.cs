@@ -238,6 +238,54 @@ namespace Silence.View
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Rules text the way a card writes it: every rules word coloured (and hoverable with <paramref name="links"/>),
+        /// and every number outside them in the command colour, so "+2" and "3 more" stand out. Relics, and anything
+        /// else that changes a rule, are written through this.
+        /// </summary>
+        public static string Rules(string text, bool links = true) => Numbers(Mark(text, links));
+
+        /// <summary>The colour of a number an offer changes (<see cref="Silence.Core.Run.StatChange.Stat"/>): damage red, heat orange, shields cyan, hull green.</summary>
+        public static string StatColour(string stat)
+        {
+            switch (stat)
+            {
+                case "damage": case "flak": case "blast": case "corroded": return Danger;
+                case "strip": case "shields": case "ionised": return Shield;
+                case "heat": case "vent": case "burning": return Heat;
+                case "repair": case "maxhull": return Hull;
+                case "armor": return "a9b0c0";
+                case "command": return Command;
+                default: return Plain;
+            }
+        }
+
+        /// <summary>"dmg 9 to 11", the old number dim and the new one in its stat's colour. Set it with Ui.Body so the word is glossed.</summary>
+        public static string Change(Silence.Core.Run.StatChange s)
+            => $"{s.Label} <color=#8a90a0>{s.Number(s.Before)}</color> to <color=#{StatColour(s.Stat)}>{s.Number(s.After)}</color>";
+
+        static readonly Regex Number = new Regex(@"(?<![\w.])[+-]?\d+(?:\.\d+)?(?![\w])", RegexOptions.CultureInvariant);
+
+        /// <summary>Colour the numbers that are not already inside a colour (a rules word like "Burning 2" keeps its own).</summary>
+        public static string Numbers(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            var sb = new StringBuilder(text.Length + 64);
+            int at = 0, depth = 0;
+            foreach (Match tag in Tag.Matches(text))
+            {
+                string plain = text.Substring(at, tag.Index - at);
+                sb.Append(depth > 0 ? plain : Number.Replace(plain, m => $"<color=#{Command}>{m.Value}</color>"));
+                sb.Append(tag.Value);
+                if (tag.Value.StartsWith("<color", StringComparison.Ordinal)) depth++;
+                else if (tag.Value.StartsWith("</color", StringComparison.Ordinal)) depth = Math.Max(0, depth - 1);
+                at = tag.Index + tag.Length;
+            }
+            string rest = text.Substring(at);
+            sb.Append(depth > 0 ? rest : Number.Replace(rest, m => $"<color=#{Command}>{m.Value}</color>"));
+            return sb.ToString();
+        }
+
         static string MarkPlain(string plain, Regex rx, bool links)
         {
             if (plain.Length == 0) return plain;
@@ -287,6 +335,15 @@ namespace Silence.View
         }
 
         public static void On(UnityEngine.UI.Graphic g, string title, string body, string colour = Gloss.Command) => On(g, title, () => body, colour);
+
+        /// <summary>A relic's tooltip, the same wherever a relic is shown: what it does, numbers picked out, and the rules words in it explained.</summary>
+        public static void Relic(UnityEngine.UI.Graphic g, Silence.Core.Run.RelicDef relic) => On(g, relic.Name, () => RelicText(relic), Gloss.Relic);
+
+        public static string RelicText(Silence.Core.Run.RelicDef relic)
+        {
+            string legend = Gloss.Legend(relic.Text);
+            return Gloss.Numbers(relic.Text) + (relic.Trophy ? "\n\nA trophy, taken from the commander who hunted you." : "") + (legend != "" ? "\n\n" + legend : "");
+        }
     }
 
     /// <summary>
@@ -344,6 +401,8 @@ namespace Silence.View
             {
                 var src = t.GetComponent<TipSource>();
                 if (src == null) continue;
+                // a rules word written on the thing (a relic's text on its plate) says what it means, before the thing does
+                if (WordUnder(src.transform, at)) return;
                 string text = src.Body != null ? src.Body() : "";
                 if (!string.IsNullOrEmpty(text) || !string.IsNullOrEmpty(src.Title))
                 {
@@ -374,6 +433,24 @@ namespace Silence.View
                 return;
             }
             Hide();
+        }
+
+        /// <summary>Show the rules word under the pointer in a glossed text inside <paramref name="owner"/>, if there is one.</summary>
+        bool WordUnder(Transform owner, Vector2 at)
+        {
+            foreach (var g in GlossText.Active)
+            {
+                if (g == null || g.Text == null || !g.Text.isActiveAndEnabled || !g.Text.transform.IsChildOf(owner)) continue;
+                int link;
+                try { link = TMP_TextUtilities.FindIntersectingLink(g.Text, at, null); }
+                catch (System.IndexOutOfRangeException) { continue; }
+                if (link < 0 || link >= g.Text.textInfo.linkCount) continue;
+                var term = Gloss.Find(g.Text.textInfo.linkInfo[link].GetLinkID());
+                if (term == null) continue;
+                Show("term:" + term.Id, term.Title, term.Colour, Gloss.Explain(term), at);
+                return true;
+            }
+            return false;
         }
 
         /// <summary>The screen layer a thing belongs to: the ancestor that sits directly under a canvas root.</summary>

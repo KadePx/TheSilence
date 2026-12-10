@@ -311,6 +311,11 @@ namespace Silence.View
             TextAlignmentOptions align = TextAlignmentOptions.TopLeft, Color? color = null)
             => Glossed(Label(parent, Gloss.Mark(text), Skin.Body, size, color ?? Skin.Text, x, y, w, h, align));
 
+        /// <summary>Rules text written as a card writes it (<see cref="Gloss.Rules"/>): rules words coloured and hoverable, numbers picked out. Every relic's text is set with this.</summary>
+        public static TextMeshProUGUI Rules(Transform parent, string text, float size, float x, float y, float w, float h,
+            TextAlignmentOptions align = TextAlignmentOptions.TopLeft, Color? color = null)
+            => Glossed(Label(parent, Gloss.Rules(text), Skin.Body, size, color ?? Skin.Text, x, y, w, h, align));
+
         public static TextMeshProUGUI Number(Transform parent, string text, float size, float x, float y, float w, float h,
             TextAlignmentOptions align = TextAlignmentOptions.Left, Color? color = null)
             => Label(parent, text, Skin.Mono, size, color ?? Skin.Text, x, y, w, h, align, 0.45f);

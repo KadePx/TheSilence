@@ -129,8 +129,8 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             if (!string.IsNullOrEmpty(offer.Relic))
             {
                 var relic = content.Relic(offer.Relic);
-                Ui.Art(d, ArtOr(relic.Icon, "icon_relic"), 40, 150, 1f);
-                Ui.Body(d, $"<color=#ffc46a>{(relic.Trophy ? "Trophy" : "Relic")}: {relic.Name}.</color> {relic.Text}", 16, 100, 156, 900, 40);
+                Tip.Relic(Ui.Art(d, ArtOr(relic.Icon, "icon_relic"), 40, 150, 1f), relic);
+                Ui.Rules(d, $"<color=#ffc46a>{(relic.Trophy ? "Trophy" : "Relic")}: {relic.Name}.</color> {relic.Text}", 16, 100, 156, 900, 40);
             }
             Ui.Label(d, run.Field ? "TAKE ONE, OR PATCH THE FLEET UP" : "TAKE ONE CARD FOR THE DECK, OR PATCH THE FLEET UP", Skin.Stencil, 12, Skin.Dim, 40, 162 + top, 800, 14, TextAlignmentOptions.Left);
 
@@ -151,9 +151,24 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                     // a ship's picture is taller than an icon: the words move down to make room
                     float drop = icon != null && p.Kind == "ship" ? Mathf.Max(0, icon.rect.height - 68) : 0;
                     if (icon != null) Ui.Img(b.transform, "Icon", icon, p.Kind == "ship" ? Mathf.Round((pw - icon.rect.width) / 2f) : 18, 40, icon.rect.width, icon.rect.height).raycastTarget = false;
+                    var impact = RewardImpact.Of(run, content, p);
+                    // the ship that gains it, beside the icon
+                    if (p.Kind != "ship" && impact.Ship >= 0) ShipWindow(b.transform, run.Ships[impact.Ship], pw - 114, 36, 96, 72);
+                    if (p.Kind == "module" && impact.ShipName != "") where = $"{impact.ShipName}: {where}";
                     Ui.Heading(b.transform, title, 16, 18, 112 + drop, pw - 36, 40).raycastTarget = false;
                     Ui.Label(b.transform, where.ToUpperInvariant(), Skin.Stencil, 12, Skin.Dim, 18, 158 + drop, pw - 36, 30, TextAlignmentOptions.TopLeft).raycastTarget = false;
-                    Ui.Body(b.transform, text, 16, 18, 196 + drop, pw - 36, 176 - drop, TextAlignmentOptions.TopLeft, Skin.Text).raycastTarget = false;
+                    float ty = 196 + drop, bottom = 372;
+                    ty = ImpactRows(b.transform, impact, 18, ty, pw - 36, bottom);
+                    // an upgrade's numbers say what changes; the words say what it does after
+                    var line = impact.Lines.FirstOrDefault();
+                    string body = p.Kind == "upgrade" && line != null && line.Changes.Count > 0 ? $"For the rest of the run: {line.Text}" : text;
+                    if (bottom - ty >= 40)
+                    {
+                        var bt = Ui.Body(b.transform, body, 16, 18, ty, pw - 36, bottom - ty, TextAlignmentOptions.TopLeft, Skin.Text);
+                        bt.raycastTarget = false;
+                        bt.overflowMode = TextOverflowModes.Ellipsis;
+                    }
+                    if (bottom - ty < 40 || ty > 196 + drop) Tip.On(b.targetGraphic, title, () => text + "\n\n" + Gloss.Legend(text));
                 }
             }
             int n = offer.Cards.Count;
@@ -271,6 +286,45 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
         }
 
         /// <summary>The picture for a pick: the ability's own, or for a refit the first ability the module brings.</summary>
+        /// <summary>A ship of the fleet seen through a small window, as on the shipyard's list.</summary>
+        void ShipWindow(Transform parent, ShipState ship, float x, float y, float w, float h)
+        {
+            var sprite = ArtLibrary.Instance.Sprite("iso_" + FieldBattle.HullArt(Fleet.HullOf(content, ship)) + "_east");
+            if (sprite == null) return;
+            var window = Ui.Box(parent, "Ship", x, y, w, h);
+            window.gameObject.AddComponent<RectMask2D>();
+            Ui.Img(window, "Ship", sprite, Mathf.Round((w - sprite.rect.width) / 2f), Mathf.Round((h - sprite.rect.height) / 2f), sprite.rect.width, sprite.rect.height).raycastTarget = false;
+        }
+
+        /// <summary>
+        /// What an offer changes, one row a number: "dmg 9 to 11", the new number in its colour. A refit that swaps one
+        /// ability for another names both first. Stops at <paramref name="bottom"/>; returns where the next words go.
+        /// </summary>
+        static float ImpactRows(Transform parent, PickImpact impact, float x, float y, float w, float bottom)
+        {
+            const float row = 20;
+            float start = y;
+            foreach (var line in impact.Lines)
+            {
+                if (line.Changes.Count == 0 && line.From == line.To) continue;
+                if (line.From != line.To && y + row <= bottom)
+                {
+                    string swap = line.From == "" ? $"Adds {line.To}" : line.To == "" ? $"Loses {line.From}" : $"{line.From} to {line.To}";
+                    var s = Ui.Label(parent, swap.ToUpperInvariant(), Skin.Stencil, 12, Skin.Brass, x, y + 2, w, 16);
+                    s.textWrappingMode = TextWrappingModes.NoWrap;
+                    s.overflowMode = TextOverflowModes.Ellipsis;
+                    y += row;
+                }
+                foreach (var c in line.Changes)
+                {
+                    if (y + row > bottom) break;
+                    Ui.Body(parent, Gloss.Change(c), 16, x, y, w, row).textWrappingMode = TextWrappingModes.NoWrap;
+                    y += row;
+                }
+            }
+            return y > start ? y + 8 : y;
+        }
+
         Sprite PickIcon(RewardPick p)
         {
             if (p.Kind == "ship")
@@ -530,7 +584,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 {
                     var relic = content.Relic(run.Relics[i]);
                     var icon = Ui.Art(d, ArtOr(relic.Icon, "icon_relic"), 108 + i * 54, ry + 18, 1f);
-                    Tip.On(icon, relic.Name, () => relic.Text + (relic.Trophy ? "\n\nA trophy, taken from the commander who hunted you." : ""), Gloss.Relic);
+                    Tip.Relic(icon, relic);
                 }
                 ry += 74;
             }
