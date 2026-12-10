@@ -205,7 +205,7 @@ namespace Silence.Tests
                 Assert.IsNotNull(a, id);
                 Assert.IsFalse(string.IsNullOrEmpty(a.Text), id);
                 Assert.IsTrue(Fleet.IsItem(id), id + " is an item");
-                Assert.Contains(Fleet.SizeOf(id), new[] { "S", "M", "L" }, id);
+                Assert.Contains(Fleet.SizeOf(id), new[] { "S", "M", "L", "X" }, id);
                 if (a.Weapon != null) Assert.AreEqual(a.Weapon.NoDamage, !RunRules.UpgradeFits(a, "damage"), id + ": no damage upgrade for a gun that does none");
             }
         }

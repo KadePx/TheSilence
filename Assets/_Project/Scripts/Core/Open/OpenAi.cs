@@ -186,7 +186,7 @@ namespace Silence.Core.Open
             foreach (var w in ship.Weapons)
                 foreach (var t in b.Ships)
                 {
-                    if (w.Missile || !t.Alive || t.Side == ship.Side || (only >= 0 && t.Id != only) || b.Check(ship, w, t) != Shot.Clear) continue;
+                    if (w.Missile || w.Disabled > 0 || !t.Alive || t.Side == ship.Side || (only >= 0 && t.Id != only) || b.Check(ship, w, t) != Shot.Clear) continue;
                     // by the rules' own sum (band, focus fire, armor), and what the shot would leave behind: a fire where
                     // none burns as hard yet, or shields stripped from a ship that is not ionised yet
                     var r = b.Resolve(ship.Pos, ship, w.Damage, t, w.Source, false, w);

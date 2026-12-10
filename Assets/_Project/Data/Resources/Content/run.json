@@ -918,6 +918,55 @@
    "requiresModule": "",
    "weight": 5,
    "price": 35
+  },
+  {
+   "card": "swarm_rockets",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 6,
+   "price": 35
+  },
+  {
+   "card": "breaching_torpedo",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 6,
+   "price": 45
+  },
+  {
+   "card": "lance_torpedo",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 6,
+   "price": 40
+  },
+  {
+   "card": "boarding_torpedo",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 50
+  },
+  {
+   "card": "heavy_torpedo",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 50
+  },
+  {
+   "card": "mine_spread",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 5,
+   "price": 40
+  },
+  {
+   "card": "point_defence",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 6,
+   "price": 45
   }
  ],
  "edicts": [

@@ -1954,6 +1954,7 @@ namespace Silence.View
         string Short(OpenShip s, OpenCard a)
         {
             if (a.Wait > 0) return a.Cooldown == 0 ? "FIRED" : $"REST {a.Wait}";
+            if (a.Kind == OpenKind.Passive) return "ALWAYS ON";
             if (a.Kind == OpenKind.Guard && s.Guarding) return "ON GUARD";
             if (s.AP < System.Math.Max(1, a.Cost)) return SlotSize < 80f ? "NO AP" : "NO ACTIONS";
             if (a.Heat > 0 && s.Heat + a.Heat > s.HeatCap) return "TOO HOT";

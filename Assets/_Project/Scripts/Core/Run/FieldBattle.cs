@@ -538,7 +538,7 @@ namespace Silence.Core.Run
         public static string MineText(OpenCard a)
         {
             var w = a.Weapon;
-            string text = $"Lay a mine astern. It goes off when an enemy ship moves within {Spans(w.Trigger)} spans: {w.Damage} dmg to every ship within {Spans(w.Blast)} spans, yours too.";
+            string text = (w.MineRow > 1 ? $"Lay {w.MineRow} mines in a row astern. Each goes off when" : "Lay a mine astern. It goes off when") + $" an enemy ship moves within {Spans(w.Trigger)} spans: {w.Damage} dmg to every ship within {Spans(w.Blast)} spans, yours too.";
             if (a.Heat > 0) text += $" +{a.Heat} Heat.";
             if (a.Cooldown > 0) text += a.Cooldown == 1 ? " Rests a turn." : $" Rests {a.Cooldown} turns.";
             return text;
@@ -574,10 +574,11 @@ namespace Silence.Core.Run
             if (w.Type == OpenDamage.Lance) text += " Ignores armor.";
             if (w.Type == OpenDamage.Acid && w.Stacks > 0) text += $" If any damage gets past its shields, the target is Corroded {w.Stacks}.";
             text += Arsenal.FamilyText(w);
-            if (w.Blast > 0) text += $" Bursts: {w.BlastDamage} dmg to every other ship within {Spans(w.Blast)} spans of the target, yours too.";
+            if (w.Blast > 0 && w.BlastDamage > 0 && w.BlastPull == 0) text += $" Bursts: {w.BlastDamage} dmg to every other ship within {Spans(w.Blast)} spans of the target, yours too.";
             if (w.Missile) text += w.Seeker
                 ? $" Seeker: flies {w.Speed / 1000} spans a turn, steers round wrecks, and takes the nearest enemy if its target is gone."
                 : $" Flies {w.Speed / 1000} spans a turn; wrecks stop it.";
+            if (a.CrewCost > 0) text += $" Costs {a.CrewCost} crew.";
             if (a.Heat > 0) text += $" +{a.Heat} Heat.";
             if (a.Cooldown > 0) text += a.Cooldown == 1 ? " Rests a turn." : $" Rests {a.Cooldown} turns.";
             if (a.ExpendCost > 0) text += $" Expend {a.ExpendCost} Ordinals: +{a.ExpendBonus}{(a.ExpendIgnoresShields ? " and ignore shields" : "")}.";

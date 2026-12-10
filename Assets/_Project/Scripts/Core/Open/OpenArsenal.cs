@@ -42,6 +42,46 @@ namespace Silence.Core.Open
         public static OpenCard SynapseArc() => Gun("acid_spit", "Synapse Arc", 1, 1, new OpenWeapon { Family = "arc", Fore = true, Sides = true, Range = 10 * S, Damage = 3, Jumps = 2, JumpReach = 5 * S });
         public static OpenCard UndertowTendril() => Gun("harpoon_tendril", "Undertow Tendril", 1, 1, new OpenWeapon { Family = "graviton", Fore = true, Sides = true, Range = 10 * S, Damage = 2, Push = 3 * S, PullOnly = true, Snare = true, Source = "other" });
 
+        static OpenCard Missile(string art, string name, int heat, int cooldown, OpenWeapon w, int crew = 0)
+        {
+            w.Missile = true;
+            w.Source = "other";
+            if (w.Range == 0) w.Range = 34 * S;
+            var card = Gun(art, name, 1, heat, w, cooldown);
+            card.CrewCost = crew;
+            card.Text = Text(card);
+            return card;
+        }
+
+        public static OpenCard SwarmRockets() => Missile("ripple_salvo", "Swarm Rockets", 1, 1, new OpenWeapon { Damage = 1, Salvo = 6, Speed = 10 * S, Range = 30 * S });
+        public static OpenCard HunterKiller() => Missile("seeker_salvo", "Hunter-Killer", 1, 1, new OpenWeapon { Damage = 3, Seeker = true, Hunter = 3 * S, Speed = 12 * S, Range = 30 * S });
+        public static OpenCard BreachingTorpedo() => Missile("cluster_torpedo", "Breaching Torpedo", 2, 1, new OpenWeapon { Damage = 5, BreachHit = true, Speed = 8 * S });
+        public static OpenCard IonTorpedo() => Missile("cluster_torpedo", "Ion Torpedo", 1, 2, new OpenWeapon { NoDamage = true, Blast = 4 * S, BlastIonise = 3, BlastStrip = 2, Speed = 8 * S });
+        public static OpenCard LanceTorpedo() => Missile("seeker_salvo", "Lance Torpedo", 1, 1, new OpenWeapon { Damage = 4, Type = OpenDamage.Lance, Speed = 14 * S, Range = 30 * S });
+        public static OpenCard GravityBomb() => Missile("cluster_torpedo", "Gravity Bomb", 2, 2, new OpenWeapon { Damage = 2, Blast = 5 * S, BlastPull = 2 * S, BlastDamage = 2, Speed = 8 * S });
+        public static OpenCard BoardingTorpedo() => Missile("cluster_torpedo", "Boarding Torpedo", 1, 2, new OpenWeapon { Damage = 2, Disable = 2, Speed = 8 * S }, 2);
+        public static OpenCard HeavyTorpedo() => Missile("cluster_torpedo", "Heavy Torpedo", 2, 2, new OpenWeapon { Damage = 10, Speed = 6 * S });
+
+        public static OpenCard MineSpread() => new OpenCard
+        {
+            Art = "lay_mines", Name = "Mine Spread", Kind = OpenKind.Mine, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 2,
+            Weapon = new OpenWeapon { Name = "Mine", Mine = true, Damage = 3, Trigger = 1500, Blast = 2 * S, MineRow = 3, Source = "other" },
+            Text = "Lay 3 mines in a row astern. Each goes off when an enemy ship moves within 1.5 spans: 3 dmg to every ship within 2 spans, yours too. +1 Heat. Rests 2 turns.",
+        };
+
+        public static OpenCard DecoyDrone() => new OpenCard
+        {
+            Art = "launch_darts", Name = "Decoy Drone", Kind = OpenKind.Mine, Type = CardType.Defense, Cost = 1, Heat = 0, Cooldown = 2,
+            Weapon = new OpenWeapon { Name = "Decoy", Mine = true, NoDamage = true, Decoy = 2, DecoyReach = 6 * S, Source = "other" },
+            Text = "Drop a decoy astern for 2 turns. Enemy missiles aimed at any ship of yours within 6 spans of it fly at the decoy instead and are lost. Rests 2 turns.",
+        };
+
+        public static OpenCard PointDefence() => new OpenCard
+        {
+            Art = "flak_lattice", Name = "Point Defence", Kind = OpenKind.Passive, Type = CardType.Defense, Passive = "point_defence", Reach = 6 * S,
+            Text = "Always on. Each enemy turn, shoots down the first enemy missile that ends its flight within 6 spans of this ship.",
+        };
+
         public static OpenCard FeverSpore() => new OpenCard
         {
             Art = "spore_pod", Name = "Fever Spore", Kind = OpenKind.Spores, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy, Amount = 3, Reach = 12 * S, Cooldown = 2, CloudHeat = 1,
@@ -58,6 +98,12 @@ namespace Silence.Core.Open
             new Entry { Id = "plasma_siege_gun", Size = "L", Make = PlasmaSiegeGun }, new Entry { Id = "ion_torrent", Size = "L", Make = IonTorrent },
             new Entry { Id = "synapse_arc", Size = "S", Make = SynapseArc }, new Entry { Id = "undertow_tendril", Size = "M", Make = UndertowTendril },
             new Entry { Id = "fever_spore", Size = "M", Make = FeverSpore },
+            new Entry { Id = "swarm_rockets", Size = "S", Make = SwarmRockets }, new Entry { Id = "hunter_killer", Size = "S", Make = HunterKiller },
+            new Entry { Id = "breaching_torpedo", Size = "M", Make = BreachingTorpedo }, new Entry { Id = "ion_torpedo", Size = "M", Make = IonTorpedo },
+            new Entry { Id = "lance_torpedo", Size = "S", Make = LanceTorpedo }, new Entry { Id = "gravity_bomb", Size = "M", Make = GravityBomb },
+            new Entry { Id = "boarding_torpedo", Size = "M", Make = BoardingTorpedo }, new Entry { Id = "heavy_torpedo", Size = "M", Make = HeavyTorpedo },
+            new Entry { Id = "mine_spread", Size = "M", Make = MineSpread }, new Entry { Id = "decoy_drone", Size = "S", Make = DecoyDrone },
+            new Entry { Id = "point_defence", Size = "X", Make = PointDefence },
         };
 
         static CardDef[] cards;
@@ -78,7 +124,7 @@ namespace Silence.Core.Open
                 for (int i = 0; i < entries.Length; i++)
                 {
                     var a = entries[i].Make();
-                    list[i] = new CardDef { Id = entries[i].Id, Name = a.Name, Cost = a.Cost, Type = CardType.Weapon, Tags = "Weapon", Module = "Hold", Text = a.Text, Target = TargetKind.Enemy };
+                    list[i] = new CardDef { Id = entries[i].Id, Name = a.Name, Cost = a.Cost, Type = a.Type, Tags = "Weapon", Module = "Hold", Text = a.Text, Target = TargetKind.Enemy };
                 }
                 return cards = list;
             }
@@ -117,6 +163,18 @@ namespace Silence.Core.Open
             if (w.Push > 0) t += w.PullOnly ? $" The target is shoved {Spans(w.Push)} spans toward this ship." : $" The target is shoved {Spans(w.Push)} spans away, or toward this ship if you choose Pull. Shoved into a rock: {OpenBattle.ShoveRockDamage} dmg.";
             if (w.Tether > 0) t += $" The target is Tethered {w.Tether} to this ship.";
             if (w.Snare) t += " The target is Snared: on its next turn it moves at most half its ring.";
+            if (w.Salvo > 1) t += $" Launches {w.Salvo} at once: flak, a guard or point defence stops them one at a time.";
+            if (w.Hunter > 0) t += $" Hunter: at launch and each time it flies, it destroys an enemy missile or mine within {Spans(w.Hunter)} spans of it, and is spent.";
+            if (w.BreachHit) t += " The side it hits is Breached.";
+            if (w.Disable > 0) t += $" On a hit, the target's hardest-hitting gun cannot fire for {w.Disable} turns.";
+            if (w.Blast > 0 && (w.BlastIonise > 0 || w.BlastStrip > 0 || w.BlastPull > 0))
+            {
+                t += $" Bursts {Spans(w.Blast)} spans wide, on the target and yours too:";
+                if (w.BlastStrip > 0) t += $" {w.BlastStrip} shields off every side";
+                if (w.BlastIonise > 0) t += $"{(w.BlastStrip > 0 ? "," : "")} Ionised {w.BlastIonise}";
+                if (w.BlastPull > 0) t += $" every other ship is shoved {Spans(w.BlastPull)} spans toward it" + (w.BlastDamage > 0 ? $", then takes {w.BlastDamage} dmg" : "");
+                t += ".";
+            }
             if (w.Splash > 0) t += $" Every ship within {Spans(w.Splash)} spans of the target, the target and yours too, is Burning {w.SplashBurn}.";
             return t;
         }
@@ -126,11 +184,13 @@ namespace Silence.Core.Open
         {
             var w = a.Weapon;
             string text = w.NoDamage ? "No damage" : w.Type == OpenDamage.Ion ? $"No hull damage. Strips up to {w.Damage * 2} shields from the side it hits" : $"{w.Damage} dmg";
-            text += $", {w.ArcText}, range {Spans(w.Range)}.";
+            text += w.Missile ? $", any arc, range {Spans(w.Range)}." : $", {w.ArcText}, range {Spans(w.Range)}.";
+            if (w.Missile) text += w.Seeker ? $" Seeker: flies {Spans(w.Speed)} spans a turn and steers round wrecks." : $" Flies {Spans(w.Speed)} spans a turn; wrecks stop it.";
             if (w.Type == OpenDamage.Ion && w.Stacks > 0) text += $" If it strips any, the target is Ionised {w.Stacks}.";
             if (w.Type == OpenDamage.Plasma && w.Stacks > 0) text += $" If any damage gets past its shields, the target is Burning {w.Stacks}.";
             if (w.Type == OpenDamage.Lance) text += " Ignores armor.";
             text += FamilyText(w);
+            if (a.CrewCost > 0) text += $" Costs {a.CrewCost} crew.";
             if (a.Heat > 0) text += $" +{a.Heat} Heat.";
             if (a.Cooldown > 0) text += a.Cooldown == 1 ? " Rests a turn." : $" Rests {a.Cooldown} turns.";
             return text;

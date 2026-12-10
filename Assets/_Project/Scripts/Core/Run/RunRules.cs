@@ -1206,7 +1206,7 @@ namespace Silence.Core.Run
         {
             if (a == null) return false;
             bool gun = a.Kind == OpenKind.Fire && a.Weapon != null;
-            bool mine = a.Kind == OpenKind.Mine && a.Weapon != null;
+            bool mine = a.Kind == OpenKind.Mine && a.Weapon != null && a.Weapon.Decoy == 0;
             bool gives = a.Kind == OpenKind.Shields || a.Kind == OpenKind.Vent || a.Kind == OpenKind.Repair || a.Kind == OpenKind.Brace || a.Kind == OpenKind.Flak;
             switch (kind)
             {

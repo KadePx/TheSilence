@@ -12,7 +12,7 @@ namespace Silence.Core.Open
     /// <summary>Why a shot can or cannot be taken.</summary>
     public enum Shot { Clear, OutOfArc, OutOfRange, Blocked }
 
-    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie, Flak, Mine, Hush, Spores }
+    public enum OpenKind { Burn, Brake, Turn, Fire, Shields, Vent, Brace, Guard, Repair, Mark, HoldLine, Rally, Overcharge, Launch, Sortie, Flak, Mine, Hush, Spores, Passive }
 
     /// <summary>What an ability or order is aimed at.</summary>
     public enum OpenTarget { None, Enemy, Ally }
@@ -118,6 +118,22 @@ namespace Silence.Core.Open
         public int Splash, SplashBurn;
         /// <summary>Graviton: it only ever pulls (a tendril).</summary>
         public bool PullOnly;
+        /// <summary>A launcher that puts this many missiles in flight at once, each a salvo of its own to flak and guards (swarm rockets: 6).</summary>
+        public int Salvo = 1;
+        /// <summary>A hunter-killer: at launch and each time it flies, it destroys an enemy salvo or mine within this far of it, and is spent. 0: none.</summary>
+        public int Hunter;
+        /// <summary>A breaching warhead: the side it hits is Breached.</summary>
+        public bool BreachHit;
+        /// <summary>A warhead's field: every ship within <see cref="Blast"/>, the target and yours too, is Ionised this much, loses this many shields on every side, and (but the target) is pulled this far toward the burst.</summary>
+        public int BlastIonise, BlastStrip, BlastPull;
+        /// <summary>A boarding torpedo: on a hit, the target's hardest-hitting gun cannot fire for this many of its turns.</summary>
+        public int Disable;
+        /// <summary>An enemy gun a boarding party holds: turns until it can fire again.</summary>
+        public int Disabled;
+        /// <summary>A decoy, laid like a mine: for this many turns enemy salvoes aimed at a ship within <see cref="DecoyReach"/> of it fly at the decoy instead.</summary>
+        public int Decoy, DecoyReach;
+        /// <summary>A mine layer that lays this many in a row astern.</summary>
+        public int MineRow = 1;
         /// <summary>What kind of damage it deals, for a nemesis commander's adaptation: "lance", "guns", "craft" or "other".</summary>
         public string Source = "guns";
 
@@ -154,6 +170,9 @@ namespace Silence.Core.Open
         public int Tethered, TetheredBy = -1, TetherLength;
         /// <summary>Jammed: its guns reach 3 spans less for each stack (missiles are not guns). Drops by 1 at the end of each of its turns.</summary>
         public int Jammed;
+        /// <summary>Point Defence: each time the enemy's salvoes fly, it shoots down the first that ends its flight within this far of the ship. 0: none.</summary>
+        public int PointDefence;
+        public bool PointDefenceUsed;
         /// <summary>Silenced: for this many of its turns a ship of yours can only move and fire; while your flagship is Silenced the fleet gives no orders.</summary>
         public int Silenced;
         /// <summary>A Chorus Cantor: its side's ships within this reach are in synapse (+1 damage, regrow 1 hull a turn). 0: none.</summary>
@@ -310,6 +329,9 @@ namespace Silence.Core.Open
         public bool Alive = true;
         /// <summary>A mine: it does not fly, and has no target.</summary>
         public bool Mine;
+        /// <summary>A decoy (it sits like a mine but never goes off): turns it has left.</summary>
+        public bool Decoy;
+        public int Turns;
     }
 
     /// <summary>
@@ -336,6 +358,10 @@ namespace Silence.Core.Open
         /// <summary>Ordinals (crew) the ability can spend for more: <see cref="ExpendBonus"/> damage, and past shields if <see cref="ExpendIgnoresShields"/>.</summary>
         public int ExpendCost, ExpendBonus;
         public bool ExpendIgnoresShields;
+        /// <summary>Crew the ability always spends (a boarding torpedo's party), not an Expend choice.</summary>
+        public int CrewCost;
+        /// <summary>A passive system (<see cref="OpenKind.Passive"/>): which one, for <see cref="OpenBattle.Grant"/> to switch on.</summary>
+        public string Passive;
         /// <summary>A cloud it leaves heats every ship in it by this much as your turn begins, in place of corroding it.</summary>
         public int CloudHeat;
     }
@@ -574,7 +600,17 @@ namespace Silence.Core.Open
             ability.Id = nextCard++;
             ability.SourceId = ship.Id;
             ship.Abilities.Add(ability);
+            if (ability.Kind == OpenKind.Passive) Fit(ship, ability);
             return ability;
+        }
+
+        /// <summary>Switch a passive system on: what it gives the ship for the whole fight.</summary>
+        void Fit(OpenShip ship, OpenCard system)
+        {
+            switch (system.Passive)
+            {
+                case "point_defence": ship.PointDefence = Math.Max(ship.PointDefence, system.Reach); break;
+            }
         }
 
         public void Start()
@@ -964,6 +1000,8 @@ namespace Silence.Core.Open
         {
             if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
             if (ship == null || !ship.Alive || ship.Side != OpenSide.Player || !ship.Abilities.Contains(ability)) return "Not that ship's.";
+            if (ability.Kind == OpenKind.Passive) return $"{ability.Name} is always on.";
+            if (ability.CrewCost > 0 && ability.CrewCost > Ordinals) return $"Needs {ability.CrewCost} {CrewName}.";
             if (ship.Silenced > 0 && ability.Kind != OpenKind.Fire) return $"{ship.Name} is Silenced: it can only move and fire this turn.";
             if (ability.Wait > 0)
                 return ability.Wait == 1 && ability.Cooldown == 0 ? $"{ability.Name} has {(ability.Kind == OpenKind.Fire ? "fired" : "been used")} this turn." : $"{ability.Name} is ready in {ability.Wait} turn{(ability.Wait > 1 ? "s" : "")}.";
@@ -1014,6 +1052,8 @@ namespace Silence.Core.Open
                 Ordinals -= ability.ExpendCost;
                 OrdinalsExpended += ability.ExpendCost;
             }
+            if (ability.CrewCost > 0) Ordinals -= ability.CrewCost;
+            OrdinalsExpended += ability.CrewCost;
             ship.AP -= ability.Kind == OpenKind.Guard ? ship.AP : ability.Cost;
             ship.Heat += ability.Heat;
             if (ability.Cooldown > 0) ability.Wait = ability.Cooldown + 1;
@@ -1070,7 +1110,7 @@ namespace Silence.Core.Open
                     else Fire(src, card.Weapon, target, extra, choice.Expend && card.ExpendIgnoresShields, choice.Pull);
                     break;
                 case OpenKind.Mine:
-                    LayMine(src, card.Weapon);
+                    for (int i = 0; i < Math.Max(1, card.Weapon.MineRow); i++) LayMine(src, card.Weapon, i);
                     break;
                 case OpenKind.Hush:
                 {
@@ -1282,6 +1322,13 @@ namespace Silence.Core.Open
             foreach (var o in Orders)
                 if (o.Wait > 0) o.Wait--;
             Spores();
+            foreach (var d in Missiles)
+                if (d.Alive && d.Decoy && d.Side == OpenSide.Player && --d.Turns <= 0)
+                {
+                    d.Alive = false;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = d.SourceId, TargetId = -1, Amount = d.Id, From = d.Pos, To = d.Pos, Text = "burned out" });
+                }
+            Missiles.RemoveAll(x => !x.Alive);
             foreach (var s in Live(OpenSide.Player))
             {
                 // Shields come back on every arc; a Ring Shield's extra does not last.
@@ -1479,6 +1526,8 @@ namespace Silence.Core.Open
         {
             if (s.Tethered > 0 && --s.Tethered == 0) s.TetheredBy = -1;
             if (s.Jammed > 0) s.Jammed--;
+            foreach (var w in s.Weapons)
+                if (w.Disabled > 0) w.Disabled--;
             if (s.Silenced > 0) s.Silenced--;
         }
 
@@ -1825,14 +1874,40 @@ namespace Silence.Core.Open
         /// <summary>Put a salvo in flight from a ship toward a target. It first moves when the launching side's turn ends.</summary>
         public OpenMissile Launch(OpenShip from, OpenWeapon weapon, OpenShip target, int extra = 0)
         {
-            var m = new OpenMissile
+            OpenMissile first = null;
+            int count = Math.Max(1, weapon.Salvo);
+            for (int i = 0; i < count; i++)
             {
-                Id = nextMissile++, Side = from.Side, SourceId = from.Id, TargetId = target.Id, Pos = from.Pos,
-                Damage = weapon.Damage + extra, Speed = weapon.Speed, Name = weapon.Name, Source = weapon.Source, Weapon = weapon,
-            };
-            Missiles.Add(m);
-            Log.Add(new OpenEvent { Kind = OpenEventKind.Launched, ShipId = from.Id, TargetId = target.Id, Amount = m.Id, From = from.Pos, To = target.Pos, Text = weapon.Name, Type = weapon.Type, Style = StyleOf(weapon) });
-            return m;
+                // a swarm leaves side by side, so each rocket can be seen and shot at
+                var side = OpenMath.Step(from.Pos, OpenMath.Norm(OpenMath.Bearing(from.Pos, target.Pos) + 90), (2 * i - (count - 1)) * 200);
+                var m = new OpenMissile
+                {
+                    Id = nextMissile++, Side = from.Side, SourceId = from.Id, TargetId = target.Id, Pos = count > 1 ? side : from.Pos,
+                    Damage = weapon.Damage + (i == 0 ? extra : 0), Speed = weapon.Speed, Name = weapon.Name, Source = weapon.Source, Weapon = weapon,
+                };
+                Missiles.Add(m);
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Launched, ShipId = from.Id, TargetId = target.Id, Amount = m.Id, From = m.Pos, To = target.Pos, Text = weapon.Name, Type = weapon.Type, Style = StyleOf(weapon) });
+                first = first ?? m;
+                Hunt(m);
+            }
+            Missiles.RemoveAll(x => !x.Alive);
+            return first;
+        }
+
+        /// <summary>A hunter-killer takes the nearest enemy salvo, mine or decoy within its reach, and is spent with it.</summary>
+        bool Hunt(OpenMissile m)
+        {
+            if (!m.Alive || m.Weapon == null || m.Weapon.Hunter <= 0) return false;
+            OpenMissile prey = null;
+            foreach (var o in Missiles)
+                if (o.Alive && o.Side != m.Side && OpenMath.Dist(o.Pos, m.Pos) <= m.Weapon.Hunter && (prey == null || OpenMath.Dist(o.Pos, m.Pos) < OpenMath.Dist(prey.Pos, m.Pos))) prey = o;
+            if (prey == null) return false;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.MissileMoved, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = m.Pos, To = prey.Pos });
+            prey.Alive = false;
+            m.Alive = false;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = prey.SourceId, TargetId = prey.TargetId, Amount = prey.Id, From = prey.Pos, To = prey.Pos, Text = "hunted down by " + m.Name });
+            Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = prey.Pos, To = prey.Pos, Text = "spent" });
+            return true;
         }
 
         static string StyleOf(OpenWeapon w) => w == null ? null : w.Mine ? "mine" : w.Seeker ? "seeker" : w.Blast > 0 ? "cluster" : null;
@@ -1845,11 +1920,19 @@ namespace Silence.Core.Open
         }
 
         /// <summary>Lay a mine astern of a ship. It waits there for the rest of the fight, or until flak sweeps it.</summary>
-        public OpenMissile LayMine(OpenShip from, OpenWeapon weapon)
+        public OpenMissile LayMine(OpenShip from, OpenWeapon weapon, int index = 0)
         {
+            // a row: side by side across the stern, two and a half spans apart
+            int n = Math.Max(1, weapon.MineRow);
+            var spot = MineSpot(from);
+            if (n > 1)
+            {
+                spot = OpenMath.Step(spot, OpenMath.Norm(from.Heading + 90), (2 * index - (n - 1)) * 1250);
+                spot = new Vec(Math.Max(-HalfWidth + 500, Math.Min(HalfWidth - 500, spot.X)), Math.Max(-HalfHeight + 500, Math.Min(HalfHeight - 500, spot.Y)));
+            }
             var m = new OpenMissile
             {
-                Id = nextMissile++, Side = from.Side, SourceId = from.Id, TargetId = -1, Pos = MineSpot(from), Mine = true,
+                Id = nextMissile++, Side = from.Side, SourceId = from.Id, TargetId = -1, Pos = spot, Mine = true, Decoy = weapon.Decoy > 0, Turns = weapon.Decoy,
                 Damage = weapon.Damage, Speed = 0, Name = weapon.Name, Source = weapon.Source, Weapon = weapon,
             };
             Missiles.Add(m);
@@ -1857,12 +1940,20 @@ namespace Silence.Core.Open
             return m;
         }
 
+        /// <summary>The decoy that draws off a salvo aimed at this ship: one of the ship's side within its reach; null if none.</summary>
+        public OpenMissile DecoyFor(OpenShip target)
+        {
+            foreach (var d in Missiles)
+                if (d.Alive && d.Decoy && d.Side == target.Side && OpenMath.Dist(d.Pos, target.Pos) - target.Radius <= d.Weapon.DecoyReach) return d;
+            return null;
+        }
+
         /// <summary>Whether a ship's straight move would set off a mine of the other side.</summary>
         public bool MineOnPath(OpenShip mover, Vec from, Vec to)
         {
             if (mover.IsCraft) return false;
             foreach (var m in Missiles)
-                if (m.Alive && m.Mine && m.Side != mover.Side && OpenMath.SegmentHits(from, to, m.Pos, m.Weapon.Trigger + mover.Radius)) return true;
+                if (m.Alive && m.Mine && !m.Decoy && m.Side != mover.Side && OpenMath.SegmentHits(from, to, m.Pos, m.Weapon.Trigger + mover.Radius)) return true;
             return false;
         }
 
@@ -1877,7 +1968,7 @@ namespace Silence.Core.Open
             for (int i = 0; i < Missiles.Count; i++)
             {
                 var m = Missiles[i];
-                if (!m.Alive || !m.Mine || m.Side == mover.Side || !mover.Alive) continue;
+                if (!m.Alive || !m.Mine || m.Decoy || m.Side == mover.Side || !mover.Alive) continue;
                 if (!OpenMath.SegmentHits(from, to, m.Pos, m.Weapon.Trigger + mover.Radius)) continue;
                 m.Alive = false;
                 any = true;
@@ -1915,11 +2006,27 @@ namespace Silence.Core.Open
         /// </summary>
         void FlyMissiles(OpenSide side)
         {
-            foreach (var m in Missiles)
+            foreach (var s in Ships) if (s.Side != side) s.PointDefenceUsed = false;
+            foreach (var m in Missiles.ToArray())
             {
                 if (!m.Alive || m.Side != side || m.Mine) continue;
                 var t = Get(m.TargetId);
                 bool seeker = m.Weapon != null && m.Weapon.Seeker;
+                var lure = t != null && t.Alive ? DecoyFor(t) : null;
+                if (lure != null)
+                {
+                    // a decoy has it: it flies at the decoy and is lost there
+                    int away = OpenMath.Dist(m.Pos, lure.Pos);
+                    var to = OpenMath.Toward(m.Pos, lure.Pos, m.Speed);
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.MissileMoved, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = m.Pos, To = to });
+                    m.Pos = to;
+                    if (away <= m.Speed)
+                    {
+                        m.Alive = false;
+                        Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = to, To = to, Text = "drawn off by a decoy" });
+                    }
+                    continue;
+                }
                 if ((t == null || !t.Alive) && seeker)
                 {
                     // a seeker whose target is gone takes the nearest enemy ship left
@@ -1958,6 +2065,18 @@ namespace Silence.Core.Open
                 var from = m.Pos;
                 Log.Add(new OpenEvent { Kind = OpenEventKind.MissileMoved, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = from, To = end });
                 m.Pos = end;
+                if (Hunt(m)) continue;
+                OpenShip gunner = null;
+                foreach (var s in Ships)
+                    if (s.Alive && s.Side != m.Side && s.PointDefence > 0 && !s.PointDefenceUsed && OpenMath.Dist(s.Pos, end) - s.Radius <= s.PointDefence) { gunner = s; break; }
+                if (gunner != null)
+                {
+                    // point defence: the first salvo to end its flight inside its reach is shot down
+                    gunner.PointDefenceUsed = true;
+                    m.Alive = false;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = end, To = end, Text = "shot down by " + gunner.Name + "'s point defence" });
+                    continue;
+                }
                 if (!arrives) continue;
                 m.Alive = false;
                 if (t.Guarding)
@@ -1968,10 +2087,52 @@ namespace Silence.Core.Open
                     continue;
                 }
                 Hit(from, m.SourceId, m.Damage, m.Name, t, true, m.Source, false, m.Weapon);
-                if (m.Weapon != null && m.Weapon.Blast > 0) Burst(end, m.SourceId, m.Weapon.Blast, m.Weapon.BlastDamage, m.Name, m.Source, t, "cluster");
+                if (m.Weapon != null) Warhead(m, t, from, end);
+                if (m.Weapon != null && m.Weapon.Blast > 0 && m.Weapon.BlastDamage > 0) Burst(end, m.SourceId, m.Weapon.Blast, m.Weapon.BlastDamage, m.Name, m.Source, t, "cluster");
                 if (Outcome == OpenOutcome.Ongoing && CheckOver()) break;
             }
             Missiles.RemoveAll(x => !x.Alive);
+        }
+
+        /// <summary>What a newer warhead does where it lands: a breach, a boarding party, an ion or gravity field.</summary>
+        void Warhead(OpenMissile m, OpenShip t, Vec from, Vec at)
+        {
+            var w = m.Weapon;
+            if (t.Alive && !t.IsCraft && w.BreachHit)
+            {
+                int arc = (int)OpenMath.ArcOf(t.Pos, t.Heading, from);
+                if (t.Armor[arc] > 0 && !t.Breached[arc])
+                {
+                    t.Breached[arc] = true;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED" });
+                }
+            }
+            if (t.Alive && w.Disable > 0)
+            {
+                OpenWeapon gun = null;
+                foreach (var g in t.Weapons)
+                    if (!g.Missile && g.Disabled == 0 && (gun == null || g.Damage > gun.Damage)) gun = g;
+                if (gun != null)
+                {
+                    gun.Disabled = w.Disable;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = w.Disable, Text = $"BOARDED  {gun.Name.ToUpperInvariant()} HELD {w.Disable} TURNS" });
+                }
+            }
+            if (w.Blast <= 0 || (w.BlastIonise <= 0 && w.BlastStrip <= 0 && w.BlastPull <= 0)) return;
+            if (w.BlastDamage <= 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Blast, ShipId = m.SourceId, TargetId = -1, Amount = w.Blast, From = at, To = at, Text = m.Name, Style = "cluster" });
+            foreach (var s in Ships.ToArray())
+            {
+                if (!s.Alive || s.IsCraft || (s != t && OpenMath.Dist(at, s.Pos) - s.Radius > w.Blast)) continue;
+                if (w.BlastStrip > 0)
+                    for (int a = 0; a < 4; a++) s.ShieldArcs[a] = Math.Max(0, s.ShieldArcs[a] - w.BlastStrip);
+                int stacks = Math.Max(0, w.BlastIonise - (s.Side == OpenSide.Player ? Perks.StatusWard : 0));
+                if (stacks > 0)
+                {
+                    s.Ionised += stacks;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Ionised, Text = $"IONISED {s.Ionised}" });
+                }
+                if (w.BlastPull > 0 && s != t) Shove(at, s, w.BlastPull, true);
+            }
         }
 
         void Destroy(OpenShip ship)
