@@ -871,6 +871,280 @@
    "trophy": "anchor_stone",
    "winAhead": "The lens went dark, and for the first time in a hundred years nothing in the Drift was falling. The monks who lived asked only that someone keep the count. Beyond the gate the broadcast is waiting, and you are the first to hear it.",
    "winBehind": "The lens went dark, and nothing in the Drift was falling any more. But the gate was already open when you reached it: another fleet went through while the Well held you."
+  },
+  {
+   "id": "cho_strays",
+   "name": "Stray Voices",
+   "scrap": 22,
+   "intro": "Two Choristers and a mote, a long way from any Cantor. With no Cantor near they are only ships.",
+   "units": [
+    {
+     "unit": "cho_foe_chorister",
+     "col": 8,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_chorister",
+     "col": 8,
+     "row": 4,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_mote",
+     "col": 8,
+     "row": 6,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 1,
+   "aftermath": "Two organisms, logged as debris. One recorder caught four seconds of something that was not static.",
+   "speaker": "The Chorus",
+   "taunt": "We. We are. Where is the song?"
+  },
+  {
+   "id": "cho_choir",
+   "name": "A Lesser Choir",
+   "tier": 1,
+   "scrap": 31,
+   "intro": "A Lesser Cantor and two Choristers. Inside its teal ring they are in synapse: they hit harder and regrow. Destroy the Cantor, or draw them out of the ring.",
+   "units": [
+    {
+     "unit": "cho_foe_cantor",
+     "col": 8,
+     "row": 3,
+     "speed": 1,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_chorister",
+     "col": 7,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_chorister",
+     "col": 7,
+     "row": 4,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 1,
+   "aftermath": "When the Cantor died the others stopped mid-turn, like a sentence with the verb taken out.",
+   "speaker": "The Chorus",
+   "taunt": "We heard it before you did. We will reach it before you do."
+  },
+  {
+   "id": "cho_brood",
+   "name": "Budding Ground",
+   "tier": 1,
+   "scrap": 31,
+   "intro": "A Brood Cantor buds motes every few turns, and a Chorister keeps you off it. Kill the Brood Cantor first, or kill fast.",
+   "units": [
+    {
+     "unit": "cho_foe_brood",
+     "col": 8,
+     "row": 3,
+     "speed": 1,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_chorister",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_mote",
+     "col": 8,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_mote",
+     "col": 7,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 2,
+   "aftermath": "The motes kept coming for nine minutes after the Brood Cantor was dead. They are counted separately.",
+   "speaker": "The Chorus",
+   "taunt": "We are more than you counted. We will be more again."
+  },
+  {
+   "id": "cho_dirge",
+   "name": "The Dirge",
+   "tier": 2,
+   "scrap": 54,
+   "intro": "A Dirge Cantor in a Lesser Cantor's synapse, with a Chorister. Its acid leaves your ship Corroded for the rest of the fight: stay out of its fore arc.",
+   "units": [
+    {
+     "unit": "cho_foe_cantor",
+     "col": 8,
+     "row": 3,
+     "speed": 1,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_dirge",
+     "col": 7,
+     "row": 2,
+     "speed": 1,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_chorister",
+     "col": 7,
+     "row": 4,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 3,
+   "scatterDebris": 1,
+   "aftermath": "Fore plating on two hulls is listed as absent. The yard has asked what did it, and has been told to read the report again.",
+   "speaker": "The Chorus",
+   "taunt": "Your hulls are thin. We have tasted them."
+  },
+  {
+   "id": "cho_drift_strays",
+   "name": "Voices in the Wrecks",
+   "sector": 2,
+   "scrap": 26,
+   "intro": "A Bile Cantor and a Chorister feeding on the hulks, with no Cantor to lead them. The bile lance reaches 5; the rest is close work.",
+   "units": [
+    {
+     "unit": "cho_foe_bile",
+     "col": 8,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_chorister",
+     "col": 8,
+     "row": 4,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_mote",
+     "col": 8,
+     "row": 6,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 1,
+   "scatterDebris": 2,
+   "aftermath": "They were feeding on the old wrecks. There are fewer of those than the charts show.",
+   "speaker": "The Chorus",
+   "taunt": "The dead ships are ours. You may join them."
+  },
+  {
+   "id": "cho_drift_choir",
+   "name": "The Kessane Choir",
+   "tier": 1,
+   "sector": 2,
+   "scrap": 34,
+   "intro": "A Lesser Cantor with a Bile Cantor and a Chorister. In its teal ring they hit harder and regrow; outside it they go Feral, and fire at whatever is nearest.",
+   "units": [
+    {
+     "unit": "cho_foe_cantor",
+     "col": 8,
+     "row": 3,
+     "speed": 1,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_bile",
+     "col": 8,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_chorister",
+     "col": 7,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_mote",
+     "col": 7,
+     "row": 5,
+     "speed": 0,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 2,
+   "aftermath": "It sang on a band no receiver is built for. Three ships' clocks now disagree by four seconds.",
+   "speaker": "The Chorus",
+   "taunt": "It called all of us. It only wants one."
+  },
+  {
+   "id": "cho_drift_requiem",
+   "name": "Requiem",
+   "tier": 2,
+   "sector": 2,
+   "scrap": 59,
+   "intro": "A Lesser Cantor, a Dirge Cantor and a Brood Cantor, with a Chorister. Motes, acid and a synapse to hold them together: the Cantor is the one to kill.",
+   "units": [
+    {
+     "unit": "cho_foe_cantor",
+     "col": 8,
+     "row": 3,
+     "speed": 1,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_dirge",
+     "col": 7,
+     "row": 2,
+     "speed": 1,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_brood",
+     "col": 8,
+     "row": 4,
+     "speed": 1,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_chorister",
+     "col": 7,
+     "row": 4,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 2,
+   "aftermath": "Whatever it was mourning had been here longer than the wrecks. The gate is closer now. Something else knows that too.",
+   "speaker": "The Chorus",
+   "taunt": "We sing for what you will be. It is not a long song."
   }
  ]
 }

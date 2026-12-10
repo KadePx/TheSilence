@@ -76,17 +76,18 @@ namespace Silence.Core.Open
         public static void Plan(OpenBattle b, OpenShip ship)
         {
             ship.IntentTargetId = -1;
-            var (w, t) = BestShot(b, ship, -1);
+            ship.Feral = b.IsFeral(ship);
+            var (w, t) = ship.Feral ? FeralShot(b, ship) : BestShot(b, ship, -1);
             if (w != null)
             {
                 ship.IntentTargetId = t.Id;
-                ship.IntentText = $"{w.Name} {w.Damage}";
+                ship.IntentText = ship.Feral ? $"FERAL  {w.Name} {w.Damage}" : $"{w.Name} {w.Damage}";
                 b.Spot(ship, t);
                 return;
             }
             bool launch = ship.Launches > 0 && ship.LaunchWait == 0;
             bool missile = ship.Reload <= 1 && ship.Weapons.Exists(x => x.Missile);
-            ship.IntentText = launch ? "LAUNCHING CRAFT" : missile ? "MISSILES READY" : "CLOSING";
+            ship.IntentText = launch ? "LAUNCHING CRAFT" : missile ? "MISSILES READY" : ship.Feral ? "FERAL" : "CLOSING";
         }
 
         /// <summary>
@@ -116,6 +117,10 @@ namespace Silence.Core.Open
             }
             if (shots > 0) score += shots;
             else if (b.Clear(at, target.Pos)) score += 200;
+            // a choir keeps round its Cantor when that costs it no gun
+            if (ship.SynapseReach == 0)
+                foreach (var o in b.Ships)
+                    if (o.Alive && o.Side == ship.Side && o.SynapseReach > 0 && OpenMath.Dist(o.Pos, at) <= o.SynapseReach) { score += 150; break; }
             return score;
         }
 
@@ -170,11 +175,35 @@ namespace Silence.Core.Open
 
         static bool FireGuns(OpenBattle b, OpenShip ship)
         {
+            if (ship.Feral)
+            {
+                // Feral: no plan and no choice. Its best gun at the nearest ship it can hit.
+                var (gun, prey) = FeralShot(b, ship);
+                if (gun == null) return false;
+                b.Hit(ship, gun, prey);
+                return true;
+            }
             var (w, t) = BestShot(b, ship, ship.IntentTargetId);
             if (w == null) (w, t) = BestShot(b, ship, -1);
             if (w == null) return false;
             b.Hit(ship, w, t);
             return true;
+        }
+
+        /// <summary>A Feral ship's shot: the nearest of the other side's ships any of its guns can hit (ties by id), and its best gun for that.</summary>
+        static (OpenWeapon, OpenShip) FeralShot(OpenBattle b, OpenShip ship)
+        {
+            OpenShip prey = null;
+            long near = long.MaxValue;
+            foreach (var t in b.Ships)
+            {
+                if (!t.Alive || t.Side == ship.Side) continue;
+                long d = OpenMath.Dist(ship.Pos, t.Pos);
+                if (d >= near || !ship.Weapons.Exists(w => !w.Missile && w.Disabled == 0 && b.Check(ship, w, t) == Shot.Clear)) continue;
+                near = d;
+                prey = t;
+            }
+            return prey == null ? (null, null) : BestShot(b, ship, prey.Id);
         }
 
         /// <summary>The gun shot that would take the most hull (only at <paramref name="only"/> if it is not -1).</summary>

@@ -69,7 +69,11 @@ namespace Silence.Core.Run
             b.Hangar = r.Darts;
             b.PlayerCraft = Ship(UnitLibrary.Get(c.Faction.CraftUnit), OpenSide.Player);
             b.EnemyCraft = Ship(UnitLibrary.Get(EnemyCraftFor(c, enc)), OpenSide.Enemy);
-            foreach (var w in b.EnemyCraft.Weapons) w.Damage = Math.Max(1, w.Damage * cfg.FieldEnemyDamagePercent / 100);
+            // the run's tuning for the field; a Chorus fleet has its own where the run file gives one
+            bool choir = FleetOf(c, enc, r.Faction) == "chorus";
+            int damagePercent = choir && cfg.ChorusEnemyDamagePercent > 0 ? cfg.ChorusEnemyDamagePercent : cfg.FieldEnemyDamagePercent;
+            int hullPercent = choir && cfg.ChorusEnemyHullPercent > 0 ? cfg.ChorusEnemyHullPercent : cfg.FieldEnemyHullPercent;
+            foreach (var w in b.EnemyCraft.Weapons) w.Damage = Math.Max(1, w.Damage * damagePercent / 100);
             // officers fit for duty, as the hex battle reads them
             var fit = r.Flagship.Alive ? r.Officers.Where(o => !o.Wounded).Select(o => c.Officer(o.Id)).ToList() : new List<OfficerDef>();
             // nothing is drawn on the field: the Navigator's first-turn card is a first-turn command point
@@ -144,11 +148,11 @@ namespace Silence.Core.Run
                 var s = Ship(spec, OpenSide.Enemy);
                 s.IsCommander = commander;
                 // the run's tuning for the field, and the sector's harder hits outside gate fights
-                s.MaxHull = s.Hull = Math.Max(1, s.Hull * cfg.FieldEnemyHullPercent / 100);
+                s.MaxHull = s.Hull = Math.Max(1, s.Hull * hullPercent / 100);
                 int bonus = (enc.Tier != 3 ? deeper * cfg.SectorDamage : 0) + hailDamage;
-                foreach (var w in s.Weapons) w.Damage = Math.Max(1, w.Damage * cfg.FieldEnemyDamagePercent / 100 + bonus);
+                foreach (var w in s.Weapons) w.Damage = Math.Max(1, w.Damage * damagePercent / 100 + bonus);
                 if (!commander && !s.IsCraft && FleetLog.HasRare(s.Art) && rare.NextInt(100) < cfg.FieldRarePercent)
-                    FleetLog.MakeRare(s, 3 * cfg.FieldEnemyDamagePercent / 100 + bonus);
+                    FleetLog.MakeRare(s, 3 * damagePercent / 100 + bonus);
                 if (commander)
                 {
                     // a commander below rank III breaks off when badly hurt, unless taunted; and comes back refitted against what hurt it most
@@ -341,6 +345,7 @@ namespace Silence.Core.Run
             if (side == OpenSide.Enemy)
             {
                 s.Weapons.AddRange(Weapons(spec));
+                s.SynapseReach = spec.Synapse * OpenMath.Span;
                 s.Broadsider = s.Weapons.Any(w => w.Sides) && !s.Weapons.Any(w => w.Fore && !w.Missile);
                 // a carrier launches craft every turn round its cycle
                 var launch = spec.Cycle.FirstOrDefault(x => x.Kind == IntentKind.LaunchCraft);
@@ -358,13 +363,17 @@ namespace Silence.Core.Run
         /// The weapon that sets a hard fight apart: only an elite's lead ship (tier 2), a gate's (tier 3) or a nemesis
         /// commander carries one, so ordinary enemies never set your ships on fire or ionise them. <paramref name="fleet"/>
         /// is the enemy fleet's own faction (<see cref="FleetOf"/>): the Ascendancy's lances carry ion, anyone else's guns
-        /// throw plasma. A gate or a nemesis leaves one more stack than an elite (ion: 2 and 1; plasma: 3 and 2).
+        /// throw plasma, the Chorus spits acid. A gate or a nemesis leaves one more stack than an elite (ion: 2 and 1;
+        /// plasma: 3 and 2; acid: 2 and 1).
         /// Null for an ordinary fight.
         /// </summary>
         public static OpenWeapon Signature(string fleet, int tier, bool nemesis)
         {
             if (!nemesis && tier != 2 && tier != 3) return null;
             bool hard = nemesis || tier == 3;
+            // the Chorus: acid that eats the plating it reaches, for the rest of the fight
+            if (fleet == "chorus")
+                return new OpenWeapon { Name = "Acid maw", Fore = true, Range = 3 * RangeSpan, Damage = 3, Type = OpenDamage.Acid, Stacks = hard ? 2 : 1, Source = "other" };
             int stacks = fleet == "ascendancy" ? (hard ? 2 : 1) : (hard ? 3 : 2);
             return fleet == "ascendancy"
                 ? new OpenWeapon { Name = "Ion lance", Fore = true, Range = 4 * RangeSpan, Damage = 3, Type = OpenDamage.Ion, Stacks = stacks, Source = "other" }
@@ -373,8 +382,9 @@ namespace Silence.Core.Run
 
         /// <summary>
         /// The newer gun one ship of a hard fleet carries: the Ascendancy a rail gun (through one ship into the next) or a
-        /// heat projector (it pushes your heat up); anyone else an arc projector (it jumps between your ships) or a
-        /// graviton lance (it shoves the ship it hits). Which of the two comes from the run's seed and the node.
+        /// heat projector (it pushes your heat up); the Chorus a synapse arc (it jumps between your ships) or an undertow
+        /// tendril (it drags the ship it hits toward it); anyone else an arc projector or a graviton lance (it shoves
+        /// the ship it hits). Which of the two comes from the run's seed and the node.
         /// </summary>
         /// <summary>Role traits: a Monitor's large weapon does this much more and it turns at most this far; an Interdictor's drag reaches this far.</summary>
         public const int MonitorDamage = 2, MonitorTurn = 45, InterdictReach = 6 * OpenMath.Span;
@@ -385,6 +395,10 @@ namespace Silence.Core.Run
                 return first
                     ? new OpenWeapon { Name = "Rail gun", Family = "rail", Fore = true, Range = 4 * RangeSpan, Damage = 4, Pierce = 6 * OpenMath.Span, Source = "other" }
                     : new OpenWeapon { Name = "Heat projector", Family = "thermal", Fore = true, Sides = true, Range = 3 * RangeSpan, NoDamage = true, HeatDealt = 2, Source = "other" };
+            if (fleet == "chorus")
+                return first
+                    ? new OpenWeapon { Name = "Synapse arc", Family = "arc", Fore = true, Sides = true, Range = 3 * RangeSpan, Damage = 3, Jumps = 2, JumpReach = 5 * OpenMath.Span, Source = "other" }
+                    : new OpenWeapon { Name = "Undertow tendril", Family = "graviton", Fore = true, Sides = true, Range = 3 * RangeSpan, Damage = 2, Push = 3 * OpenMath.Span, PullOnly = true, Source = "other" };
             return first
                 ? new OpenWeapon { Name = "Arc projector", Family = "arc", Fore = true, Sides = true, Range = 3 * RangeSpan, Damage = 3, Jumps = 2, JumpReach = 5 * OpenMath.Span, Source = "other" }
                 : new OpenWeapon { Name = "Graviton lance", Family = "graviton", Fore = true, Range = 4 * RangeSpan, Damage = 2, Push = 3 * OpenMath.Span, Source = "other" };
@@ -434,34 +448,37 @@ namespace Silence.Core.Run
         };
 
         /// <summary>
-        /// The faction of an encounter's fleet, by which of its ships are more: "ascendancy" or "concord". With neither
+        /// The faction of an encounter's fleet, by which of its ships are more: "ascendancy", "concord" or "chorus". With neither
         /// ahead, the one a run of <paramref name="player"/> fights: the Concord fights the Ascendancy, everyone else the Concord.
         /// </summary>
         public static string FleetOf(RunContent c, EncounterDef enc, string player)
         {
-            int con = 0, asc = 0;
-            foreach (var u in enc.Units)
-            {
-                string id = UnitLibrary.Get(u.Unit).Id ?? "";
-                if (id.StartsWith("asc")) asc++; else if (id.StartsWith("con")) con++;
-            }
+            Count(enc, out int asc, out int con, out int cho);
+            if (cho > asc && cho > con) return "chorus";
             if (asc > con) return "ascendancy";
             if (con > asc) return "concord";
             return player == "concord" ? "ascendancy" : "concord";
         }
 
-        /// <summary>
-        /// What an encounter's carriers launch: its own fleet's craft. The Chorus fights both the others, so a fleet of
-        /// Concord ships launches gunships and an Ascendancy one darts, whatever the faction's default.
-        /// </summary>
-        public static string EnemyCraftFor(RunContent c, EncounterDef enc)
+        static void Count(EncounterDef enc, out int asc, out int con, out int cho)
         {
-            int con = 0, asc = 0;
+            asc = con = cho = 0;
             foreach (var u in enc.Units)
             {
                 string id = UnitLibrary.Get(u.Unit).Id ?? "";
-                if (id.StartsWith("asc")) asc++; else if (id.StartsWith("con")) con++;
+                if (id.StartsWith("asc")) asc++; else if (id.StartsWith("con")) con++; else if (id.StartsWith("cho")) cho++;
             }
+        }
+
+        /// <summary>
+        /// What an encounter's carriers launch: its own fleet's craft. A fleet of Chorus ships buds motes whoever meets
+        /// it; the Chorus fights both the others, so for it a fleet of Concord ships launches gunships and an
+        /// Ascendancy one darts, whatever the faction's default.
+        /// </summary>
+        public static string EnemyCraftFor(RunContent c, EncounterDef enc)
+        {
+            Count(enc, out int asc, out int con, out int cho);
+            if (cho > asc && cho > con) return "cho_foe_mote";
             if (c.Faction.Id == "chorus" && con > asc) return "gunship";
             if (c.Faction.Id == "chorus" && asc > con) return "asc_dart";
             return c.Faction.EnemyCraftUnit;
@@ -478,9 +495,10 @@ namespace Silence.Core.Run
             switch (id)
             {
                 case "asc_cruiser": case "asc_blade": case "con_frigate": case "con_skiff": case "asc_bastion": return id;
-                case "cho_cantor": case "cho_brood": case "cho_chorister": return id;
+                case "cho_cantor": case "cho_brood": case "cho_chorister": case "cho_dirge": case "cho_bile": return id;
             }
             bool concord = id.StartsWith("con");
+            if (id.StartsWith("cho") && spec.Kind == UnitKind.Capital) return spec.Hull >= 24 ? "cho_cantor" : "cho_chorister";
             if (spec.Kind != UnitKind.Capital) return concord ? "con_skiff" : "asc_escort";
             if (concord) return spec.Hull >= 30 ? "con_longpromise" : spec.Hull >= 16 ? "con_frigate" : "con_skiff";
             return spec.Hull >= 36 ? "asc_battleship" : spec.Hull >= 20 ? "asc_cruiser" : "asc_escort";

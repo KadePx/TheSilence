@@ -153,6 +153,8 @@
   "sectorDamage": 0,
   "fieldEnemyDamagePercent": 210,
   "fieldEnemyHullPercent": 188,
+  "chorusEnemyDamagePercent": 155,
+  "chorusEnemyHullPercent": 138,
   "sectorRepairPercent": 100,
   "edictPenaltyOrdinals": 4,
   "fleetCaps": [

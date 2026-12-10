@@ -1050,6 +1050,14 @@ namespace Silence.View
                     }
                 }
 
+            // a Cantor's synapse, yours or theirs: a faint teal ring, so you can see who is one mind and who is outside it
+            foreach (var cantor in battle.Ships)
+            {
+                if (!cantor.Alive || cantor.SynapseReach <= 0 || cantor.Id >= shown.Count) continue;
+                var teal = Skin.Hex("5fffc8");
+                Ring(under, shown[cantor.Id].Pos, cantor.SynapseReach, Skin.Alpha(teal, cantor.Id == hoverShip ? 0.6f : 0.28f), 2f, 3);
+            }
+
             // what a boss has declared for its turn: a ring on the table and what it will do
             foreach (var tele in battle.Telegraphs)
             {
@@ -1555,11 +1563,13 @@ namespace Silence.View
         }
 
         /// <summary>A ship's statuses in words, for the hint line (the rules words are coloured and explained there).</summary>
-        static string StatusWords(OpenShip ship)
+        string StatusWords(OpenShip ship)
         {
             var list = Statuses(ship);
             var words = list.Select(s => s.words).ToList();
-            if (ship.Feral) words.Insert(0, "Feral: an action more, and its guns pick the nearest target");
+            if (ship.Feral) words.Insert(0, ship.Side == OpenSide.Enemy ? "Feral: it fires at your nearest ship" : "Feral: an action more, and its guns pick the nearest target");
+            else if (ship.Side == OpenSide.Enemy && ship.SynapseReach > 0) words.Insert(0, $"Cantor: its synapse reaches {ship.SynapseReach / 1000} spans");
+            else if (ship.Side == OpenSide.Enemy && !ship.IsCraft && battle != null && battle.InSynapse(ship)) words.Insert(0, "In synapse");
             return words.Count == 0 ? "" : string.Join(", ", words) + ".  ";
         }
 
@@ -2212,7 +2222,7 @@ namespace Silence.View
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
-                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + (battle.Boss != null && e.Id == battle.Boss.CoreId ? Bosses.Describe(battle) + "  " : "") + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}." + (w.Type == OpenDamage.Lance ? " Ignores armor." : w.Type == OpenDamage.Plasma && w.Stacks > 0 ? $" Burning {w.Stacks} past shields." : w.Type == OpenDamage.Ion ? $" Strips shields, Ionised {w.Stacks}." : "") + (w.Missile ? $" Flies {w.Speed / 1000} spans a turn." : "") + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "") + EnemyFamily(w)))
+                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + (battle.Boss != null && e.Id == battle.Boss.CoreId ? Bosses.Describe(battle) + "  " : "") + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}." + (w.Type == OpenDamage.Lance ? " Ignores armor." : w.Type == OpenDamage.Plasma && w.Stacks > 0 ? $" Burning {w.Stacks} past shields." : w.Type == OpenDamage.Ion ? $" Strips shields, Ionised {w.Stacks}." : w.Type == OpenDamage.Acid && w.Stacks > 0 ? $" Corroded {w.Stacks} where it reaches the plating." : "") + (w.Missile ? $" Flies {w.Speed / 1000} spans a turn." : "") + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "") + EnemyFamily(w)))
                     + (e.MineEvery > 0 && e.MineWeapon != null ? $"  Minelayer: every {e.MineEvery} turns it lays a Mine astern, {e.MineWeapon.Damage} dmg to every ship within {e.MineWeapon.Blast / 1000} spans of it." : "")
                     + (e.FlakReach > 0 ? $"  Flak: each turn it shoots down one salvo and hits every craft within {e.FlakReach / 1000} spans." : "")
                     + (e.Spotter > 0 ? $"  Spotter: every third turn the ship it aims at is Marked {e.Spotter}." : "")
@@ -2291,7 +2301,7 @@ namespace Silence.View
             => (w.Pierce > 0 ? $" Goes on through to the next of your ships behind within {w.Pierce / 1000} spans, for half." : "")
              + (w.Jumps > 0 ? $" Jumps to your nearest other ship within {w.JumpReach / 1000} spans for 1 less, up to {w.Jumps} times." : "")
              + (w.HeatDealt > 0 ? $" No damage: your ship gains {w.HeatDealt} Heat." : "")
-             + (w.Push > 0 ? $" Shoved {w.Push / 1000} spans away; into a rock: {OpenBattle.ShoveRockDamage} dmg." : "")
+             + (w.Push > 0 ? $" Shoved {w.Push / 1000} spans {(w.PullOnly ? "toward it" : "away")}; into a rock: {OpenBattle.ShoveRockDamage} dmg." : "")
              + (w.Tether > 0 ? $" Tethered {w.Tether}." : "");
 
         /// <summary>

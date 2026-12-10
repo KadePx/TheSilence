@@ -71,6 +71,8 @@ namespace Silence.Core.Battle
         public int Move;
         /// <summary>Damage of a craft's automatic attack or a torpedo's hit.</summary>
         public int AttackDamage;
+        /// <summary>An enemy Cantor: its synapse reaches this many spans on the field (0: none).</summary>
+        public int Synapse;
 
         public static UnitSpec Capital(string name, int hull, int fore, int port, int starboard, int aft,
             int shields, int regen, int heatCap, int vent, int maxSpeed, AiProfile ai = AiProfile.None)

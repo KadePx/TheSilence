@@ -585,5 +585,21 @@ The Undertow as built: 40 hull and a 3-damage lens beam before the run's enemy t
 pulse every third round; at half hull the pull is 5 and the ring opens on one side, moving a side a round. Its
 trophy, Anchor Stone, is in. It borrows the Menders' Oath sprite and has no portrait.
 
-Next: Gallows Reach (it needs the parts and a stolen-weapon rule), then Parhelion. Decision 4 (the Chorus as an
-enemy, for the Anthem) is still open.
+Decision 4 is made (Dec 10): **the Chorus is an enemy.** It is built, ahead of the Anthem:
+
+- **Ships** (`ChorusUnits`, ids `cho_foe_*`): Chorister, Lesser Cantor, Dirge Cantor, Bile Cantor, Brood Cantor and
+  motes, on the Chorus sprites already drawn.
+- **Synapse on the enemy's side:** a Lesser Cantor's synapse reaches 9 spans (a teal ring on the table). Its ships
+  inside it hit for 1 more and regrow 1 hull a turn, by the same rule as a Chorus player's. Outside it a ship is
+  Feral: no bonus, and it fires at the nearest of your ships it can hit, whatever that is. Destroy the Cantor and
+  there is no synapse and no Feral. (A first version let a Feral enemy fire twice; the bot lost every such fight.)
+- **Hard fights:** the lead ship's signature is an Acid maw (Corroded 1, or 2 at a gate); the third ship carries a
+  Synapse arc or an Undertow tendril.
+- **Fights:** seven in each of the Ascendancy's and the Concord's encounter files (`cho_*`), about a third of the
+  easy, standard and elite fights in both sectors. Fleets without a Cantor are plain ships.
+- **Tuning:** the Ascendancy's run file has `chorusEnemyDamagePercent` and `chorusEnemyHullPercent` (155 and 138),
+  because its usual enemy needs a bigger multiplier than Chorus ships do. Each Chorus fight sits inside the range of
+  the other fights of its kind for the bot; 40-run sims: Ascendancy 24, Concord 23, Chorus 24 wins.
+- **Not built:** the Anthem itself (Sector 3), Chorus rare variants, a Chorus rival commander, hex-board AI of its own.
+
+Next: Gallows Reach (it needs the parts and a stolen-weapon rule), then Parhelion.

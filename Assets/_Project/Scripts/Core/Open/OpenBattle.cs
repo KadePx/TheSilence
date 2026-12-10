@@ -221,7 +221,11 @@ namespace Silence.Core.Open
         public int Silenced;
         /// <summary>A Chorus Cantor: its side's ships within this reach are in synapse (+1 damage, regrow 1 hull a turn). 0: none.</summary>
         public int SynapseReach;
-        /// <summary>Feral this turn: a Chorus ship that began it outside synapse. It has an action more, but its guns fire at the nearest enemy they can hit.</summary>
+        /// <summary>
+        /// Feral this turn: a Chorus ship that began it outside synapse. It has an action more, but its guns fire at the
+        /// nearest enemy they can hit. An enemy's Feral ship has nothing more: it has lost its synapse, and fires at the nearest of
+        /// yours it can hit, whatever that is.
+        /// </summary>
         public bool Feral;
         /// <summary>Shields on each arc, indexed by <see cref="OpenArc"/>: a hit takes from the arc it comes in on.</summary>
         public int[] ShieldArcs = new int[4];
@@ -1431,6 +1435,14 @@ namespace Silence.Core.Open
                     continue;
                 }
                 s.Heat = Math.Max(0, s.Heat - Math.Max(1, s.Vent));
+                // an enemy choir: in its Cantor's synapse a ship regrows; outside it is Feral, and fires at whatever is nearest
+                s.Feral = IsFeral(s);
+                if (InSynapse(s) && s.Hull < s.MaxHull)
+                {
+                    s.Hull++;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = 1, Text = "REGROWS 1" });
+                }
+                if (s.Feral) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = 1, Text = "FERAL" });
                 OpenAi.Fire(this, s);
                 if (CheckOver()) return;
             }

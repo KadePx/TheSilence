@@ -20,6 +20,55 @@ namespace Silence.Core.Battle
         public static UnitSpec Chorister => Named("cho_chorister", UnitSpec.Capital("Chorister", 16, 1, 1, 1, 0, 2, 1, 6, 2, 3));
         public static UnitSpec Mote => Named("cho_mote", UnitSpec.Craft("Mote", 2, 5, 2));
 
+        // ---- the Chorus as an enemy: what the Ascendancy and the Concord meet in the dark ----
+
+        const Arc Sides = Arc.Port | Arc.Starboard;
+
+        static UnitSpec Foe(string id, UnitSpec s, params IntentStep[] cycle)
+        {
+            s.Id = id;
+            s.Cycle = cycle;
+            return s;
+        }
+
+        /// <summary>How far an enemy Cantor's synapse reaches, in spans: shorter than yours, so its fleet can be drawn out of it.</summary>
+        public const int FoeSynapse = 9;
+
+        /// <summary>A Chorister: fast, thin, and it spits from any side but its tail.</summary>
+        public static UnitSpec FoeChorister => Foe("cho_chorister",
+            UnitSpec.Capital("Chorister", 12, 1, 1, 1, 0, 1, 1, 0, 0, 3, AiProfile.Frigate),
+            IntentStep.Of(IntentKind.Maneuver), IntentStep.Fire("Acid spit", 7, Arc.Fore | Sides, 3));
+
+        /// <summary>A lesser Cantor: the mind of a small choir. Every Chorus ship within its synapse hits harder and regrows; kill it and they are only ships.</summary>
+        public static UnitSpec FoeCantor
+        {
+            get
+            {
+                var s = Foe("cho_cantor",
+                    UnitSpec.Capital("Lesser Cantor", 18, 2, 1, 1, 1, 2, 1, 0, 0, 2, AiProfile.Frigate),
+                    IntentStep.Of(IntentKind.Maneuver), IntentStep.Fire("Acid spit", 7, Arc.Fore | Sides, 3));
+                s.Synapse = FoeSynapse;
+                return s;
+            }
+        }
+
+        /// <summary>A Dirge Cantor: layered resin, slow, and a maw that only bites ahead of it.</summary>
+        public static UnitSpec FoeDirge => Foe("cho_dirge",
+            UnitSpec.Capital("Dirge Cantor", 26, 3, 2, 2, 1, 2, 1, 0, 0, 1, AiProfile.Frigate),
+            IntentStep.Fire("Acid maw", 12, Arc.Fore, 3), IntentStep.Fire("Acid spit", 7, Sides, 3), IntentStep.Of(IntentKind.Maneuver));
+
+        /// <summary>A Bile Cantor: one long spine built round a lance of bile. It reaches further than anything else the Chorus grows.</summary>
+        public static UnitSpec FoeBile => Foe("cho_bile",
+            UnitSpec.Capital("Bile Cantor", 18, 2, 1, 1, 0, 2, 1, 0, 0, 2, AiProfile.Frigate),
+            IntentStep.Of(IntentKind.Maneuver), IntentStep.Fire("Bile lance", 9, Arc.Fore, 5));
+
+        /// <summary>A Brood Cantor: it buds motes and keeps budding them.</summary>
+        public static UnitSpec FoeBrood => Foe("cho_brood",
+            UnitSpec.Capital("Brood Cantor", 24, 2, 2, 2, 1, 2, 1, 0, 0, 1, AiProfile.Carrier),
+            IntentStep.Of(IntentKind.LaunchCraft, 3), IntentStep.Fire("Acid spit", 7, Sides, 3), IntentStep.Of(IntentKind.JointFire));
+
+        public static UnitSpec FoeMote => Foe("cho_mote", UnitSpec.Craft("Mote", 2, 5, 2, AiProfile.Gunship));
+
         public static UnitSpec Get(string id)
         {
             switch (id)
@@ -28,6 +77,12 @@ namespace Silence.Core.Battle
                 case "cho_brood": return Brood;
                 case "cho_chorister": return Chorister;
                 case "cho_mote": return Mote;
+                case "cho_foe_chorister": return FoeChorister;
+                case "cho_foe_cantor": return FoeCantor;
+                case "cho_foe_dirge": return FoeDirge;
+                case "cho_foe_bile": return FoeBile;
+                case "cho_foe_brood": return FoeBrood;
+                case "cho_foe_mote": return FoeMote;
                 default: return null;
             }
         }
