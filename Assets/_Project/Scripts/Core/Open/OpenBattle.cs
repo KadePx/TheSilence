@@ -417,6 +417,8 @@ namespace Silence.Core.Open
         public Vec[] Path;
         /// <summary>Fired: the hit was a missile arriving, not a gun.</summary>
         public bool Missile;
+        /// <summary>Fired: the shot came on from the ship struck just before (a rail shot going through, an arc jumping), not from the gun.</summary>
+        public bool Chain;
         /// <summary>Fired: the range band it landed in (+1 point blank, -1 long) and the focus-fire bonus in it.</summary>
         public int Band, Focus;
         /// <summary>Fired: the kind of damage, for how the shot is drawn.</summary>
@@ -1194,7 +1196,7 @@ namespace Silence.Core.Open
                     int reach = card.Reach + (fuse ? OpenMath.Span : 0), fire = fuse ? Math.Max(5, card.Stacks) : card.Stacks;
                     src.Hull = 0;
                     Destroy(src);
-                    Burst(at, src.Id, reach, card.Amount, card.Name, "other", src, "cluster");
+                    Burst(at, src.Id, reach, card.Amount, card.Name, "other", src, "detonate");
                     foreach (var s in Ships)
                     {
                         if (!s.Alive || s.IsCraft || s == src || OpenMath.Dist(at, s.Pos) - s.Radius > reach) continue;
@@ -1833,8 +1835,10 @@ namespace Silence.Core.Open
             {
                 var next = Behind(from, origin, target, w.Pierce);
                 // Tungsten Cores: the shot loses nothing going through. Plumb Line: the ship lined up behind takes 2 more.
+                chaining = next != null;
                 if (next != null) total += Strike(from, origin, w, next, (w.Damage + extra) / (mine && Perks.Has("tungsten_cores") ? 1 : 2) + (mine && Perks.Has("plumb_line") ? 2 : 0), pastShields);
             }
+            chaining = false;
             if (jumps > 0)
             {
                 var last = target;
@@ -1853,11 +1857,13 @@ namespace Silence.Core.Open
                     }
                     if (next == null) break;
                     done.Add(next);
+                    chaining = true;
                     // Ground Fault: an arc that jumps onto a craft burns it out
                     total += Strike(from, last.Pos, w, next, next.IsCraft && mine && Perks.Has("ground_fault") ? next.Hull + 20 : Math.Max(1, w.Damage + extra - j), pastShields);
                     last = next;
                 }
             }
+            chaining = false;
             if (w.Splash > 0 && w.SplashBurn > 0)
                 foreach (var o in Ships)
                 {
@@ -1869,6 +1875,9 @@ namespace Silence.Core.Open
                 }
             return total;
         }
+
+        /// <summary>The hit being resolved came on from another ship (for the view: <see cref="OpenEvent.Chain"/>).</summary>
+        bool chaining;
 
         /// <summary>One hit of a gun on one ship, and what its family leaves on it.</summary>
         int Strike(OpenShip from, Vec origin, OpenWeapon w, OpenShip t, int damage, bool pastShields)
@@ -2012,7 +2021,7 @@ namespace Silence.Core.Open
             {
                 Kind = OpenEventKind.Fired, ShipId = fromId, TargetId = target.Id, From = fromPos, To = target.Pos,
                 Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile, Band = r.Band, Focus = r.Focus,
-                Type = weapon != null ? weapon.Type : OpenDamage.Kinetic, Style = missile ? StyleOf(weapon) : weapon?.Family,
+                Type = weapon != null ? weapon.Type : OpenDamage.Kinetic, Style = missile ? StyleOf(weapon) : weapon?.Family, Chain = chaining && !missile,
             });
             if (target.Alive && weapon != null && weapon.Snare && !target.IsCraft) Snare(target);
             if (target.Alive && weapon != null && weapon.Stacks > 0)

@@ -78,6 +78,7 @@ namespace Silence.View
         OpenCard focus; // the ability or order under the pointer, explained in the panel
         bool expend; // the next Expend-able shot spends crew
         bool pull;   // a graviton weapon pulls its target in, not away
+        Vector2 lastStruck; // where the last shot landed: a chained shot starts from there
         System.Func<OpenBattle> createField;
         System.Action<OpenBattle> finishedField;
         System.Action quitField;
@@ -1048,6 +1049,15 @@ namespace Silence.View
                         Ring(under, dest, en.Radius, track, 2f, 2);
                     }
                 }
+
+            // a tether: a taut line from the ship that holds to the ship held, for as long as it lasts
+            foreach (var held in battle.Ships)
+            {
+                if (!held.Alive || held.Tethered <= 0 || held.TetheredBy < 0 || held.TetheredBy >= shown.Count || !battle.Ships[held.TetheredBy].Alive) continue;
+                var line = Skin.Alpha(Skin.Hex(Gloss.Danger), 0.7f);
+                under.Dashed(P(shown[held.TetheredBy].Pos), P(shown[held.Id].Pos), 2f, line, 3f, 3f);
+                Ring(under, shown[held.Id].Pos, held.Radius + 250f, line, 1f, 2);
+            }
 
             for (int i = 0; i < shown.Count; i++)
             {
@@ -2261,6 +2271,85 @@ namespace Silence.View
              + (w.Push > 0 ? $" Shoved {w.Push / 1000} spans away; into a rock: {OpenBattle.ShoveRockDamage} dmg." : "")
              + (w.Tether > 0 ? $" Tethered {w.Tether}." : "");
 
+        /// <summary>
+        /// A status or a boost landing on a ship. Most are a line of text; the ones that change what a ship can do get
+        /// their own colour and a mark on the ship, and an enemy shutting down from heat gets the most.
+        /// </summary>
+        IEnumerator BoostShown(OpenEvent e, Shown sh)
+        {
+            string t = e.Text ?? "";
+            var at = P(sh.Pos) + new Vector2(0, -60);
+            float radius = battle.Ships[e.ShipId].Radius;
+            Color danger = Skin.Hex(Gloss.Danger), hazard = Skin.Hex(Gloss.Hazard), heat = Skin.Hex(Gloss.Heat);
+            if (t.StartsWith("OVERHEATED"))
+            {
+                Floater(Model(sh.Pos) + new Vector2(0, -70), "OVERHEATED", heat, 24, true);
+                Floater(at + new Vector2(0, 26), "HOLDS FIRE", Muted, 12);
+                SparkBurst(sh.Pos, 14, heat, 0.6f);
+                RingBurst(sh.Pos, radius + 900f, heat, 0.5f);
+                Tint(e.ShipId, new Color(1f, 0.6f, 0.25f), 0.4f);
+                Jolt(0.3f);
+                Hear("sfx_overheat", sh.Pos);
+                yield return new WaitForSeconds(0.45f);
+            }
+            else if (t.StartsWith("TETHERED"))
+            {
+                // the line goes out from the ship that holds it and snaps taut
+                Floater(at, t, danger, 12);
+                if (e.TargetId >= 0 && e.TargetId < shown.Count)
+                {
+                    var from = shown[e.TargetId];
+                    Hear("sfx_click", sh.Pos);
+                    for (float k = 0; k < 0.16f; k += Time.unscaledDeltaTime)
+                    {
+                        Redraw();
+                        over.Line(Model(from.Pos), Vector2.Lerp(Model(from.Pos), Model(sh.Pos), k / 0.16f), 2f, danger);
+                        yield return null;
+                    }
+                }
+                RingBurst(sh.Pos, radius + 300f, danger, 0.3f);
+                Recoil(sh, e.TargetId >= 0 && e.TargetId < shown.Count ? shown[e.TargetId].Pos : sh.Pos, -3f);
+                Redraw();
+                yield return new WaitForSeconds(0.2f);
+            }
+            else if (t.StartsWith("JAMMED") || t == "SILENCED")
+            {
+                Floater(at, t, hazard, 12);
+                SparkBurst(sh.Pos, 8, hazard, 0.4f);
+                RingBurst(sh.Pos, radius + 500f, hazard, 0.35f);
+                Tint(e.ShipId, new Color(0.7f, 0.55f, 1f), 0.3f);
+                Hear("sfx_type", sh.Pos);
+                yield return new WaitForSeconds(0.25f);
+            }
+            else if (t.StartsWith("+") && t.Contains("HEAT"))
+            {
+                Floater(at, t, heat, 12);
+                SparkBurst(sh.Pos, 6, heat, 0.35f);
+                Tint(e.ShipId, new Color(1f, 0.65f, 0.3f), 0.25f);
+                yield return new WaitForSeconds(0.2f);
+            }
+            else if (t.StartsWith("BOARDED"))
+            {
+                Floater(at, t, danger, 12);
+                SparkBurst(sh.Pos, 10, danger, 0.4f);
+                Tint(e.ShipId, new Color(1f, 0.3f, 0.25f), 0.3f);
+                Jolt(0.2f);
+                Hear("sfx_crit", sh.Pos, 0.6f);
+                yield return new WaitForSeconds(0.3f);
+            }
+            else if (t == "CONTAGION" || t.StartsWith("COLD OPTICS") || t.StartsWith("DAMAGE CONTROL") || t == "HEAT SINK HOLDS")
+            {
+                Floater(at, t, t == "CONTAGION" ? danger : Lit, 12);
+                RingBurst(sh.Pos, radius + 300f, t == "CONTAGION" ? danger : Lit, 0.3f);
+                yield return new WaitForSeconds(0.2f);
+            }
+            else
+            {
+                Floater(at, t, PlayerCol, 12);
+                yield return new WaitForSeconds(0.2f);
+            }
+        }
+
         static bool IsBeam(string weapon)
             => weapon != null && (weapon.IndexOf("lance", System.StringComparison.OrdinalIgnoreCase) >= 0 || weapon.IndexOf("beam", System.StringComparison.OrdinalIgnoreCase) >= 0);
 
@@ -3100,6 +3189,51 @@ namespace Silence.View
                 var sh = e.ShipId >= 0 ? shown[e.ShipId] : null;
                 switch (e.Kind)
                 {
+                    case OpenEventKind.Moved when e.Text == "SHOVED":
+                    {
+                        // shoved: no engines and no turn, just thrown along the line, fast at first and settling
+                        Vector2 a = new Vector2(e.From.X, e.From.Y), b = new Vector2(e.To.X, e.To.Y);
+                        var grav = Skin.Hex("b48cff");
+                        Hear("sfx_shield", a, 0.7f);
+                        RingBurst(a, battle.Ships[e.ShipId].Radius + 400f, grav, 0.3f);
+                        for (float t = 0; t < 0.24f; t += Time.unscaledDeltaTime)
+                        {
+                            float x = t / 0.24f, f = 1f - (1f - x) * (1f - x) * (1f - x);
+                            sh.Pos = Vector2.Lerp(a, b, f);
+                            PlaceShips();
+                            Redraw();
+                            // the streak it leaves, thinning as it slows
+                            over.Line(Model(Vector2.Lerp(a, b, Mathf.Max(0f, f - 0.35f))), Model(sh.Pos), Mathf.Lerp(5f, 1f, x), Skin.Alpha(grav, 1f - x * 0.6f));
+                            yield return null;
+                        }
+                        sh.Pos = b;
+                        PlaceShips();
+                        bool rock = logCursor < battle.Log.Count && battle.Log[logCursor].Kind == OpenEventKind.Collision && battle.Log[logCursor].ShipId == e.ShipId && battle.Log[logCursor].Amount > 0;
+                        if (rock)
+                        {
+                            // into a rock: the hardest part of a shove, so it gets the weight
+                            var hit = battle.Log[logCursor++];
+                            sh.Hull -= hit.Amount;
+                            Floater(Model(b) + new Vector2(0, -70), $"INTO THE ROCK  -{hit.Amount}", Skin.Bad, 24, true);
+                            SparkBurst(b, 14, Skin.Hex("c8c0b0"), 0.45f);
+                            RingBurst(b, battle.Ships[e.ShipId].Radius + 500f, Color.white, 0.25f);
+                            Tint(e.ShipId, new Color(1f, 0.3f, 0.25f), 0.3f);
+                            Recoil(sh, a, -5f);
+                            Jolt(0.4f);
+                            Hear("sfx_hit", b);
+                            RebuildPanels();
+                            Redraw();
+                            yield return new WaitForSecondsRealtime(0.08f);
+                            yield return new WaitForSeconds(0.3f);
+                        }
+                        else
+                        {
+                            Floater(Model(b) + new Vector2(0, -60), "SHOVED", grav, 12);
+                            Redraw();
+                            yield return new WaitForSeconds(0.12f);
+                        }
+                        break;
+                    }
                     case OpenEventKind.Moved:
                     case OpenEventKind.MissileMoved:
                     {
@@ -3152,7 +3286,15 @@ namespace Silence.View
                     case OpenEventKind.Launched:
                         flying[e.Amount] = (new Vector2(e.From.X, e.From.Y), e.TargetId, battle.Ships[e.ShipId].Side == OpenSide.Player);
                         if (e.Style != null) flyStyle[e.Amount] = e.Style;
-                        Hear("sfx_missile", sh.Pos);
+                        bool volley = logCursor >= 2 && battle.Log[logCursor - 2].Kind == OpenEventKind.Launched && battle.Log[logCursor - 2].ShipId == e.ShipId && battle.Log[logCursor - 2].Text == e.Text;
+                        Hear("sfx_missile", sh.Pos, volley ? 0.5f : 1f);
+                        if (volley)
+                        {
+                            // the rest of a swarm: each leaves on the heels of the last, under the one callout
+                            Redraw();
+                            yield return new WaitForSeconds(0.05f);
+                            break;
+                        }
                         Floater(Model(sh.Pos) + new Vector2(0, -40), e.Style == "seeker" ? "SEEKERS AWAY" : e.Style == "cluster" ? "TORPEDO AWAY" : "MISSILES AWAY", battle.Ships[e.ShipId].Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Bad, 12);
                         Redraw();
                         yield return new WaitForSeconds(0.2f);
@@ -3173,11 +3315,18 @@ namespace Silence.View
                         RingBurst(where, e.Amount, bc, 0.5f);
                         RingBurst(where, e.Amount * 0.6f, Color.white, 0.35f, 0.05f);
                         RingBurst(where, e.Amount * 0.3f, bc, 0.3f, 0.1f);
-                        SparkBurst(where, 16, bc, 0.5f);
-                        Jolt(0.45f);
+                        bool pyre = e.Style == "detonate";
+                        SparkBurst(where, pyre ? 34 : 16, bc, pyre ? 0.8f : 0.5f);
+                        if (pyre)
+                        {
+                            RingBurst(where, e.Amount * 1.15f, Color.white, 0.6f, 0.08f);
+                            SparkBurst(where, 20, Color.white, 0.5f, 0.06f);
+                        }
+                        Jolt(pyre ? 0.9f : 0.45f);
                         Hear("sfx_blast", where);
-                        Floater(P(where) + new Vector2(0, -44), e.Style == "mine" ? "MINE" : "BURST", bc, 12);
+                        Floater(P(where) + new Vector2(0, -44), pyre ? "DETONATION" : e.Style == "mine" ? "MINE" : "BURST", pyre ? Color.white : bc, pyre ? 36 : 12, pyre);
                         Redraw();
+                        if (pyre) yield return new WaitForSecondsRealtime(0.12f);
                         yield return new WaitForSeconds(0.25f);
                         break;
                     }
@@ -3215,8 +3364,11 @@ namespace Silence.View
                     {
                         var target = shown[e.TargetId];
                         var col = battle.Ships[e.ShipId].Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Cyan;
+                        // a rail shot going on through, or an arc jumping: it comes from the ship struck last, not from the gun
+                        var gun = e.Chain ? new Shown { Pos = lastStruck, Alive = true } : sh;
                         // guns and drivers kick the ship that fires them; a beam or a launched missile does not
-                        if (!e.Missile && !IsBeam(e.Text) && e.Style != "graviton" && e.Style != "thermal" && e.Style != "arc") Recoil(sh, target.Pos, 2f);
+                        if (!e.Chain && !e.Missile && !IsBeam(e.Text) && e.Style != "graviton" && e.Style != "thermal" && e.Style != "arc") Recoil(sh, target.Pos, e.Style == "rail" ? 5f : 2f);
+                        if (!e.Chain && e.Style == "rail") Jolt(0.15f); // a rail gun is felt when it fires
                         if (e.Missile)
                         {
                             Hear("sfx_blast", target.Pos, 0.8f);
@@ -3225,22 +3377,22 @@ namespace Silence.View
                                 if (flying[k].Target == e.TargetId && (flying[k].Pos - target.Pos).sqrMagnitude < 4e6f) { landed = k; break; }
                             if (landed >= 0) { flying.Remove(landed); flyStyle.Remove(landed); }
                         }
-                        else if (e.Type == OpenDamage.Plasma) yield return PlasmaShot(sh, target);
-                        else if (e.Type == OpenDamage.Acid) yield return AcidShot(sh, target);
-                        else if (e.Style == "arc") yield return IonShot(sh, target, battle.Ships[e.ShipId].Radius, true);
-                        else if (e.Style == "rail") yield return SlugShot(sh, target, Color.white);
-                        else if (e.Type == OpenDamage.Ion) yield return IonShot(sh, target, battle.Ships[e.ShipId].Radius, e.Text != null && e.Text.IndexOf("coil", System.StringComparison.OrdinalIgnoreCase) >= 0);
-                        else if (e.Text != null && e.Text.IndexOf("driver", System.StringComparison.OrdinalIgnoreCase) >= 0) yield return SlugShot(sh, target, col);
+                        else if (e.Type == OpenDamage.Plasma) yield return PlasmaShot(gun, target);
+                        else if (e.Type == OpenDamage.Acid) yield return AcidShot(gun, target);
+                        else if (e.Style == "arc") yield return IonShot(gun, target, battle.Ships[e.ShipId].Radius, true);
+                        else if (e.Style == "rail") yield return SlugShot(gun, target, Color.white);
+                        else if (e.Type == OpenDamage.Ion) yield return IonShot(gun, target, battle.Ships[e.ShipId].Radius, e.Text != null && e.Text.IndexOf("coil", System.StringComparison.OrdinalIgnoreCase) >= 0);
+                        else if (e.Text != null && e.Text.IndexOf("driver", System.StringComparison.OrdinalIgnoreCase) >= 0) yield return SlugShot(gun, target, col);
                         else if (IsBeam(e.Text) || e.Style == "graviton" || e.Style == "thermal")
                         {
                             if (e.Style == "graviton") col = Skin.Hex("b48cff");
                             else if (e.Style == "thermal") col = Skin.Hex(Gloss.Heat);
                             // a lance: light gathers at the bow, then the beam opens wide, holds a beat and thins out
-                            Hear("sfx_lance", sh.Pos);
+                            Hear("sfx_lance", gun.Pos);
                             for (float t = 0; t < 0.14f; t += Time.deltaTime)
                             {
                                 Redraw();
-                                var bow = Model(sh.Pos);
+                                var bow = Model(gun.Pos);
                                 float r = (1f - t / 0.14f) * 16f * scale + 2f;
                                 for (int i = 0; i < 6; i++) over.Line(bow + Dir(i * 60f + t * 400f) * r, bow + Dir(i * 60f + t * 400f) * (r * 0.4f), 2f, col);
                                 yield return null;
@@ -3249,20 +3401,20 @@ namespace Silence.View
                             {
                                 float k = t / 0.26f, w = k < 0.25f ? Mathf.Lerp(2f, 7f, k / 0.25f) : Mathf.Lerp(7f, 1f, (k - 0.25f) / 0.75f);
                                 Redraw();
-                                over.Line(Model(sh.Pos), Model(target.Pos), w, col);
-                                over.Line(Model(sh.Pos), Model(target.Pos), Mathf.Max(1f, w - 3f), Color.white);
+                                over.Line(Model(gun.Pos), Model(target.Pos), w, col);
+                                over.Line(Model(gun.Pos), Model(target.Pos), Mathf.Max(1f, w - 3f), Color.white);
                                 yield return null;
                             }
                         }
                         else
                         {
                             // guns: a flash at the muzzle and three tracers, one after another
-                            Hear("sfx_battery", sh.Pos);
-                            SparkBurst(sh.Pos, 4, col, 0.15f);
+                            Hear("sfx_battery", gun.Pos);
+                            SparkBurst(gun.Pos, 4, col, 0.15f);
                             for (float t = 0; t < 0.26f; t += Time.deltaTime)
                             {
                                 Redraw();
-                                Vector2 a = Model(sh.Pos), b = Model(target.Pos);
+                                Vector2 a = Model(gun.Pos), b = Model(target.Pos);
                                 for (int i = 0; i < 3; i++)
                                 {
                                     float k = (t - i * 0.05f) / 0.14f;
@@ -3289,8 +3441,11 @@ namespace Silence.View
                         Redraw();
                         RebuildPanels();
                         // the hit holds for a few frames before anything else happens: longer for a hard one
+                        lastStruck = target.Pos;
                         if (e.Amount > 0) yield return new WaitForSecondsRealtime(e.Amount >= OpenBattle.CritThreshold ? 0.1f : 0.06f);
-                        yield return new WaitForSeconds(0.38f);
+                        // one weapon landing again at once (an autocannon's second shot, a sweep, a jump, a shot going through) follows on quickly
+                        bool more = logCursor < battle.Log.Count && battle.Log[logCursor].Kind == OpenEventKind.Fired && battle.Log[logCursor].ShipId == e.ShipId && battle.Log[logCursor].Text == e.Text && !e.Missile;
+                        yield return new WaitForSeconds(more ? 0.1f : 0.38f);
                         break;
                     }
                     case OpenEventKind.Shields:
@@ -3304,8 +3459,7 @@ namespace Silence.View
                         break;
                     case OpenEventKind.Boost:
                         if (e.Text == "SEEKER LOCKS ON" && flying.TryGetValue(e.Amount, out var seeking)) flying[e.Amount] = (seeking.Pos, e.ShipId, seeking.Mine);
-                        Floater(P(sh.Pos) + new Vector2(0, -60), e.Text, PlayerCol, 12);
-                        yield return new WaitForSeconds(0.2f);
+                        yield return BoostShown(e, sh);
                         break;
                     case OpenEventKind.Burned:
                         // a fire takes its hull as the ship's turn begins
@@ -3325,7 +3479,13 @@ namespace Silence.View
                     case OpenEventKind.Collision:
                         sh.Hull -= e.Amount;
                         Floater(P(sh.Pos) + new Vector2(0, -70), e.Amount > 0 ? $"HIT {e.Text.ToUpperInvariant()}  -{e.Amount}" : e.Text == "a friendly ship" ? "HOLDS FOR A FRIEND" : "STOPPED AT THE EDGE", e.Amount > 0 ? Skin.Bad : Skin.Warn, 12);
-                        if (e.Amount > 0) Hear("sfx_hit", sh.Pos);
+                        if (e.Amount > 0)
+                        {
+                            Hear("sfx_hit", sh.Pos);
+                            SparkBurst(sh.Pos, 8, Skin.Hex("c8c0b0"), 0.35f);
+                            Tint(e.ShipId, new Color(1f, 0.3f, 0.25f), 0.25f);
+                            Jolt(0.25f);
+                        }
                         yield return new WaitForSeconds(0.4f);
                         break;
                     case OpenEventKind.Spawned:
