@@ -24,14 +24,8 @@ namespace Silence.Tests
         /// <summary>Give a ship an ability (it gets its actions when the battle starts).</summary>
         static OpenCard Give(OpenBattle b, OpenCard ability, OpenShip ship) => b.Grant(ship, ability);
 
-        /// <summary>Put a fleet order straight into the hand.</summary>
-        static OpenCard Order(OpenBattle b, OpenCard card)
-        {
-            b.AddOrder(card);
-            b.DrawPile.Remove(card);
-            b.Hand.Add(card);
-            return card;
-        }
+        /// <summary>Give the fleet an order (it is on the bar at once).</summary>
+        static OpenCard Order(OpenBattle b, OpenCard card) => b.AddOrder(card);
 
         [Test]
         public void SineTableIsSymmetric()
@@ -378,7 +372,7 @@ namespace Silence.Tests
             outrider.Shields = 0;
             b.Hit(cruiser, cruiser.Weapons[0], outrider);
             Assert.IsFalse(outrider.Alive);
-            Assert.IsFalse(b.DrawPile.Concat(b.Hand).Concat(b.Discard).Any(c => c.SourceId == outrider.Id));
+            Assert.IsFalse(b.Orders.Any(c => c.SourceId == outrider.Id));
             Assert.AreEqual(OpenOutcome.Ongoing, b.Outcome);
         }
 

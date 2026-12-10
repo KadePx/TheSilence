@@ -1362,9 +1362,12 @@ namespace Silence.Core.Run
                 default:
                 {
                     var def = PaperCards.Get(p.Id);
+                    var order = FieldBattle.OrderIfTaken(r, def, out bool isNew);
+                    if (order != null)
+                        return (order.Name, isNew ? "New fleet order" : "Fleet order, upgraded",
+                            isNew ? order.Text : $"The fleet has it already: this makes it better. Now: {order.Text} {(order.Cost == 0 ? "Free." : $"Costs {order.Cost} command.")}");
                     var v = FieldBattle.Version(def);
-                    bool order = FieldBattle.Order(def) != null;
-                    return (v.Name, order ? "A fleet order" : $"New ability: {ship}", v.Text);
+                    return (v.Name, $"New ability: {ship}", v.Text);
                 }
             }
         }

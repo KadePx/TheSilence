@@ -214,7 +214,14 @@ namespace Silence.Core.Run
             // ---- what each ship can do: the weapons and systems fitted to its hardpoints, its hull's manoeuvres, and
             // every hull can burn, brace and guard. Orders in the deck go to the fleet.
             Fleet.Ensure(r, c);
-            var orders = new List<OpenCard>();
+            // a standing set, so there are always orders; one the fleet has again is that order made better
+            var orders = new List<OpenCard> { OpenContent.ConcentrateFire(), OpenContent.HoldTheLine(), OpenContent.Rally(), OpenContent.EmergencyBurn() };
+            void Gain(OpenCard o)
+            {
+                var had = orders.Find(x => x.Name == o.Name);
+                if (had == null) orders.Add(o);
+                else Upgrade(had);
+            }
             foreach (var s in mine)
             {
                 var ship = r.Ships[s.Slot];
@@ -222,7 +229,7 @@ namespace Silence.Core.Run
                 {
                     var def = Card(card.Card);
                     var order = def == null || def.IsJunk ? null : Order(def);
-                    if (order != null) orders.Add(order);
+                    if (order != null) Gain(order);
                 }
                 foreach (int id in ship.Fit)
                 {
@@ -241,10 +248,8 @@ namespace Silence.Core.Run
             foreach (var o in r.Deck.Where(d => d.Ship < 0 || d.Ship >= r.Ships.Count).Select(d => Card(d.Card)).Where(d => d != null && !d.IsJunk))
             {
                 var order = Order(o);
-                if (order != null) orders.Add(order);
+                if (order != null) Gain(order);
             }
-            // a standing set, so the hand is never empty
-            orders.AddRange(new[] { OpenContent.ConcentrateFire(), OpenContent.HoldTheLine(), OpenContent.Rally(), OpenContent.EmergencyBurn() });
             foreach (var o in orders) b.AddOrder(o);
             return b;
         }
@@ -555,6 +560,40 @@ namespace Silence.Core.Run
         /// <summary>Whether a card does anything on the field (so a field run may offer it).</summary>
         public static bool Works(string cardId) => Version(Card(cardId)) != null;
 
+        /// <summary>
+        /// A second copy of an order the fleet has: it rests a turn less, and once it rests no more, costs a command less.
+        /// False when there is nothing left to make better.
+        /// </summary>
+        public static bool Upgrade(OpenCard o)
+        {
+            string rest = OpenContent.Rests(o.Cooldown);
+            if (o.Cooldown > 0) o.Cooldown--;
+            else if (o.Cost > 0) o.Cost--;
+            else return false;
+            if (rest != "" && o.Text.EndsWith(rest)) o.Text = o.Text.Substring(0, o.Text.Length - rest.Length);
+            o.Text += OpenContent.Rests(o.Cooldown);
+            return true;
+        }
+
+        /// <summary>The orders every fleet has, before any it wins.</summary>
+        static readonly string[] Standing = { "Concentrate Fire", "Hold the Line", "Rally", "Emergency Burn" };
+
+        /// <summary>
+        /// A card's fleet order as the fleet would have it with this card taken too: new, or made better by a copy it
+        /// already has. Null when the card is not an order. <paramref name="isNew"/> says which.
+        /// </summary>
+        public static OpenCard OrderIfTaken(RunState r, CardDef d, out bool isNew)
+        {
+            isNew = false;
+            var o = d == null ? null : Order(d);
+            if (o == null) return null;
+            int had = (Standing.Contains(o.Name) ? 1 : 0)
+                + r.Deck.Select(x => Card(x.Card)).Count(x => x != null && !x.IsJunk && Order(x)?.Name == o.Name);
+            isNew = had == 0;
+            for (int i = 0; i < had; i++) Upgrade(o);
+            return o;
+        }
+
         /// <summary>A card that works for the whole fleet becomes a fleet order; null when it is a ship's ability.</summary>
         public static OpenCard Order(CardDef d)
         {
@@ -566,8 +605,8 @@ namespace Silence.Core.Run
                 case "council_vote": case "decimation_order": return OpenContent.Rally();
                 case "dart_sortie": return new OpenCard
                 {
-                    Art = d.Id, Name = d.Name, Kind = OpenKind.Sortie, Type = CardType.Order, Cost = Math.Max(0, d.Cost),
-                    Text = "Your craft fly half again as far this turn and attack twice.",
+                    Art = d.Id, Name = d.Name, Kind = OpenKind.Sortie, Type = CardType.Order, Cost = Math.Max(0, d.Cost), Cooldown = 1,
+                    Text = "Your craft fly half again as far this turn and attack twice." + OpenContent.Rests(1),
                 };
             }
             return null;

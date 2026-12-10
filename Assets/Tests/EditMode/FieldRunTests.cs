@@ -46,6 +46,32 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void AnOrderTheFleetHasAgainIsMadeBetterNotDealtTwice()
+        {
+            var c = ContentLoader.Load(ContentLoader.Ascendancy);
+            var r = AtFirstBattle(c);
+            r.Deck.RemoveAll(d => FieldBattle.Order(PaperCards.Get(d.Card)) != null);
+            int Rallies(OpenBattle b) => b.Orders.Count(o => o.Name == "Rally");
+            var before = FieldBattle.Build(r, c);
+            Assert.AreEqual(1, Rallies(before));
+            Assert.AreEqual(1, before.Orders.First(o => o.Name == "Rally").Cooldown, "Rally rests a turn");
+
+            var pick = RunRules.Describe(r, c, new RewardPick { Kind = "card", Id = "council_vote", Ship = -1 });
+            StringAssert.Contains("upgraded", pick.where);
+            r.Deck.Add(new DeckCard("council_vote", -1));
+            var after = FieldBattle.Build(r, c);
+            Assert.AreEqual(1, Rallies(after), "still one Rally on the bar");
+            var rally = after.Orders.First(o => o.Name == "Rally");
+            Assert.AreEqual(0, rally.Cooldown, "a second copy: it no longer rests");
+            Assert.AreEqual(1, rally.Cost);
+            r.Deck.Add(new DeckCard("decimation_order", -1));
+            Assert.AreEqual(0, FieldBattle.Build(r, c).Orders.First(o => o.Name == "Rally").Cost, "a third: it costs a command less");
+
+            var fresh = RunRules.Describe(r, c, new RewardPick { Kind = "card", Id = "overcharge_lances", Ship = -1 });
+            Assert.AreEqual("New fleet order", fresh.where);
+        }
+
+        [Test]
         public void EveryEncounterOpensWithAHailFromANamedCaptain()
         {
             foreach (string faction in new[] { ContentLoader.Ascendancy, ContentLoader.Concord, ContentLoader.Chorus })
@@ -101,7 +127,7 @@ namespace Silence.Tests
             Assert.IsTrue(mine[0].Abilities.Any(a => a.Name == "Lance Volley"), "the spinal lance's card is the flagship's ability");
             Assert.IsTrue(mine.All(s => s.Abilities.Any(a => a.Kind == OpenKind.Guard)), "every hull can guard");
             Assert.AreEqual(1, mine[0].Abilities.Count(a => a.Name == "Lance Volley"), "two copies of a card are one ability");
-            Assert.GreaterOrEqual(b.DrawPile.Count, OpenBattle.HandSize, "there are always orders to deal");
+            Assert.GreaterOrEqual(b.Orders.Count, 4, "the standing orders are always there");
             var enc = RunRules.PendingEncounterDef(r, c);
             Assert.AreEqual(RunRules.Roster(r, c, enc).Count, b.Ships.Count(s => s.Side == OpenSide.Enemy));
             Assert.IsTrue(b.Ships.Where(s => s.Side == OpenSide.Enemy).All(s => s.Weapons.Count > 0), "every enemy can fight");

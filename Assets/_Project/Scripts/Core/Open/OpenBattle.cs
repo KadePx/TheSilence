@@ -266,8 +266,8 @@ namespace Silence.Core.Open
     }
 
     /// <summary>
-    /// A ship's ability (it lives on the ship; <see cref="Cost"/> is action points) or a fleet order (it lives in
-    /// the orders deck; <see cref="Cost"/> is command).
+    /// A ship's ability (it lives on the ship; <see cref="Cost"/> is action points) or a fleet order (the fleet's;
+    /// <see cref="Cost"/> is command).
     /// </summary>
     public sealed class OpenCard
     {
@@ -281,7 +281,7 @@ namespace Silence.Core.Open
         public OpenWeapon Weapon;
         public int SourceId = -1;
         public OpenTarget Target;
-        /// <summary>Abilities: turns it must rest after use (1 = not next turn), and turns still to wait.</summary>
+        /// <summary>Turns it must rest after use (1 = not next turn), and turns still to wait. Orders and abilities alike.</summary>
         public int Cooldown, Wait;
         /// <summary>Repair: how far it reaches.</summary>
         public int Reach;
@@ -336,14 +336,13 @@ namespace Silence.Core.Open
     {
         /// <summary>Half the size of the field. Nothing may leave it.</summary>
         public int HalfWidth = 36000, HalfHeight = 22000;
-        /// <summary>Fleet orders drawn each turn.</summary>
-        public const int HandSize = 3;
         const int StepSize = 100;
 
         public readonly Pcg32 Rng;
         public readonly List<OpenShip> Ships = new List<OpenShip>();
         public readonly List<OpenRock> Rocks = new List<OpenRock>();
-        public readonly List<OpenCard> DrawPile = new List<OpenCard>(), Hand = new List<OpenCard>(), Discard = new List<OpenCard>();
+        /// <summary>The fleet's orders: every one is there every turn, paid with command, and rests after use (<see cref="OpenCard.Cooldown"/>).</summary>
+        public readonly List<OpenCard> Orders = new List<OpenCard>();
         public readonly List<OpenEvent> Log = new List<OpenEvent>();
         public readonly List<OpenMissile> Missiles = new List<OpenMissile>();
         public int Turn, Command, MaxCommand = 3;
@@ -505,13 +504,13 @@ namespace Silence.Core.Open
             ship.Name += " " + (count + 1);
         }
 
-        /// <summary>Add a fleet order to the orders deck.</summary>
+        /// <summary>Add a fleet order: it is on the bar every turn.</summary>
         public OpenCard AddOrder(OpenCard card)
         {
             card.Id = nextCard++;
             card.IsOrder = true;
             card.SourceId = -1;
-            DrawPile.Add(card);
+            Orders.Add(card);
             return card;
         }
 
@@ -526,7 +525,6 @@ namespace Silence.Core.Open
 
         public void Start()
         {
-            Rng.Shuffle(DrawPile);
             BeginPlayerTurn();
         }
 
@@ -809,7 +807,8 @@ namespace Silence.Core.Open
         public string WhyNot(OpenCard card)
         {
             if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
-            if (!Hand.Contains(card)) return "Not in hand.";
+            if (!Orders.Contains(card)) return "Not one of the fleet's orders.";
+            if (card.Wait > 0) return card.Wait == 1 && card.Cooldown == 0 ? $"{card.Name} has been given this turn." : $"{card.Name} is ready in {card.Wait} turn{(card.Wait > 1 ? "s" : "")}.";
             if (CostOf(card) > Command) return "Not enough command.";
             return null;
         }
@@ -835,13 +834,13 @@ namespace Silence.Core.Open
         /// <summary>Play a fleet order. Returns null on success, otherwise why it was refused (nothing changes).</summary>
         public string Play(int cardId, OpenChoice choice)
         {
-            var card = Hand.Find(c => c.Id == cardId);
-            if (card == null) return "Not in hand.";
+            var card = Orders.Find(c => c.Id == cardId);
+            if (card == null) return "Not one of the fleet's orders.";
             string why = WhyNot(card) ?? Aim(card, null, choice, out _);
             if (why != null) return why;
             Command -= CostOf(card);
-            Hand.Remove(card);
-            Discard.Add(card);
+            card.Wait = card.Cooldown + 1; // once a turn, and then it rests
+
             Apply(card, card.Target == OpenTarget.Ally ? Get(choice.TargetId) : Flag(), choice);
             CheckOver();
             return null;
@@ -1057,8 +1056,6 @@ namespace Silence.Core.Open
         public void EndTurn()
         {
             if (Outcome != OpenOutcome.Ongoing) return;
-            Discard.AddRange(Hand);
-            Hand.Clear();
             CheckHeat();
             if (CheckOver()) return;
             // your ships moved when you clicked; nothing of yours drifts
@@ -1125,6 +1122,8 @@ namespace Silence.Core.Open
             }
             Turn++;
             Command = MaxCommand + (Turn == 1 ? FirstTurnCommand : 0);
+            foreach (var o in Orders)
+                if (o.Wait > 0) o.Wait--;
             Spores();
             foreach (var s in Live(OpenSide.Player))
             {
@@ -1172,18 +1171,6 @@ namespace Silence.Core.Open
                     OpenAi.Plan(this, s);
                     OpenAi.PlanMove(this, s);
                 }
-            while (Hand.Count < HandSize)
-            {
-                if (DrawPile.Count == 0)
-                {
-                    if (Discard.Count == 0) break;
-                    DrawPile.AddRange(Discard);
-                    Discard.Clear();
-                    Rng.Shuffle(DrawPile);
-                }
-                Hand.Add(DrawPile[DrawPile.Count - 1]);
-                DrawPile.RemoveAt(DrawPile.Count - 1);
-            }
         }
 
         public int CraftOut(OpenSide side)

@@ -323,13 +323,36 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void EveryOrderIsThereEachTurnAndRestsAfterUse()
+        {
+            var b = Duel(out var flag, out var target);
+            var rally = b.AddOrder(OpenContent.Rally());
+            var line = b.AddOrder(OpenContent.HoldTheLine());
+            b.Start();
+            b.Command = 5;
+            Assert.IsNull(b.WhyNot(rally));
+            Assert.IsNull(b.WhyNot(line));
+            Assert.IsNull(b.Play(rally.Id, OpenChoice.At(flag.Id)));
+            Assert.IsNull(b.Play(line.Id, OpenChoice.None));
+            Assert.IsNotNull(b.Play(rally.Id, OpenChoice.At(flag.Id)), "once a turn");
+            b.EndTurn();
+            Assert.IsNotNull(b.WhyNot(rally), "Rally rests a turn");
+            Assert.IsNotNull(b.WhyNot(line), "Hold the Line rests two");
+            Assert.AreEqual(2, b.Orders.Count, "nothing is dealt or discarded");
+            b.EndTurn();
+            Assert.IsNull(b.WhyNot(rally), "Rally is back");
+            Assert.IsNotNull(b.WhyNot(line));
+            b.EndTurn();
+            Assert.IsNull(b.WhyNot(line), "Hold the Line is back");
+        }
+
+        [Test]
         public void MarksStackAndEachHitUsesOne()
         {
             var b = Duel(out var flag, out var target);
             b.Start();
             var one = b.AddOrder(OpenContent.ConcentrateFire());
             var two = b.AddOrder(OpenContent.ConcentrateFire());
-            b.Hand.Clear(); b.Hand.Add(one); b.Hand.Add(two);
             b.Command = 3;
             Assert.IsNull(b.Play(one.Id, OpenChoice.At(target.Id)));
             Assert.IsNull(b.Play(two.Id, OpenChoice.At(target.Id)));

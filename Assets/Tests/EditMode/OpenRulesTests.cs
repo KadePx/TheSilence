@@ -238,8 +238,6 @@ namespace Silence.Tests
             b.Start();
             b.Spawn(flag, b.PlayerCraft);
             var sortie = b.AddOrder(new OpenCard { Name = "Dart Sortie", Kind = OpenKind.Sortie, Cost = 1 });
-            b.Hand.Add(sortie);
-            b.DrawPile.Remove(sortie);
             Assert.IsNull(b.Play(sortie.Id, OpenChoice.None));
             b.EndTurn();
             Assert.AreEqual(26, target.Hull, "two hits of 2");

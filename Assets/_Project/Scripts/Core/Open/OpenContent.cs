@@ -256,10 +256,13 @@ namespace Silence.Core.Open
 
         // ---------------------------------------------------------------- fleet orders (cost = command)
 
+        /// <summary>How an order's text says it rests after use.</summary>
+        public static string Rests(int turns) => turns <= 0 ? "" : turns == 1 ? " Rests a turn." : $" Rests {turns} turns.";
+
         public static OpenCard ConcentrateFire() => new OpenCard
         {
-            Art = "spotter_data", Name = "Concentrate Fire", Kind = OpenKind.Mark, Type = CardType.Order, Cost = 1, Amount = 4, Target = OpenTarget.Enemy,
-            Text = "An enemy is Marked 4: each of the next 4 hits on it does 1 more. Your craft fly at it this turn.",
+            Art = "spotter_data", Name = "Concentrate Fire", Kind = OpenKind.Mark, Type = CardType.Order, Cost = 1, Amount = 4, Target = OpenTarget.Enemy, Cooldown = 1,
+            Text = "An enemy is Marked 4: each of the next 4 hits on it does 1 more. Your craft fly at it this turn." + Rests(1),
         };
 
         public static OpenCard Flak() => new OpenCard
@@ -270,26 +273,26 @@ namespace Silence.Core.Open
 
         public static OpenCard HoldTheLine() => new OpenCard
         {
-            Art = "hold_the_line", Name = "Hold the Line", Kind = OpenKind.HoldLine, Type = CardType.Order, Cost = 2, Amount = 2,
-            Text = "Every ship of yours: +2 armor on every arc until your next turn.",
+            Art = "hold_the_line", Name = "Hold the Line", Kind = OpenKind.HoldLine, Type = CardType.Order, Cost = 2, Amount = 2, Cooldown = 2,
+            Text = "Every ship of yours: +2 armor on every arc until your next turn." + Rests(2),
         };
 
         public static OpenCard Rally() => new OpenCard
         {
-            Art = "council_vote", Name = "Rally", Kind = OpenKind.Rally, Type = CardType.Order, Cost = 1, Amount = 1, Target = OpenTarget.Ally,
-            Text = "One ship of yours: +1 action this turn.",
+            Art = "council_vote", Name = "Rally", Kind = OpenKind.Rally, Type = CardType.Order, Cost = 1, Amount = 1, Target = OpenTarget.Ally, Cooldown = 1,
+            Text = "One ship of yours: +1 action this turn." + Rests(1),
         };
 
         public static OpenCard Overcharge() => new OpenCard
         {
-            Art = "overcharge_lances", Name = "Overcharge", Kind = OpenKind.Overcharge, Type = CardType.Order, Cost = 1, Amount = 3, Target = OpenTarget.Ally,
-            Text = "One ship of yours: its next weapon does +3.",
+            Art = "overcharge_lances", Name = "Overcharge", Kind = OpenKind.Overcharge, Type = CardType.Order, Cost = 1, Amount = 3, Target = OpenTarget.Ally, Cooldown = 1,
+            Text = "One ship of yours: its next weapon does +3." + Rests(1),
         };
 
         public static OpenCard EmergencyBurn() => new OpenCard
         {
-            Art = "burn", Name = "Emergency Burn", Kind = OpenKind.Burn, Type = CardType.Order, Cost = 0, Amount = 2, Target = OpenTarget.Ally,
-            Text = "One ship of yours moves 2 spans further this turn.",
+            Art = "burn", Name = "Emergency Burn", Kind = OpenKind.Burn, Type = CardType.Order, Cost = 0, Amount = 2, Target = OpenTarget.Ally, Cooldown = 1,
+            Text = "One ship of yours moves 2 spans further this turn." + Rests(1),
         };
 
         /// <summary>

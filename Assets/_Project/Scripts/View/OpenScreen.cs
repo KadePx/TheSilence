@@ -1696,7 +1696,14 @@ namespace Silence.View
 
         // The console's layout: the steered ship on the left, then its abilities, then the fleet orders, command and
         // End Turn. An ability's explanation is a tooltip of glass that rises above its slot.
-        const float AbilityX = 420f, OrderX = 1150f, SlotY = ConsoleY + 22f;
+        const float AbilityX = 420f, SlotY = ConsoleY + 22f;
+        /// <summary>Where the fleet orders end: just short of the Command box.</summary>
+        const float OrdersEnd = 1448f;
+        /// <summary>The fleet orders' slot spacing: full size for three, closer as the fleet gains more.</summary>
+        float OrderStep => battle.Orders.Count <= 3 ? 100f : battle.Orders.Count == 4 ? 94f : 90f;
+        /// <summary>Where the fleet orders start; the more there are, the further left, and the abilities close up to make room.</summary>
+        float OrderX => Mathf.Min(1150f, OrdersEnd - Mathf.Max(1, battle.Orders.Count) * OrderStep + (OrderStep - OrderSize(OrderStep)));
+        static float OrderSize(float step) => step >= 100f ? 88f : step - 8f;
         // Slots are 88 px; a ship with more than seven abilities gets smaller ones so the row ends before the orders.
         float SlotSize = 88f, SlotStep = 100f;
         const float DescW = 640f, DescH = 140f;
@@ -1720,7 +1727,7 @@ namespace Silence.View
             barOrder.Clear();
             if (ship != null && ship.Alive) barOrder.AddRange(ship.Abilities.OrderBy(GroupOf)); // a stable sort: the granted order inside a group
             // a hovered slot that is gone (another ship steered, the order played) explains nothing any more
-            if (focus != null && !battle.Hand.Contains(focus) && !barOrder.Contains(focus)) { focus = null; MarkFocus(-1, -1); }
+            if (focus != null && !battle.Orders.Contains(focus) && !barOrder.Contains(focus)) { focus = null; MarkFocus(-1, -1); }
             SlotStep = 100f;
             SlotSize = 88f;
             if (ship != null && ship.Alive)
@@ -1728,7 +1735,8 @@ namespace Silence.View
                 ShipCard(ship, live);
                 // The abilities, grouped by what they are for: weapons first, then movement, defence and systems, each
                 // under its own heading in its own colour. Slots shrink to fit; past ten the groups wrap to a second row.
-                const float GroupGap = 14f, Room = OrderX - AbilityX - 20f;
+                const float GroupGap = 14f;
+                float Room = OrderX - AbilityX - 20f;
                 int n = barOrder.Count, groups = barOrder.Select(GroupOf).Distinct().Count();
                 SlotStep = n == 0 ? 100f : Mathf.Min(100f, Mathf.Floor((Room - GroupGap * (groups - 1)) / n));
                 bool twoRows = SlotStep < 68f;
@@ -1792,14 +1800,17 @@ namespace Silence.View
             }
 
             // ---- the fleet's orders, as slots like the abilities, with the command that pays for them
-            SlotStep = 100f;
-            SlotSize = 88f;
+            // every order the fleet has is on the bar, ending at the Command box
+            int orders = battle.Orders.Count;
+            SlotStep = OrderStep;
+            SlotSize = OrderSize(SlotStep);
+            float LabelW = Mathf.Min(96f, SlotStep + 2f); // a little wider than the slot, so a long word is not broken
             Ui.Label(handRoot, "FLEET ORDERS", Skin.Stencil, 12, CommandCol, OrderX, ConsoleY + 6, 120, 14);
-            Ui.Fill(handRoot, "Group", OrderX, SlotY - 3f, Mathf.Max(1, battle.Hand.Count) * 100f - 12f, 1f, WithA(CommandCol, 0.55f));
-            for (int i = 0; i < battle.Hand.Count; i++)
+            Ui.Fill(handRoot, "Group", OrderX, SlotY - 3f, Mathf.Max(1, orders) * SlotStep - (SlotStep - SlotSize), 1f, WithA(CommandCol, 0.55f));
+            for (int i = 0; i < orders; i++)
             {
-                var c = battle.Hand[i];
-                float x = OrderX + i * 100f, y = SlotY; // orders keep their spacing when abilities shrink
+                var c = battle.Orders[i];
+                float x = OrderX + i * SlotStep, y = SlotY;
                 string why = battle.WhyNot(c);
                 var well = Slot(c, x, y, why == null && live);
                 int cost = battle.CostOf(c);
@@ -1810,9 +1821,9 @@ namespace Silence.View
                 if (why != null && live)
                 {
                     Ui.Fill(well.transform, "Off", 4, 4, SlotSize - 8, SlotSize - 8, new Color(0f, 0f, 0f, 0.45f));
-                    Chip(well.transform, "NO COMMAND", CommandCol);
+                    Chip(well.transform, c.Wait > 0 ? (c.Wait == 1 && c.Cooldown == 0 ? "GIVEN" : $"REST {c.Wait}") : "NO COMMAND", c.Wait > 0 ? NameCol : CommandCol);
                 }
-                Ui.Label(handRoot, c.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Muted, x + SlotSize / 2f - 48f, y + SlotSize + 5, 96, 30, TextAlignmentOptions.Top);
+                Ui.Label(handRoot, c.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Muted, x + SlotSize / 2f - LabelW / 2f, y + SlotSize + 5, LabelW, 30, TextAlignmentOptions.Top);
                 handOrder.Add(c);
             }
             DrawDescription();
@@ -1982,7 +1993,7 @@ namespace Silence.View
         /// <summary>The second line of the explanation: how the ability or order plays out on the table.</summary>
         static string HowItWorks(OpenCard c)
         {
-            if (c.IsOrder) return "Fleet orders come from the fleet's deck: three are dealt each turn, paid with Command.";
+            if (c.IsOrder) return "Fleet orders: every one the fleet has is here each turn, paid with Command, and rests after it is given.";
             switch (c.Kind)
             {
                 case OpenKind.Launch:

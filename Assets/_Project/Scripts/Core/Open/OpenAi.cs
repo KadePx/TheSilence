@@ -312,7 +312,7 @@ namespace Silence.Core.Open
         /// <summary>One fleet order worth playing now, if any.</summary>
         static bool PlayOrder(OpenBattle b)
         {
-            foreach (var c in b.Hand)
+            foreach (var c in b.Orders)
             {
                 if (b.WhyNot(c) != null) continue;
                 switch (c.Kind)
