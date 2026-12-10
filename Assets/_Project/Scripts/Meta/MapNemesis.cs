@@ -58,97 +58,232 @@ namespace Silence.Meta
             return lines;
         }
 
-        void CommanderPlate(RectTransform d, NemesisDef def, float x, float y)
+        /// <summary>Play-test and scanner scripts set this to open the hail without its comms intro.</summary>
+        public static bool NoHailIntro;
+
+        /// <summary>Which hail has had its intro, so a refused reply redraws the dialog without playing it again.</summary>
+        string hailIntroFor = "";
+        Coroutine hailIntro;
+
+        /// <summary>What a reply does, in one short line. The whole of it, with every number, is on the button's tip.</summary>
+        string ReplyShort(HailReply reply)
         {
-            var n = run.Nemesis;
-            var well = Ui.Well(d, "Comms", x, y, 272, 272);
-            // Once they have a scar from you, they wear it.
-            string face = n.Scars.Count > 0 && ArtLibrary.Instance.Sprite(def.Portrait + "_scarred") != null ? def.Portrait + "_scarred" : def.Portrait;
-            var portrait = Ui.Art(well.transform, face, 8, 8, 2f);
-            if (!portrait.enabled) Ui.Body(well.transform, "NO SIGNAL", 16, 0, 124, 272, 20, TextAlignmentOptions.Center, Skin.Faint);
-            var name = Ui.Heading(d, def.Name, 16, x - 20, y + 284, 312, 20, TextAlignmentOptions.Center, ConcordGold);
-            // a long name steps down a size rather than wrap into the line under it
-            if (name.GetPreferredValues(name.text).x > 312) name.fontSize = Skin.Snap(Skin.Heading, 12);
-            // "The Open Hand" flying the Open Hand needs saying once
-            string ship = UnitLibrary.Get(def.Ship).Name;
-            string sub = def.Title.IndexOf(ship, System.StringComparison.OrdinalIgnoreCase) >= 0 ? def.Title : $"{def.Title} - {ship}";
-            Ui.Stamp(d, sub, 12, x - 20, y + 306, 312, 14, TextAlignmentOptions.Center, Skin.Dim);
-            Ui.Stamp(d, $"Rank {Roman(n.Rank)}", 12, x, y + 330, 130, 14, TextAlignmentOptions.Left, Skin.Bad);
-            Ui.Stamp(d, $"Grudge {n.Grudge}/3", 12, x + 130, y + 330, 142, 14, TextAlignmentOptions.Right, n.Grudge >= 3 ? Skin.Bad : Skin.Warn);
-            for (int i = 0; i < 3; i++)
-                Ui.Fill(d, "Grudge", x + i * 92, y + 350, 88, 6, i < n.Grudge ? Skin.Bad : Skin.Faint);
+            var cfg = content.Config;
+            switch (reply.Effect)
+            {
+                case "edict": return $"Enraged: +{cfg.HailEdictDamage} damage, all at your flagship. More salvage";
+                case "fire": return "+1 command on turn 1. Their grudge goes to 3";
+                case "taunt": return $"They fight to the end, at +{cfg.HailTauntDamage} damage";
+                case "board": return $"{(reply.Approval > 0 ? $"{reply.Approval} approval" : $"{reply.Ordinals} {content.Faction.CrewName}")}: escorts idle for {cfg.HailBoardTurns} turns";
+                default: return "No effect";
+            }
         }
 
+        /// <summary>The enemy fleet as plain lines, for the tip under the portrait.</summary>
+        static string FleetText(List<EncounterUnit> units) => string.Join("\n", units.GroupBy(u => u.Unit).Select(g =>
+        {
+            var spec = UnitLibrary.Get(g.Key);
+            string cycle = spec.Cycle.Length > 0 ? "   " + string.Join(" > ", spec.Cycle.Take(4).Select(StepName)) : "";
+            return $"{g.Count()} x {spec.Name}, hull {spec.Hull}{cycle}";
+        }));
+
+        /// <summary>
+        /// The commander's hail: their face, name and rank, the one thing they say, and your replies. History, scars,
+        /// refits and the fleet are on hover. It opens as a comms channel (see <see cref="HailIntro"/>).
+        /// </summary>
         void ShowHail()
         {
-            var def = content.Nemesis(run.Nemesis.Id);
-            var enc = RunRules.NemesisEncounter(run, content);
-            var units = RunRules.Roster(run, content, enc);
-            int rows = units.Select(u => u.Unit).Distinct().Count();
-            var dossier = Dossier(def);
-            const float w = 1500;
-            float h = 580 + rows * 48 + content.HailReplies.Count * 68;
-            var d = OpenDialog(w, h, 0.8f);
-            Ui.Stamp(d, "Nemesis - incoming hail", 12, 40, 26, 500, 14, TextAlignmentOptions.Left, Skin.Bad);
-            Ui.Heading(d, def.Name, 32, 38, 48, w - 80, 36);
-            CommanderPlate(d, def, 60, 110);
+            if (hailIntro != null) StopCoroutine(hailIntro);
+            hailIntro = null;
+            var n = run.Nemesis;
+            var def = content.Nemesis(n.Id);
+            var units = RunRules.Roster(run, content, RunRules.NemesisEncounter(run, content));
+            const float w = 1400, top = 106, wellS = 272, cx = 336, cw = w - cx - 40;
+            var d = OpenDialog(w, 700, 0.8f);
+            Ui.PopHeader(d, "Incoming hail", def.Name, Skin.Bad);
 
-            float tx = 390, tw = w - tx - 40, y = 112;
-            // Their ship on the right, level with the portrait; what they say beside it, large, typed in as it arrives.
-            var hull = ArtLibrary.Instance.Sprite(UnitLibrary.Get(def.Ship).Id + "_E");
-            float shipW = 0, shipBottom = y + (hull != null ? 240 : 0);
-            if (hull != null) shipW = 260;
-            // measure the line first, so the well (and its edge) is made at its final height
-            var said = Ui.Label(d, HailLine(def), Skin.BodyBold, 32, Skin.Hex("ffe0b0"), tx + 24, y + 22, tw - shipW - 48, 200, TextAlignmentOptions.TopLeft);
-            said.ForceMeshUpdate();
-            float speechH = Mathf.Max(hull != null ? 230f : 120f, Mathf.Ceil(said.preferredHeight) + 44);
-            var speech = Ui.Well(d, "Speech", tx, y, tw - shipW, speechH);
+            // the comms well: the face, centred, behind scan lines, with the dossier on hover
+            var well = Ui.Well(d, "Comms", 40, top, wellS, wellS);
+            string face = n.Scars.Count > 0 && ArtLibrary.Instance.Sprite(def.Portrait + "_scarred") != null ? def.Portrait + "_scarred" : def.Portrait;
+            var sprite = ArtLibrary.Instance.Sprite(face);
+            float pw = sprite != null ? sprite.rect.width * 2f : 0f, ph = sprite != null ? sprite.rect.height * 2f : 0f;
+            var portrait = Ui.Art(well.transform, face, Mathf.Round((wellS - pw) / 2f), Mathf.Round((wellS - ph) / 2f), 2f);
+            portrait.raycastTarget = false;
+            if (!portrait.enabled) Ui.Body(well.transform, "NO SIGNAL", 16, 0, 124, wellS, 20, TextAlignmentOptions.Center, Skin.Faint).raycastTarget = false;
+            var scan = Ui.Box(well.transform, "Scan", 0, 0, wellS, wellS);
+            for (float sy = 6; sy < wellS - 6; sy += 6) Ui.Fill(scan, "Line", 6, sy, wellS - 12, 2, new Color(0f, 0f, 0f, 0.28f)).raycastTarget = false;
+            var noise = Ui.Box(well.transform, "Noise", 0, 0, wellS, wellS);
+            for (int i = 0; i < 9; i++) Ui.Fill(noise, "Static", 6, 6, 40, 2, Color.white).raycastTarget = false;
+            noise.gameObject.SetActive(false);
+            string ship = UnitLibrary.Get(def.Ship).Name;
+            string title = def.Title.IndexOf(ship, System.StringComparison.OrdinalIgnoreCase) >= 0 ? def.Title : $"{def.Title}, aboard the {ship}";
+            Tip.On(well, def.Name, title + ".\n\n" + string.Join("\n\n", Dossier(def)) + $"\n\nGrudge {n.Grudge}/3.", Gloss.Danger);
+
+            // rank under the face (the word explains itself on hover); the fleet they bring, on hover
+            Ui.Stamp(d, $"Rank {Roman(n.Rank)}", 12, 40, top + wellS + 14, wellS, 14, TextAlignmentOptions.Center, Skin.Bad);
+            int ships = units.Count;
+            var fleet = Ui.Stamp(d, $"{ships} enemy ship{(ships == 1 ? "" : "s")}", 12, 40, top + wellS + 38, wellS, 14, TextAlignmentOptions.Center, Skin.Dim);
+            Tip.On(fleet, "Enemy fleet", FleetText(units), Gloss.Danger);
+
+            // what they say, large, in the speech well; measured first so the well is made at its final height
+            var said = Ui.Label(d, HailLine(def), Skin.BodyBold, 32, Skin.Hex("ffe0b0"), cx + 24, top + 22, cw - 48, 400, TextAlignmentOptions.TopLeft);
+            float speechH = Mathf.Max(140f, Ui.TextHeight(said) + 44);
+            var speech = Ui.Well(d, "Speech", cx, top, cw, speechH);
             said.transform.SetParent(speech.transform, true);
-            StartCoroutine(Typewriter.Play(said, 42f, Typewriter.AnyPress));
-            if (hull != null)
+            Ui.Place(said.rectTransform, 24, 22, cw - 48, speechH - 30);
+            float y = top + speechH + 16;
+            if (!string.IsNullOrEmpty(notice))
             {
-                var dock = Ui.Well(d, "Hull", w - 40 - 240, y, 240, 230);
-                Ui.Img(dock.transform, "Ship", hull, Mathf.Round((240 - hull.rect.width * 2f) / 2f), Mathf.Round((206 - hull.rect.height * 2f) / 2f), hull.rect.width * 2f, hull.rect.height * 2f);
-                Ui.Stamp(dock.transform, UnitLibrary.Get(def.Ship).Name, 12, 0, 206, 240, 14, TextAlignmentOptions.Center, Skin.Dim);
-            }
-            y += speechH + 22;
-            // the dossier sits on the commander's portrait; what they have learned from you stays in view
-            Tip.On(d.Find("Comms")?.GetComponent<UnityEngine.UI.Image>(), def.Name, string.Join("\n\n", dossier), Gloss.Danger);
-            var learned = dossier.Where(l => l.StartsWith("Scar") || l.StartsWith("Refit")).ToList();
-            if (learned.Count > 0) Ui.Stamp(d, "What they learned", 12, tx, y, 300, 14, TextAlignmentOptions.Left, Skin.Warn);
-            if (learned.Count > 0) y += 22;
-            foreach (string line in learned)
-            {
-                var text = Ui.Body(d, line, 16, tx, y, tw - shipW, 40, TextAlignmentOptions.TopLeft, line.StartsWith("Scar") || line.StartsWith("Refit") ? Skin.Warn : Skin.Dim);
-                text.ForceMeshUpdate();
-                y += Mathf.Max(20f, Mathf.Ceil(text.preferredHeight)) + 6;
+                Ui.Body(d, notice, 16, cx, y, cw, 20, TextAlignmentOptions.TopLeft, Skin.Warn);
+                y += 28;
             }
 
-            // the fleet starts under the portrait and the ship, with no gap where the dossier used to be
-            y = Mathf.Max(y + 10, Mathf.Max(shipBottom, 110 + 272 + 90));
-            Ui.Stamp(d, "Enemy fleet", 12, 40, y, 300, 14, TextAlignmentOptions.Left, Skin.Brass);
-            y += 22;
-            y = FleetRows(d, units, 40, y, w - 80);
-
-            y += 14;
-            if (!string.IsNullOrEmpty(notice)) Ui.Body(d, $"<color=#f0a040>{notice}</color>", 16, 400, y - 16, 1000, 16);
-            Ui.Stamp(d, "Your reply", 12, 40, y, 300, 14, TextAlignmentOptions.Left, Skin.Brass);
-            y += 22;
+            // the replies: what you say on the first line, what it does on the second; every number on hover
+            var groups = new List<CanvasGroup>();
             for (int i = 0; i < content.HailReplies.Count; i++)
             {
                 var reply = content.HailReplies[i];
                 string blocked = RunRules.CanReply(run, reply);
                 int index = i;
-                var b = Ui.Btn(d, "", 40, y, w - 80, 62, () => Reply(index));
+                var b = Ui.Btn(d, "", cx, y, cw, 62, () => Reply(index));
                 string does = RunRules.HailEffect(content, reply);
                 Tip.On(b.targetGraphic, reply.Tag, () => does + ".\n\n" + Gloss.Legend(does + " commander"), Gloss.Danger);
                 b.interactable = blocked == null;
                 Ui.Number(b.transform, (i + 1).ToString(), 24, 22, 19, 40, 24, TextAlignmentOptions.Center, blocked == null ? Skin.Brass : Skin.Faint);
-                Ui.Label(b.transform, reply.Label, Skin.BodyBold, 16, blocked == null ? Skin.Text : Skin.Faint, 80, 10, w - 200, 20);
-                string tag = reply.Tag.ToUpperInvariant() + "   " + RunRules.HailEffect(content, reply) + (blocked != null ? $"   <color=#d9573f>({blocked})</color>" : "");
-                Ui.Stamp(b.transform, tag, 12, 82, 36, w - 200, 14, TextAlignmentOptions.Left, blocked == null ? Skin.Brass : Skin.Faint);
+                var label = Ui.Label(b.transform, reply.Label, Skin.BodyBold, 16, blocked == null ? Skin.Text : Skin.Faint, 80, 10, cw - 110, 20);
+                label.textWrappingMode = TextWrappingModes.NoWrap;
+                label.overflowMode = TextOverflowModes.Ellipsis;
+                string line = $"<color=#c9a24a>{reply.Tag.ToUpperInvariant()}</color>   " + (blocked != null ? $"<color=#d9573f>{Capital(blocked)}</color>" : ReplyShort(reply));
+                var what = Ui.Body(b.transform, line, 16, 82, 34, cw - 110, 20, TextAlignmentOptions.TopLeft, blocked == null ? Skin.Dim : Skin.Faint);
+                what.textWrappingMode = TextWrappingModes.NoWrap;
+                what.overflowMode = TextOverflowModes.Ellipsis;
+                groups.Add(b.gameObject.AddComponent<CanvasGroup>());
                 y += 68;
             }
+            Ui.PopFooter(d, Mathf.Max(y - 6, top + wellS + 58));
+
+            string key = $"{run.Seed}:{run.CurrentNode}:{n.Meetings}";
+            if (NoHailIntro || hailIntroFor == key) return;
+            hailIntroFor = key;
+            hailIntro = StartCoroutine(HailIntro(d, overlay.Find("Dim")?.GetComponent<UnityEngine.UI.Image>(), portrait, noise, said, groups));
+        }
+
+        static string Capital(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
+
+        /// <summary>
+        /// The hail opens as a comms channel, about a second and a half: the map dims, the frame slides in with a scan
+        /// bar across it, the face flickers on through static, the line types out, then the replies come up. Every step
+        /// moves in whole layout pixels and alpha steps, never a smooth blur. A click or any key jumps to the end.
+        /// Nothing here touches the run: the view only animates what <see cref="ShowHail"/> drew.
+        /// </summary>
+        System.Collections.IEnumerator HailIntro(RectTransform d, UnityEngine.UI.Image dim, UnityEngine.UI.Image portrait, RectTransform noise, TextMeshProUGUI said, List<CanvasGroup> replies)
+        {
+            bool skip = false;
+            bool Skip()
+            {
+                if (!skip && Typewriter.AnyPress()) skip = true;
+                return skip;
+            }
+            float Step() => Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
+            float Steps(float k, int n) => Mathf.Ceil(Mathf.Clamp01(k) * n) / n;
+
+            var plate = d.GetComponent<CanvasGroup>() ?? d.gameObject.AddComponent<CanvasGroup>();
+            Vector2 home = d.anchoredPosition;
+            float dimTo = dim != null ? dim.color.a : 0f;
+            var faceCol = portrait.color;
+            var band = Ui.Fill(d, "ScanBar", 8, 8, d.rect.width - 16, 4, Skin.Alpha(Skin.Bad, 0.45f));
+            band.raycastTarget = false;
+            var bars = new List<UnityEngine.UI.Image>();
+            foreach (Transform t in noise) bars.Add(t.GetComponent<UnityEngine.UI.Image>());
+
+            // the first state: nothing showing
+            plate.alpha = 0f;
+            if (dim != null) dim.color = Skin.Alpha(dim.color, 0f);
+            portrait.color = Skin.Alpha(faceCol, 0f);
+            said.maxVisibleCharacters = 0;
+            foreach (var g in replies) { g.alpha = 0f; g.blocksRaycasts = false; }
+            yield return null; // the click that opened the hail is not a skip
+
+            // 1. the map dims, and the channel opens with two blips
+            Sfx.Play("sfx_type", 0.9f, 0f, 0f);
+            bool second = false;
+            for (float t = 0; t < 0.12f && !Skip(); t += Step())
+            {
+                if (!second && t > 0.06f) { second = true; Sfx.Play("sfx_type", 0.9f, 0f, 0f); }
+                if (dim != null) dim.color = Skin.Alpha(dim.color, dimTo * Steps(t / 0.12f, 4));
+                if (d == null) yield break;
+                yield return null;
+            }
+
+            // 2. the frame slides in from the right, a scan bar running down it
+            if (!skip && d != null)
+            {
+                if (dim != null) dim.color = Skin.Alpha(dim.color, dimTo);
+                Sfx.Play("sfx_card", 0.6f);
+                for (float t = 0; t < 0.25f && !Skip(); t += Step())
+                {
+                    if (d == null) yield break;
+                    float k = 1f - Mathf.Pow(1f - t / 0.25f, 3f);
+                    d.anchoredPosition = new Vector2(home.x + Mathf.Round((1f - k) * 160f), home.y);
+                    plate.alpha = Steps(t / 0.25f, 4);
+                    Ui.Place(band.rectTransform, 8, Mathf.Round(8 + k * (d.rect.height - 20)), d.rect.width - 16, 4);
+                    yield return null;
+                }
+            }
+
+            // 3. the face flickers on through static
+            if (!skip && d != null)
+            {
+                d.anchoredPosition = home;
+                plate.alpha = 1f;
+                band.enabled = false;
+                noise.gameObject.SetActive(true);
+                float[] flicker = { 0.4f, 0f, 0.7f, 0.15f, 1f, 0.55f, 1f };
+                foreach (float a in flicker)
+                {
+                    if (d == null) yield break;
+                    if (Skip()) break;
+                    portrait.color = Skin.Alpha(faceCol, a);
+                    foreach (var bar in bars)
+                    {
+                        float bw = 8 * UnityEngine.Random.Range(2, 30), by = 2 * UnityEngine.Random.Range(4, 130);
+                        Ui.Place(bar.rectTransform, Mathf.Min(8 * UnityEngine.Random.Range(1, 30), 264 - bw), by, bw, 2 * UnityEngine.Random.Range(1, 3));
+                        bar.color = new Color(1f, 1f, 1f, a < 1f ? 0.5f : 0.2f);
+                    }
+                    for (float t = 0; t < 0.045f && !Skip(); t += Step()) yield return null;
+                }
+                if (d != null) noise.gameObject.SetActive(false);
+            }
+
+            // 4. the line types out, quick enough to finish in about two thirds of a second
+            if (!skip && d != null)
+            {
+                portrait.color = faceCol;
+                said.ForceMeshUpdate();
+                float speed = Mathf.Max(60f, said.textInfo.characterCount / 0.65f);
+                yield return Typewriter.Play(said, speed, Skip);
+            }
+
+            // 5. the replies come up, one after the other
+            if (!skip && d != null)
+                for (float t = 0; t < 0.26f && !Skip(); t += Step())
+                {
+                    if (d == null) yield break;
+                    for (int i = 0; i < replies.Count; i++) replies[i].alpha = Steps((t - i * 0.04f) / 0.1f, 3);
+                    yield return null;
+                }
+
+            // the end state, whether it played out or was skipped
+            if (d == null) yield break;
+            d.anchoredPosition = home;
+            plate.alpha = 1f;
+            if (dim != null) dim.color = Skin.Alpha(dim.color, dimTo);
+            portrait.color = faceCol;
+            noise.gameObject.SetActive(false);
+            Destroy(band.gameObject);
+            said.maxVisibleCharacters = 99999;
+            foreach (var g in replies) { g.alpha = 1f; g.blocksRaycasts = true; }
+            hailIntro = null;
         }
 
         /// <summary>Answer the hail and go straight into the fight.</summary>
