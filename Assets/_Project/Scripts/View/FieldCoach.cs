@@ -46,7 +46,7 @@ namespace Silence.View
             new CoachStep
             {
                 Title = "Face",
-                Text = "After a move the fan shows which ways the ship may face. Click one, or press A and D. Guns bear by facing, and most ships have no armor aft.",
+                Text = "After a move the fan shows which ways the ship may face. Click one, or press A and D. Guns fire into arcs set by the facing, and most ships are weakest aft.",
                 Done = () => battle.Ships.Any(s => Mine(s) && s.Heading != s.StartHeading),
             },
             new CoachStep

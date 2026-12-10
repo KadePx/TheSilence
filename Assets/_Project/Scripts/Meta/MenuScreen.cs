@@ -331,7 +331,7 @@ namespace Silence.Meta
                 Row(rows, "Effects", 200, Sfx.Volume, v => { Sfx.Volume = v; Sfx.Play("sfx_click"); }, Draw);
                 Ui.Heading(rows, "Scale", 16, 40, 294, 160, 20);
                 var scale = Ui.Btn(rows, Ui.FitScale ? "Fill screen" : "Pixel-perfect", 210, 280, 300, 48, () => { Ui.FitScale = !Ui.FitScale; Draw(); }, 16);
-                Tip.On(scale.GetComponent<Image>(), "Scale", "Fill screen draws everything as large as the screen allows, so text is bigger on screens between 1080p and 4K, with slightly uneven pixels. Pixel-perfect keeps every pixel even, which can leave everything smaller.");
+                Tip.On(scale.GetComponent<Image>(), "Scale", "Fill screen: as large as the screen allows, pixels slightly uneven. Pixel-perfect: every pixel even, everything may be smaller.");
                 Ui.Body(rows, "The music and effects are synthesized placeholders.", 16, 40, 380, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             }
             Draw();

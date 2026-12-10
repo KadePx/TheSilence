@@ -314,7 +314,7 @@
    "id": "armored_plating",
    "slot": "Aft",
    "name": "Armored Plating",
-   "text": "Layered ceramic over the drive. Hull +8, max Speed -1, Hold the Line.",
+   "text": "Layered ceramic over the drive. Hull +8, speed -2 spans. Hold the Line.",
    "cards": [
     "hold_the_line"
    ],

@@ -169,13 +169,13 @@ namespace Silence.Meta
             float y = 118;
             var sh = Ui.Stamp(d, "Shields", 12, SideX, y, 90, 16, TextAlignmentOptions.Left, Skin.Cyan);
             for (int i = 0; i < spec.Shields; i++) Ui.Fill(d, "Pip", SideX + 92 + i * 18, y + 1, 12, 12, Skin.Cyan);
-            Tip.On(sh, "Shields", $"{spec.Shields} in each arc. They take a hit before the hull does, and come back each turn.");
+            Tip.On(sh, "Shields", $"{spec.Shields} on each side. They take damage before armor and hull; each side gets 1 back a turn.");
             y += 26;
             var sp = Ui.Stamp(d, $"Speed {speed}", 12, SideX, y, 200, 16, TextAlignmentOptions.Left, Skin.Text);
-            Tip.On(sp, "Speed", "How far the ship can move in a turn.");
+            Tip.On(sp, "Speed", "Spans the ship can move each turn: the size of its move ring.");
             y += 26;
             var ar = Ui.Stamp(d, $"Armor  fore {spec.Armor[0]}  sides {spec.Armor[1]}  aft {spec.Armor[2]}", 12, SideX, y, SideW, 16, TextAlignmentOptions.Left, Skin.Text);
-            Tip.On(ar, "Armor", "Taken off each hit on the hull, by the side it lands on. Keep the strong side toward the guns.");
+            Tip.On(ar, "Armor", "Takes that much off every hit past the shields, on the side hit. Lances ignore it. Keep the strong side toward the guns.");
         }
 
         // ---------------------------------------------------------------- hardpoints
@@ -248,7 +248,7 @@ namespace Silence.Meta
                 string marks = item.Upgrades.Count == 0 ? "No upgrades yet." : "Upgrades: " + string.Join(", ", item.Upgrades) + ".";
                 var fw = a.Weapon;
                 string fires = fw == null ? "" : fw.Missile ? "Fires missiles into any arc.\n\n" : fw.Mine ? "Lays mines astern.\n\n" : $"Fires into the {fw.ArcText}, range {fw.Range / 1000f:0.#}: the red on the floor.\n\n";
-                Tip.On(well, $"{a.Name} - {Fleet.Mark(item)}", $"{fires}{a.Text}\n\n{Fleet.SizeName(Fleet.SizeOf(item.Card))} {(Fleet.SizeOf(item.Card) == Fleet.System ? "system" : "weapon")}. {marks} Up to Mk III; shipyards and salvage sell upgrades.");
+                Tip.On(well, $"{a.Name} - {Fleet.Mark(item)}", $"{fires}{a.Text}\n\n{Fleet.SizeName(Fleet.SizeOf(item.Card))} {(Fleet.SizeOf(item.Card) == Fleet.System ? "system" : "weapon")}. {marks} Up to Mk III; buy upgrades at shipyards or take them from salvage.");
             }
             else
             {
@@ -451,7 +451,7 @@ namespace Silence.Meta
             float y = 134 + h + 24;
             var orders = run.Deck.Select(c => c.Card).Distinct().Select(PaperCards.Get).Where(x => !x.IsJunk).Select(FieldBattle.Order).Where(o => o != null).ToList();
             var os = Ui.Stamp(d, $"Fleet orders - {orders.Count}", 12, BayHoldX, y, BayHoldW, 16, TextAlignmentOptions.Left, Skin.Brass);
-            Tip.On(os, "Fleet orders", "Dealt each turn and paid with command. Concentrate fire, hold the line, rally and an emergency burn are always in the deck.");
+            Tip.On(os, "Fleet orders", "Every order is ready each turn, paid with command, and rests after use. Concentrate Fire, Hold the Line, Rally and Emergency Burn are always there.");
             y += 22;
             foreach (var o in orders)
             {
@@ -459,7 +459,7 @@ namespace Silence.Meta
                 var well = Ui.Well(d, "Order " + o.Name, BayHoldX, y, BayHoldW, 40);
                 well.raycastTarget = true;
                 Ui.Label(well.transform, o.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 14, 12, 300, 18);
-                Ui.Number(well.transform, $"{o.Cost} CMD", 12, BayHoldW - 110, 13, 96, 16, TextAlignmentOptions.Right, Skin.Brass);
+                Ui.Number(well.transform, $"{o.Cost} COMMAND", 12, BayHoldW - 110, 13, 96, 16, TextAlignmentOptions.Right, Skin.Brass);
                 Tip.On(well, o.Name, o.Text);
                 y += 46;
             }

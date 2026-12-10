@@ -1719,8 +1719,8 @@ namespace Silence.View
         {
             var sh = shown[s.Id];
             return $"{Hu}Hull {sh.Hull}/{s.MaxHull}{E}\n{Sh}Shields fore {sh.Arcs[0]}, starboard {sh.Arcs[1]}, aft {sh.Arcs[2]}, port {sh.Arcs[3]}{E}\n"
-                + $"{Ar}Armor fore {s.Armor[0]}, starboard {s.Armor[1]}, aft {s.Armor[2]}, port {s.Armor[3]}{E}\n{Sh}Moves {s.MaxSpeed} spans a turn{E}\n"
-                + string.Join("\n", s.Weapons.Select(w => $"{w.Name}: {Dm}{w.Damage} dmg{E}, {w.ArcText}, range {w.Range / 1000f:0.#}"))
+                + $"{Ar}Armor fore {s.Armor[0]}, starboard {s.Armor[1]}, aft {s.Armor[2]}, port {s.Armor[3]}{E}\n{Sh}Speed {s.MaxSpeed} spans{E}\n"
+                + string.Join("\n", s.Weapons.Select(w => $"{w.Name}: {Dm}{w.Damage} dmg{E}, {w.ArcText}, range {w.Range / 1000f:0.#}" + (w.Type == OpenDamage.Lance ? ", ignores armor" : "")))
                 + (s.IntentText != "" ? $"\n{Dm}{s.IntentText}{E}" : "");
         }
 
@@ -1999,7 +1999,7 @@ namespace Silence.View
             int range = OpenBattle.MoveRange(s);
             var moveLabel = Ui.Label(card, "MOVE", Skin.Stencil, 12, Skin.Cyan, x, y, 46, 16);
             Ui.Label(card, $"{s.MoveLeft / 1000f:0.#} OF {range / 1000f:0.#} SPANS  -  TURN {OpenBattle.FaceLimit(s)}°", Skin.Stencil, 12, s.MoveLeft > 0 ? Color.white : Muted, x + 46, y, 250, 16);
-            Tip.On(moveLabel, "Move", $"Click inside the ring round the ship to move it there now, in a straight line, or press there and drag to pick which way it faces as well. It may move more than once until it has gone {range / 1000f:0.#} spans. It ends facing the way it went and can turn up to {OpenBattle.FaceLimit(s)} deg from that: drag, click which way, click the ship again, or press A and D. A click just outside the ring moves it as far as it can that way. The amber rings are how far each Burn its actions can pay for would take it; Hard About and Come About let it turn further.");
+            Tip.On(moveLabel, "Move", $"Click in the ring to move there; drag to set the facing too. {range / 1000f:0.#} spans this turn, in as many moves as you like; a click just outside the ring goes as far as it can that way. It can then turn up to {OpenBattle.FaceLimit(s)} deg (A and D). Amber rings: how far each Burn would take it.");
         }
 
         /// <summary>
@@ -2020,8 +2020,8 @@ namespace Silence.View
                 Ui.Label(card, (s.Armor[a] + s.BraceArmor).ToString(), Skin.Mono, 12, s.BraceArmor > 0 ? Skin.Good : ArmorCol, x + X0 + a * Col, y + 30, Col, 16, TextAlignmentOptions.Center);
             }
             sLabel.raycastTarget = aLabel.raycastTarget = true;
-            Tip.On(sLabel, "Shields", "Each side of the ship has its own shields. A hit takes them off the side that faces the shooter, and each side gets 1 back a turn. On the table they are the cyan arcs round the base: one line per point.");
-            Tip.On(aLabel, "Armor", "After shields, the armor of the side that is hit takes that much off the damage, every hit. Brace and Hold the Line add to every side until your next turn. On the table, the steel plates inside a ship's shield lines are its armor, one per point.");
+            Tip.On(sLabel, "Shields", "Each side has its own shields. A hit takes them off the side facing the shooter. Each side gets 1 back at the start of your turn. Cyan lines round the base, one per point.");
+            Tip.On(aLabel, "Armor", "After shields, the armor of the side hit takes that much off every hit. Lances ignore it. Brace and Hold the Line add to every side until your next turn. On the table, the steel plates inside a ship's shield lines are its armor, one per point.");
         }
 
         static readonly System.Text.RegularExpressions.Regex Amounts = new System.Text.RegularExpressions.Regex(@"(?<![\w>])([+-]?\d+)(?= (dmg|damage|Heat|heat|shields?|hull|armor|actions?)(?!\w))");
@@ -2047,7 +2047,7 @@ namespace Silence.View
                 case OpenKind.Spores:
                     return "Any arc: the pod is lobbed. The cloud blinds both sides, so a ship inside it can neither be shot nor shoot. Missiles fly through.";
                 case OpenKind.Mine:
-                    return "The mine drops behind the ship, the way it faces away from. Craft are too small to set it off. Flak sweeps it.";
+                    return "Dropped astern. Craft do not set it off. Flak destroys it.";
                 case OpenKind.Fire when c.Weapon != null && c.Weapon.Seeker:
                     return $"The salvo flies {c.Weapon.Speed / 1000} spans a turn and homes in. Nothing on the table stops it but flak and a ship on guard.";
                 case OpenKind.Fire when c.Weapon != null && c.Weapon.Missile && c.Weapon.Blast > 0:
@@ -2057,14 +2057,14 @@ namespace Silence.View
                 case OpenKind.Fire:
                     return "It fires from where the ship is now, in the arcs it faces now: move or turn first to bring a target in. Wrecks and rocks block the line.";
                 case OpenKind.Guard:
-                    return "Ends this ship's turn. In the enemy's move it fires at the first enemy to enter its arcs, and meets salvos.";
+                    return "Ends this ship's turn. Until your next turn it fires once: at the first enemy that moves into its arc and range, or at a salvo aimed at it.";
                 case OpenKind.Brace:
                     return "The armor lasts until your next turn.";
                 case OpenKind.Turn:
-                    return "Steer the course first: the ship turns toward it, on the spot, as far as this allows. The fan then turns with it.";
+                    return "Use it before or after moving: the fan of headings this ship can face widens this turn.";
                 case OpenKind.Burn:
                 case OpenKind.Brake:
-                    return "Hover it to see where it takes the ship.";
+                    return "The white ring shows how far the ship could move with it.";
                 default:
                     return "";
             }
@@ -2138,7 +2138,7 @@ namespace Silence.View
                 ? "its course runs into something."
                 : hits.Count > 0 && ship.AP > 0
                     ? $"it can fire now: {string.Join(", ", hits)}. Click one, then an enemy."
-                    : ship.Guarding ? "on guard: it fires at the first enemy that moves into its arcs."
+                    : ship.Guarding ? "on guard: it fires at the first enemy that moves into its arc, or shoots down a salvo aimed at it."
                     : ship.AP > 0 ? "nothing in reach. Shield, burn or turn, put its actions on Guard, or press Done."
                     : "its actions are spent. Set its course if you have not, then Tab to the next ship.";
             return $"<color=#{Gloss.Plain}>{ship.Name}</color>: {what}";
@@ -2156,12 +2156,12 @@ namespace Silence.View
             if (mode == Mode.Busy) hint.text = "";
             else if (mode == Mode.Target && selected.IsOrder) hint.text = $"{selected.Name}: click {(selected.Target == OpenTarget.Ally ? "one of your ships" : "an enemy")}. Esc to put it back.";
             else if (mode == Mode.Target) hint.text = selected.Weapon.Missile
-                ? $"{selected.Name}: click an enemy inside the range ring. Any arc; {(selected.Weapon.Seeker ? "a Seeker steers round wrecks" : "wrecks in the salvo's path stop it")}. Esc to cancel."
-                : $"{selected.Name}: click an enemy in the lit arc. Wrecks and rocks block fire. Esc to cancel.";
+                ? $"{selected.Name}: click an enemy inside the range ring. Any arc; {(selected.Weapon.Seeker ? "a Seeker steers round wrecks" : "wrecks in the salvo's path stop it")}. Esc to put it back."
+                : $"{selected.Name}: click an enemy in the lit arc. Wrecks and rocks block fire. Esc to put it back.";
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
-                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}." + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "")))
+                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}." + (w.Type == OpenDamage.Lance ? " Ignores armor." : w.Type == OpenDamage.Plasma && w.Stacks > 0 ? $" Burning {w.Stacks} past shields." : w.Type == OpenDamage.Ion ? $" Strips shields, Ionised {w.Stacks}." : "") + (w.Missile ? $" Flies {w.Speed / 1000} spans a turn." : "") + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "")))
                     + (e.MineEvery > 0 && e.MineWeapon != null ? $"  Minelayer: every {e.MineEvery} turns it lays a Mine astern, {e.MineWeapon.Damage} dmg to every ship within {e.MineWeapon.Blast / 1000} spans of it." : "")
                     + (e.FlakReach > 0 ? $"  Flak: each turn it shoots down one salvo and hits every craft within {e.FlakReach / 1000} spans." : "")
                     + (e.Spotter > 0 ? $"  Spotter: every third turn the ship it aims at is Marked {e.Spotter}." : "")
@@ -3247,7 +3247,7 @@ namespace Silence.View
                         if (e.Focus > 0) Floater(at + new Vector2(0, -116), "FOCUS FIRE", Lit, 12);
                         if (e.Absorbed > 0) Floater(at + new Vector2(0, 46), e.Amount > 0 ? $"SHIELDS TOOK {e.Absorbed}" : "SHIELDS HOLD", Skin.Cyan, 12);
                         else if (e.Amount == 0) Floater(at + new Vector2(0, 46), "ARMOR HOLDS", Muted, 12);
-                        Flash($"{battle.Ships[e.ShipId].Name} hit {battle.Ships[e.TargetId].Name} to {ArcName(e.Arc).ToLowerInvariant()} with {e.Text}: -{e.Amount} hull" + (e.Absorbed > 0 ? $", shields took {e.Absorbed}" : "") + (e.Armored > 0 ? $", armor took {e.Armored}" : ""), 5f);
+                        Flash($"{battle.Ships[e.ShipId].Name} hit {battle.Ships[e.TargetId].Name} to {ArcName(e.Arc).ToLowerInvariant()} with {e.Text}: -{e.Amount} hull" + (e.Absorbed > 0 || e.Armored > 0 ? $" ({e.Absorbed} to shields, {e.Armored} to armor)" : ""), 5f);
                         hint.text = flash;
                         Redraw();
                         RebuildPanels();
@@ -3694,17 +3694,17 @@ namespace Silence.View
             Tip.On(flashBtn.targetGraphic, "Flashes", "Ships flash when they are hit and flicker as they break up. Turn it off to keep the picture steady.");
             string text =
                 "Ships stand on round bases anywhere on the field and face one of eight headings.\n\n" +
-                "Actions. Each ship has its own abilities, from its modules and hull, and 2 actions a turn (Long Promise 3). Abilities cost actions and heat; each weapon fires once a turn and some abilities must rest. Actions left at the end can go on Guard: the ship fires at the first enemy that moves into its arc, or shoots down a salvo aimed at it.\n\n" +
-                "Fleet orders. Three a turn from the fleet's orders deck, paid with command: Concentrate Fire, Hold the Line, Rally, Overcharge, Emergency Burn.\n\n" +
-                "Moving. Each ship of yours shows a ring: how far it can still move this turn, a span for each point of its speed. Click a spot inside it and the ship goes there at once, in a straight line; wrecks, enemy ships and the edge are in the way, your own ships it passes by but cannot stop on. It can move more than once until the ring is spent. The amber rings past it are how far Burns would take it, one ring per Burn its actions can pay for: click out there and the ship burns as many times as it needs, asking first (Shift-click burns without asking). Tab or click a ship to switch.\n\n" +
+                "Actions. Each ship has its own abilities, from its modules and hull, and 2 actions a turn (the flagship 3). Abilities cost actions and heat; each weapon fires once a turn and some abilities must rest. Actions left at the end can go on Guard: the ship fires at the first enemy that moves into its arc, or shoots down a salvo aimed at it.\n\n" +
+                "Fleet orders. Paid with command, 3 a turn. Every order the fleet has is on the bar each turn and rests after use. Every fleet has Concentrate Fire, Hold the Line, Rally and Emergency Burn; others are won.\n\n" +
+                "Moving. The ring round each ship is how far it can still move this turn: its speed in spans. Click inside it and the ship goes there in a straight line, as many times as the ring allows. Wrecks, enemy ships and the edge block it; it passes your own ships but cannot stop on them. Amber rings: how far each Burn would take it. Click out there to burn (Shift-click: no question). Tab or click a ship to switch.\n\n" +
                 "Facing. A ship ends a move facing the way it went. Press on the spot and drag to move and face in one go; or click, then pick from the fan, up to its agility either side, or press A and D. Turning is free and takes effect at once, so move, face, then fire. With Ranges on (key R) a planned move shows where the ship's guns would reach from there. Hard About and Come About let the ship turn 90 or 45 further this turn. Nothing of yours drifts when the turn ends.\n\n" +
-                "Missiles. A salvo can be launched at anything in range, whatever the arc, and flies 10 spans each time your turn ends until it hits. Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks.\n\n" +
+                "Missiles. A salvo can be launched at anything in range, whatever the arc, and flies its speed, 8 to 12 spans, each time your turn ends until it hits (the card says how far). Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks.\n\n" +
                 "Guns need the target in arc, in range and in sight. Pick a weapon and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it.\n\n" +
                 "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none.\n\n" +
-                "The enemy. When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do, then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
+                "The enemy. When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do (unless Hushed or Snared), then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
                 "Range and focus. A gun inside a third of its range is point blank, +2; past two thirds it is at long range, -1. Every hit on a ship after the first in a turn does +1. A ship that has not moved reaches a span further; one that moved its whole ring is evading, +1 armor until its next turn.\n\n" +
-                "Breaches, marks and flak. A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there. In an elite, gate or nemesis fight the enemy has both: its lead ship marks the ship it aims at every third turn, and its smallest ship is a picket whose flak takes one of your salvoes a turn and hits your craft within 5 spans.\n\n" +
-                "Ordnance. A salvo flies a set distance each turn and homes in; a wreck or rock in its path stops it. A Seeker steers round them, and takes the nearest enemy if its target is gone. A cluster torpedo Bursts where it lands: every other ship within 3 spans is hit, yours too. A Mine is laid astern and waits: it goes off when an enemy ship's move passes within 2 spans, and hits every ship near it. Craft do not set mines off. At a gate, or against a commander, the enemy brings its own: seeker and cluster torpedoes, and a picket that lays mines astern. A move that would set one off is drawn in orange. Flak and a ship on guard stop salvoes.\n\n" +
+                "Breaches, marks and flak. A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there. In an elite, gate or nemesis fight the enemy has both: its lead ship marks the ship it aims at every third turn, and its smallest ship is a picket whose flak takes one of your salvoes a turn and hits your craft within 4 spans.\n\n" +
+                "Ordnance. A salvo flies a set distance each turn and homes in; a wreck or rock in its path stops it. A Seeker steers round them, and takes the nearest enemy if its target is gone. A cluster torpedo Bursts where it lands: every other ship within 3 spans is hit, yours too. A Mine is laid astern and waits: it goes off when an enemy ship's move passes within 2 spans, and does its damage to every ship within 3 spans, yours too. Craft do not set mines off. At a gate, or against a commander, the enemy brings its own: seeker and cluster torpedoes, and a picket that lays mines astern. A move that would set one off is drawn in orange. Flak and a ship on guard stop salvoes.\n\n" +
                 "Fire and ion. Plasma past the shields leaves a ship Burning: it loses that much hull as each of its turns begins, 1 less each time; Vent Plasma or repairs put it out. Ion takes shields, not hull, and leaves a ship Ionised: no shields come back while it lasts, and a ship of yours has an action fewer. Only an elite's lead ship, a gate's or a nemesis uses either on you. A lance ignores armor.";
             Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 840);
             var again = HoloBtn(d, "Tutorial", 40, 950, 160, 40, () => { Destroy(shade.gameObject); StartCoach(); }, 16);

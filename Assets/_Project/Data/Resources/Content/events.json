@@ -526,7 +526,7 @@
     },
     {
      "label": "Sell them two darts.",
-     "tag": "+30 scrap",
+     "tag": "Sell 2 darts: +30 scrap",
      "result": "They do not ask where the pilots went. Ordinals are not listed on the bill of sale.",
      "outcomes": [
       {

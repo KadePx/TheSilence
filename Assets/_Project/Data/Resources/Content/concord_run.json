@@ -180,7 +180,7 @@
    "id": "mass_driver_mount",
    "slot": "Bow",
    "name": "Mass Driver",
-   "text": "Heat cap -1",
+   "text": "Heat cap -1. Two Mass Drivers.",
    "cards": [
     "mass_driver",
     "mass_driver"
@@ -195,7 +195,7 @@
    "id": "survey_prow",
    "slot": "Bow",
    "name": "Survey Prow",
-   "text": "Scans and spotting",
+   "text": "Scans and spotting. Long Scan, Spotter Data and Deck Guns.",
    "cards": [
     "long_scan",
     "spotter_data",
@@ -225,7 +225,7 @@
    "id": "gun_ring",
    "slot": "Drum",
    "name": "Gun Ring",
-   "text": "Hits everything close",
+   "text": "Hits everything close. Ring Barrage.",
    "cards": [
     "ring_barrage"
    ],
@@ -239,7 +239,7 @@
    "id": "flight_decks",
    "slot": "Outriggers",
    "name": "Flight Decks",
-   "text": "Gunship wings",
+   "text": "Gunship wings. Launch Wing and Combat Patrol.",
    "cards": [
     "launch_wing",
     "combat_patrol"
@@ -254,7 +254,7 @@
    "id": "missile_racks",
    "slot": "Outriggers",
    "name": "Missile Racks",
-   "text": "Heat cap +1",
+   "text": "Heat cap +1. Two Ripple Salvos.",
    "cards": [
     "ripple_salvo",
     "ripple_salvo"
@@ -269,7 +269,7 @@
    "id": "drone_bay",
    "slot": "Aft",
    "name": "Drone Bay",
-   "text": "Mends the whole fleet",
+   "text": "Mends the whole fleet. Patch Crews.",
    "cards": [
     "patch_crews"
    ],
@@ -283,7 +283,7 @@
    "id": "cutting_beam_mount",
    "slot": "Aft",
    "name": "Cutting Beam",
-   "text": "Heat cap -1",
+   "text": "Heat cap -1. Two Cutting Beams.",
    "cards": [
     "cutting_beam",
     "cutting_beam"
@@ -298,7 +298,7 @@
    "id": "salvage_plating",
    "slot": "Aft",
    "name": "Salvage Plating",
-   "text": "Hull +8, Speed -1",
+   "text": "Hull +8, speed -2 spans. Hold the Line.",
    "cards": [
     "hold_the_line"
    ],
@@ -312,7 +312,7 @@
    "id": "plasma_thrower",
    "slot": "Bow",
    "name": "Plasma Thrower",
-   "text": "Sets them burning. Short reach",
+   "text": "Sets them Burning, at short range. Plasma Projector and Deck Guns.",
    "cards": [
     "plasma_projector",
     "deck_guns"
@@ -328,7 +328,7 @@
    "id": "ion_projector",
    "slot": "Drum",
    "name": "Ion Projector",
-   "text": "Strips shields, slows repairs",
+   "text": "Strips shields and stops them coming back. Ion Cannon.",
    "cards": [
     "ion_cannon"
    ],
@@ -846,7 +846,7 @@
    "id": "teague",
    "name": "Orla Teague",
    "role": "Chief Engineer",
-   "text": "Every repair mends 2 more hull.",
+   "text": "Every Repair ability mends 2 more hull.",
    "repairBonus": 2
   },
   {
@@ -881,7 +881,7 @@
    "id": "vance",
    "name": "Sunniva Vance",
    "role": "Shield Technician",
-   "text": "Flagship shields +1 on every arc.",
+   "text": "Flagship shields +1 on every side.",
    "shieldBonus": 1
   }
  ],

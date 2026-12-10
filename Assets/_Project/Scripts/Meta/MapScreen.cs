@@ -303,8 +303,8 @@ namespace Silence.Meta
         {
             switch (n.Kind)
             {
-                case NodeKind.Event: return "<color=#c9a24a>EVENT</color>  Something in the dark. A choice, not a fight - usually.";
-                case NodeKind.Shipyard: return $"<color=#c9a24a>{content.Faction.YardName.ToUpperInvariant()}</color>  {(run.Field ? "Repair, buy abilities and ships, refit a module" : "Repair, clear junk, buy cards, refit a module")}. Every service costs time.";
+                case NodeKind.Event: return "<color=#c9a24a>EVENT</color>  A choice. Some choices start a fight.";
+                case NodeKind.Shipyard: return $"<color=#c9a24a>{content.Faction.YardName.ToUpperInvariant()}</color>  {(run.Field ? "Repair, buy abilities and ships, refit a module" : "Repair, clear junk, buy cards, refit a module")}. Each service bought: rivals gain {content.Config.ShipyardDelayPerPurchase / 10f:0.0} node.";
                 case NodeKind.Nemesis:
                     return NemesisHere(n) ? "<color=#d9573f>NEMESIS</color>  " + NemesisSummary() : "<color=#8a90a0>The commander who waited here has moved on.</color>";
                 default:
@@ -327,7 +327,7 @@ namespace Silence.Meta
             {
                 case NodeKind.Battle: text += $"\n\nWin for {Scrap} and one {(run.Field ? "ability" : "card")} out of three, or field repairs instead."; break;
                 case NodeKind.Elite: text += $"\n\nA harder fight: one more {(run.Field ? "ability" : "card")} on offer, and two relics to choose between."; break;
-                case NodeKind.Boss: text += "\n\nThe gate out of this sector. If the " + content.Faction.RivalName + " fleet is ahead of you when you arrive, the guard is reinforced. Running out the clock here loses the race."; break;
+                case NodeKind.Boss: text += "\n\nThe gate out of this sector. If the " + content.Faction.RivalName + " fleet is ahead of you when you arrive, the guard is reinforced. Fail to win before the turn limit and the rivals pass you: the run ends."; break;
                 case NodeKind.Event: text += "\n\nEach choice shows what it costs and gives before you take it."; break;
                 case NodeKind.Shipyard: text += "\n\nEach service bought lets the rivals gain " + (content.Config.ShipyardDelayPerPurchase / 10f).ToString("0.0") + " node."; break;
             }

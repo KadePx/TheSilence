@@ -35,8 +35,8 @@ namespace Silence.Meta
             var tips = new[]
             {
                 ("Jump", "Click a ringed node to go there. The map only goes forward."),
-                ("Race", $"Every jump moves the {f.RivalName} and the {f.ThirdName} along the track at the top. Fall a node behind and they mine the lanes."),
-                ("Hunted", "The red crosshair is a commander waiting for you. Their ship breaks off when it is hurt, and comes back knowing how you fight."),
+                ("Race", $"Every jump moves the {f.RivalName} and the {f.ThirdName} along the track at the top. Fall a full node behind the {f.RivalName} and it mines the lanes: {content.Config.MineDamage} hull a ship per jump."),
+                ("Hunted", $"The red crosshair is a commander waiting for you. Their ship breaks off at {content.Config.NemesisFleePercent}% hull and comes back a rank higher, refitted against you."),
             };
             const float gap = 16f;
             float cw = Mathf.Floor((w - 80 - gap * (tips.Length - 1)) / tips.Length), tallest = 0;

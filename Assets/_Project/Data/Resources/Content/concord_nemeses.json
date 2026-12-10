@@ -290,7 +290,7 @@
   {
    "id": "reef_charts",
    "name": "Reef Charts",
-   "text": "Both rival fleets move a little slower on every jump.",
+   "text": "Both rival fleets gain 0.1 node less on every jump.",
    "rivalRate": -1
   },
   {
@@ -314,7 +314,7 @@
   {
    "id": "aegis_lattice",
    "name": "Aegis Lattice",
-   "text": "Flagship shields +1 on every arc.",
+   "text": "Flagship shields +1 on every side.",
    "shields": 1
   },
   {
@@ -372,14 +372,14 @@
   {
    "id": "gunnery_tables",
    "name": "Gunnery Tables",
-   "text": "Your focus fire does 1 more.",
+   "text": "Your focus fire does 1 more: +2 on each hit after the first on a ship in a turn.",
    "fieldOnly": true,
    "focus": 1
   },
   {
    "id": "boarding_sights",
    "name": "Boarding Sights",
-   "text": "Your guns do 1 more at point blank.",
+   "text": "Your guns do 1 more at point blank (+3 in all).",
    "fieldOnly": true,
    "pointBlank": 1
   },
@@ -407,7 +407,7 @@
   {
    "id": "ash_seals",
    "name": "Ash Seals",
-   "text": "Burning and Ionised set on your ships are 1 smaller.",
+   "text": "Burning, Ionised and Corroded set on your ships are 1 smaller.",
    "fieldOnly": true,
    "statusWard": 1
   },
@@ -421,7 +421,7 @@
   {
    "id": "pyre_charge",
    "name": "Pyre Charge",
-   "text": "When a Burning enemy is destroyed, enemies within 3 spans are Burning 2.",
+   "text": "When a Burning enemy is destroyed, every enemy within 3 spans of it gains Burning 2.",
    "fieldOnly": true,
    "burnSpread": 2
   }

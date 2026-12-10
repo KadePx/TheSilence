@@ -1052,7 +1052,7 @@ namespace Silence.Core.Open
             }
         }
 
-        /// <summary>End the player's turn: their ships drift, the enemy fires, manoeuvres and drifts, and a new hand is drawn.</summary>
+        /// <summary>End the player's turn: their ships drift, the enemy fires, manoeuvres and drifts, and the next turn begins.</summary>
         public void EndTurn()
         {
             if (Outcome != OpenOutcome.Ongoing) return;

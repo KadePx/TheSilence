@@ -191,7 +191,7 @@
    "id": "synapse_crown",
    "slot": "Crown",
    "name": "Synapse Crown",
-   "text": "The crown the Chorus sings through. Song Pulse.",
+   "text": "The crown the Chorus sings through. Heat cap +1. Song Pulse.",
    "cards": [
     "song_pulse"
    ],
@@ -221,7 +221,7 @@
    "id": "tendril_mass",
    "slot": "Tendrils",
    "name": "Tendril Mass",
-   "text": "Membranes that harden when struck. Membrane.",
+   "text": "Membranes that harden when struck. Shields +1. Membrane.",
    "cards": [
     "membrane"
    ],
@@ -236,7 +236,7 @@
    "id": "ichor_vesicles",
    "slot": "Tendrils",
    "name": "Ichor Vesicles",
-   "text": "Sacs of ichor that close wounds. Ichor Glands.",
+   "text": "Sacs of ichor that close wounds. Hull +4. Ichor Glands.",
    "cards": [
     "ichor_glands"
    ],
@@ -662,7 +662,7 @@
    "id": "teague",
    "name": "Orla Teague",
    "role": "Chief Engineer",
-   "text": "Every repair mends 2 more hull.",
+   "text": "Every Repair ability mends 2 more hull.",
    "repairBonus": 2
   },
   {
@@ -697,7 +697,7 @@
    "id": "vance",
    "name": "Sunniva Vance",
    "role": "Shield Technician",
-   "text": "Flagship shields +1 on every arc.",
+   "text": "Flagship shields +1 on every side.",
    "shieldBonus": 1
   }
  ],

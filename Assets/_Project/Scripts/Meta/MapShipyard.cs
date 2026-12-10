@@ -582,7 +582,7 @@ namespace Silence.Meta
             var fct = content.Faction;
             string craft = fct.CraftName.TrimEnd('s');
             YardRow(d, rx, y, colW, rowH, null, $"Load a {craft}", $"{Cap(fct.CraftName)} aboard {run.Darts} of {run.MaxDarts}", Skin.Dim, cfg.DartCost,
-                run.Darts >= run.MaxDarts ? "the hangar is full" : run.Scrap < cfg.DartCost ? $"needs {cfg.DartCost} {Scrap}" : null, "Buy", () => Shop(() => RunRules.BuyDart(run, content)), GlowOff, () => "Takes no dock time.");
+                run.Darts >= run.MaxDarts ? "the hangar is full" : run.Scrap < cfg.DartCost ? $"needs {cfg.DartCost} {Scrap}" : null, "Buy", () => Shop(() => RunRules.BuyDart(run, content)), GlowOff, () => "Costs no time.");
             y += pitch;
             int crewCost = cfg.OrdinalCost * cfg.OrdinalsPerPurchase;
             YardRow(d, rx, y, colW, rowH, null, fct.HasCouncil ? $"Sign on {cfg.OrdinalsPerPurchase} crew" : $"{fct.CrewVerb} {cfg.OrdinalsPerPurchase} {fct.CrewName}", $"{Cap(fct.CrewName)} {run.Ordinals} of {run.MaxOrdinals}", Skin.Dim, crewCost,
@@ -590,7 +590,7 @@ namespace Silence.Meta
             y += pitch;
             if (y + rowH <= YardListBottom)
                 YardRow(d, rx, y, colW, rowH, null, "Seed false beacons", shop.Sabotaged ? "Already seeded from this yard" : $"Both rivals fall back {cfg.SabotageAmount / 10f:0.0} node", Skin.Dim, cfg.SabotageCost,
-                    shop.Sabotaged ? "the beacons are already seeded" : run.Scrap < cfg.SabotageCost ? $"needs {cfg.SabotageCost} {Scrap}" : null, "Buy", () => Shop(() => RunRules.Sabotage(run, content)), GlowOff, () => "Once a visit. Takes no dock time.");
+                    shop.Sabotaged ? "the beacons are already seeded" : run.Scrap < cfg.SabotageCost ? $"needs {cfg.SabotageCost} {Scrap}" : null, "Buy", () => Shop(() => RunRules.Sabotage(run, content)), GlowOff, () => "Once a visit. Costs no time.");
         }
     }
 }

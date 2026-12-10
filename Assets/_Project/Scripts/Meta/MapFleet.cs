@@ -65,13 +65,13 @@ namespace Silence.Meta
             var orders = run.Deck.Select(c => c.Card).Distinct().Select(PaperCards.Get).Where(x => !x.IsJunk).Select(FieldBattle.Order).Where(o => o != null).ToList();
             Ui.Stamp(d, $"Fleet orders - {orders.Count}", 12, HoldX, hy, HoldW, 16);
             hy += 22;
-            Ui.Body(d, "Dealt each turn and paid with command. Concentrate fire, hold the line, rally and an emergency burn are always in the deck.", 16, HoldX, hy, HoldW, 44, TextAlignmentOptions.TopLeft, Skin.Faint);
+            Ui.Body(d, "Every order is ready each turn, paid with command, and rests after use. Concentrate Fire, Hold the Line, Rally and Emergency Burn are always there.", 16, HoldX, hy, HoldW, 44, TextAlignmentOptions.TopLeft, Skin.Faint);
             hy += 50;
             foreach (var o in orders)
             {
                 var well = Ui.Well(d, "Order " + o.Name, HoldX, hy, HoldW, 40);
                 Ui.Label(well.transform, o.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 14, 12, 300, 18);
-                Ui.Number(well.transform, $"{o.Cost} CMD", 12, HoldW - 110, 13, 96, 16, TextAlignmentOptions.Right, Skin.Brass);
+                Ui.Number(well.transform, $"{o.Cost} COMMAND", 12, HoldW - 110, 13, 96, 16, TextAlignmentOptions.Right, Skin.Brass);
                 Tip.On(well, o.Name, o.Text);
                 hy += 46;
             }
@@ -188,7 +188,7 @@ namespace Silence.Meta
                 Ui.Fill(t, "Pip", px + i * 16, 36, 12, 12, i < item.Upgrades.Count ? Skin.Brass : Skin.Faint);
             if (lit) Ui.Stamp(t, "Swap here", 12, px - 120, 50, 110, 14, TextAlignmentOptions.Right, Skin.Cyan);
             string marks = item.Upgrades.Count == 0 ? "No upgrades yet." : "Upgrades: " + string.Join(", ", item.Upgrades) + ".";
-            Tip.On(well, $"{a.Name} - {Fleet.Mark(item)}", $"{a.Text}\n\n{Fleet.SizeName(Fleet.SizeOf(item.Card))} {(Fleet.SizeOf(item.Card) == Fleet.System ? "system" : "weapon")}. {marks} Up to Mk III; shipyards and salvage sell upgrades.");
+            Tip.On(well, $"{a.Name} - {Fleet.Mark(item)}", $"{a.Text}\n\n{Fleet.SizeName(Fleet.SizeOf(item.Card))} {(Fleet.SizeOf(item.Card) == Fleet.System ? "system" : "weapon")}. {marks} Up to Mk III; buy upgrades at shipyards or take them from salvage.");
             return well;
         }
 

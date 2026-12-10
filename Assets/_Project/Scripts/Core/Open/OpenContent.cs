@@ -6,8 +6,8 @@ namespace Silence.Core.Open
     /// <summary>
     /// The one encounter of the gridless prototype, fleet against fleet in a breaker's yard: the Concord's Long
     /// Promise with two frigates and an outrider, against an Ascendancy battleship, a cruiser and three escorts.
-    /// Each ship of yours has abilities from its modules and hull, paid with its action points; the fleet has a small
-    /// deck of orders, paid with command.
+    /// Each ship of yours has abilities from its modules and hull, paid with its action points; the fleet's
+    /// orders are always ready, paid with command.
     /// Speeds are in spans a turn; the helm changes them by up to two a turn.
     /// </summary>
     public static class OpenContent
@@ -78,13 +78,13 @@ namespace Silence.Core.Open
         public static OpenCard Retro() => new OpenCard
         {
             Art = "screening_maneuver", Name = "Retro Burn", Kind = OpenKind.Brake, Type = CardType.Maneuver, Cost = 1, Amount = 2,
-            Text = "Speed -2 past the helm's limit.",
+            Text = "Slow by 2 more this turn.",
         };
 
         public static OpenCard HardAbout() => new OpenCard
         {
             Art = "hard_about", Name = "Hard About", Kind = OpenKind.Turn, Type = CardType.Maneuver, Cost = 1, Amount = 90,
-            Text = "Turn up to 90 deg further this turn: with most hulls, face any way. Once a turn.",
+            Text = "Turn up to 90 deg further this turn. Once a turn.",
         };
 
         public static OpenCard ComeAbout() => new OpenCard
@@ -96,13 +96,13 @@ namespace Silence.Core.Open
         public static OpenCard Brace() => new OpenCard
         {
             Art = "brace", Name = "Brace", Kind = OpenKind.Brace, Type = CardType.Defense, Cost = 1, Amount = 2,
-            Text = "+2 armor on every arc until your next turn.",
+            Text = "+2 armor on every side until your next turn.",
         };
 
         public static OpenCard Guard() => new OpenCard
         {
             Art = "flak_lattice", Name = "Guard", Kind = OpenKind.Guard, Type = CardType.Defense, Cost = 1,
-            Text = "Spend the actions left: fire the heaviest gun that has not fired this turn at the first enemy that moves into its arc, or shoot down a salvo aimed at this ship.",
+            Text = "Spend all actions left. Until your next turn, once: your heaviest unfired gun fires at the first enemy that moves into its arc, or the ship shoots down a salvo aimed at it.",
         };
 
         public static OpenCard DeckGuns() => new OpenCard
@@ -123,42 +123,42 @@ namespace Silence.Core.Open
         {
             Art = "plasma_projector", Name = "Plasma Projector", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 2, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Plasma Projector", Fore = true, Sides = true, Range = 10000, Damage = 3, Type = OpenDamage.Plasma, Stacks = 2 },
-            Text = "3 dmg, fore or side arcs, range 10. Past its shields, the target is Burning 2. +2 Heat.",
+            Text = "3 dmg, fore or side arcs, range 10. If any damage gets past its shields, the target is Burning 2. +2 Heat.",
         };
 
         public static OpenCard IonCannon() => new OpenCard
         {
             Art = "ion_cannon", Name = "Ion Cannon", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Ion Cannon", Fore = true, Sides = true, Range = 16000, Damage = 3, Type = OpenDamage.Ion, Stacks = 2 },
-            Text = "No hull damage: takes 6 shields off the side it hits, and the target is Ionised 2. Fore or side arcs, range 16. +1 Heat.",
+            Text = "No hull damage. Strips up to 6 shields from the side it hits; if it strips any, the target is Ionised 2. Fore or side arcs, range 16. +1 Heat.",
         };
 
         public static OpenCard IonLance() => new OpenCard
         {
             Art = "ion_lance", Name = "Ion Lance", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 2, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Ion Lance", Fore = true, Range = 21000, Damage = 3, Type = OpenDamage.Ion, Stacks = 2 },
-            Text = "No hull damage: takes 6 shields off the side it hits, and the target is Ionised 2. Fore arc, range 21. +2 Heat.",
+            Text = "No hull damage. Strips up to 6 shields from the side it hits; if it strips any, the target is Ionised 2. Fore arc, range 21. +2 Heat.",
         };
 
         public static OpenCard PlasmaBattery() => new OpenCard
         {
             Art = "plasma_battery", Name = "Plasma Battery", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 2, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Plasma Battery", Sides = true, Range = 12000, Damage = 3, Type = OpenDamage.Plasma, Stacks = 2 },
-            Text = "3 dmg, side arcs, range 12. Past its shields, the target is Burning 2. +2 Heat.",
+            Text = "3 dmg, side arcs, range 12. If any damage gets past its shields, the target is Burning 2. +2 Heat.",
         };
 
         public static OpenCard StormCoil() => new OpenCard
         {
             Art = "storm_coil", Name = "Storm Coil", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Storm Coil", Fore = true, Sides = true, Aft = true, Range = 12000, Damage = 2, Type = OpenDamage.Ion, Stacks = 1 },
-            Text = "No hull damage: takes 4 shields off the side it hits, and the target is Ionised 1. Any arc, range 12. +1 Heat.",
+            Text = "No hull damage. Strips up to 4 shields from the side it hits; if it strips any, the target is Ionised 1. Any arc, range 12. +1 Heat.",
         };
 
         public static OpenCard FireSalvo() => new OpenCard
         {
             Art = "fire_salvo", Name = "Fire Salvo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 1, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Fire Salvo", Missile = true, Range = 38000, Damage = 3, Speed = 10000, Source = "other", Type = OpenDamage.Plasma, Stacks = 2 },
-            Text = "3 dmg, any arc, range 38. Past its shields, the target is Burning 2. Flies 10 a turn; wrecks stop it. +1 Heat. Rests a turn.",
+            Text = "3 dmg, any arc, range 38. If any damage gets past its shields, the target is Burning 2. Flies 10 spans a turn; wrecks stop it. +1 Heat. Rests a turn.",
         };
 
         public static OpenCard OutriderGuns() => new OpenCard
@@ -172,21 +172,21 @@ namespace Silence.Core.Open
         {
             Art = "ripple_salvo", Name = "Missile Salvo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 1, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Missile Salvo", Missile = true, Range = 38000, Damage = 5, Speed = 10000, Source = "other" },
-            Text = "5 dmg, any arc, range 38. Flies 10 a turn; wrecks stop it. +1 Heat. Rests a turn.",
+            Text = "5 dmg, any arc, range 38. Flies 10 spans a turn; wrecks stop it. +1 Heat. Rests a turn.",
         };
 
         public static OpenCard SeekerSalvo() => new OpenCard
         {
             Art = "seeker_salvo", Name = "Seeker Salvo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 1, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Seeker Salvo", Missile = true, Seeker = true, Range = 38000, Damage = 3, Speed = 12000, Source = "other" },
-            Text = "3 dmg, any arc, range 38. Seeker: flies 12 a turn, steers round wrecks, and takes the nearest enemy if its target is gone. +1 Heat. Rests a turn.",
+            Text = "3 dmg, any arc, range 38. Seeker: flies 12 spans a turn, steers round wrecks, and takes the nearest enemy if its target is gone. +1 Heat. Rests a turn.",
         };
 
         public static OpenCard ClusterTorpedo() => new OpenCard
         {
             Art = "cluster_torpedo", Name = "Cluster Torpedo", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 2, Heat = 2, Cooldown = 2, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Cluster Torpedo", Missile = true, Range = 30000, Damage = 4, Speed = 8000, Blast = 3000, BlastDamage = 2, Source = "other" },
-            Text = "4 dmg, any arc, range 30. Bursts: 2 dmg to every other ship within 3 spans of the target, yours too. Flies 8 a turn; wrecks stop it. +2 Heat. Rests 2 turns.",
+            Text = "4 dmg, any arc, range 30. Bursts: 2 dmg to every other ship within 3 spans of the target, yours too. Flies 8 spans a turn; wrecks stop it. +2 Heat. Rests 2 turns.",
         };
 
         public static OpenCard LayMines() => new OpenCard
@@ -200,21 +200,21 @@ namespace Silence.Core.Open
         {
             Art = "acid_spit", Name = "Acid Spit", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Acid Spit", Fore = true, Sides = true, Range = 12000, Damage = 4, Type = OpenDamage.Acid, Stacks = 1, Source = "other" },
-            Text = "4 dmg, fore or side arcs, range 12. Past its shields, the target is Corroded 1. +1 Heat.",
+            Text = "4 dmg, fore or side arcs, range 12. If any damage gets past its shields, the target is Corroded 1. +1 Heat.",
         };
 
         public static OpenCard AcidMaw() => new OpenCard
         {
             Art = "acid_maw", Name = "Acid Maw", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 1, Heat = 2, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Acid Maw", Fore = true, Range = 7000, Damage = 6, Type = OpenDamage.Acid, Stacks = 2, Source = "other" },
-            Text = "6 dmg, fore arc, range 7. Past its shields, the target is Corroded 2. +2 Heat.",
+            Text = "6 dmg, fore arc, range 7. If any damage gets past its shields, the target is Corroded 2. +2 Heat.",
         };
 
         public static OpenCard BileLance() => new OpenCard
         {
             Art = "bile_lance", Name = "Bile Lance", Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = 2, Heat = 3, Target = OpenTarget.Enemy,
             Weapon = new OpenWeapon { Name = "Bile Lance", Fore = true, Range = 20000, Damage = 7, Type = OpenDamage.Acid, Stacks = 1, Source = "lance" },
-            Text = "7 dmg, fore arc, range 20. Past its shields, the target is Corroded 1. +3 Heat.",
+            Text = "7 dmg, fore arc, range 20. If any damage gets past its shields, the target is Corroded 1. +3 Heat.",
         };
 
         public static OpenCard SongPulse() => new OpenCard
@@ -233,25 +233,25 @@ namespace Silence.Core.Open
         public static OpenCard SporePod() => new OpenCard
         {
             Art = "spore_pod", Name = "Spore Pod", Kind = OpenKind.Spores, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy, Amount = 2, Reach = 12000, Cooldown = 2,
-            Text = "Burst a spore cloud 6 spans across on an enemy within 12 spans. For 2 turns no gun sees into, out of or through it, and every ship in it is Corroded 1 at the start of each of your turns. +1 Heat. Rests 2 turns.",
+            Text = "A spore cloud 6 spans across on an enemy within 12 spans, for 2 turns: no gun fires into, out of or through it, and every ship in it, yours too, is Corroded 1 as your turn begins. +1 Heat. Rests 2 turns.",
         };
 
         public static OpenCard RingShield() => new OpenCard
         {
             Art = "ring_shield", Name = "Ring Shield", Kind = OpenKind.Shields, Type = CardType.Defense, Cost = 1, Amount = 3, Cooldown = 1,
-            Text = "+3 shields until your next turn. Rests a turn.",
+            Text = "+3 shields on every side until your next turn. Rests a turn.",
         };
 
         public static OpenCard VentPlasma() => new OpenCard
         {
             Art = "vent_plasma", Name = "Vent Plasma", Kind = OpenKind.Vent, Type = CardType.Reactor, Cost = 1, Amount = 3,
-            Text = "Remove 3 Heat.",
+            Text = "Remove 3 Heat and put out any fire on this ship.",
         };
 
         public static OpenCard PatchCrews() => new OpenCard
         {
             Art = "patch_crews", Name = "Patch Crews", Kind = OpenKind.Repair, Type = CardType.Defense, Cost = 2, Amount = 4, Reach = 8000, Cooldown = 2,
-            Text = "Mend 4 hull on every ship of yours within 8 spans. Rests two turns.",
+            Text = "Mend 4 hull on this ship and every ship of yours within 8 spans, put out their fires and close their breaches. Rests 2 turns.",
         };
 
         // ---------------------------------------------------------------- fleet orders (cost = command)
@@ -268,13 +268,13 @@ namespace Silence.Core.Open
         public static OpenCard Flak() => new OpenCard
         {
             Art = "flak_lattice", Name = "Flak Lattice", Kind = OpenKind.Flak, Type = CardType.Defense, Cost = 1, Heat = 1, Amount = 3, Reach = 6000, Cooldown = 1,
-            Text = "Flak: 3 dmg to every enemy craft within 6 spans, and every salvo there is shot down. +1 Heat. Rests a turn.",
+            Text = "3 dmg to every enemy craft within 6 spans; every enemy salvo and mine there is destroyed. +1 Heat. Rests a turn.",
         };
 
         public static OpenCard HoldTheLine() => new OpenCard
         {
             Art = "hold_the_line", Name = "Hold the Line", Kind = OpenKind.HoldLine, Type = CardType.Order, Cost = 2, Amount = 2, Cooldown = 2,
-            Text = "Every ship of yours: +2 armor on every arc until your next turn." + Rests(2),
+            Text = "Every ship of yours: +2 armor on every side until your next turn." + Rests(2),
         };
 
         public static OpenCard Rally() => new OpenCard
@@ -286,7 +286,7 @@ namespace Silence.Core.Open
         public static OpenCard Overcharge() => new OpenCard
         {
             Art = "overcharge_lances", Name = "Overcharge", Kind = OpenKind.Overcharge, Type = CardType.Order, Cost = 1, Amount = 3, Target = OpenTarget.Ally, Cooldown = 1,
-            Text = "One ship of yours: its next weapon does +3." + Rests(1),
+            Text = "One ship of yours: the next weapon it fires does +3, this fight." + Rests(1),
         };
 
         public static OpenCard EmergencyBurn() => new OpenCard

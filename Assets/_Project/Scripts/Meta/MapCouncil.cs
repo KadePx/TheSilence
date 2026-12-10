@@ -34,7 +34,7 @@ namespace Silence.Meta
                 var line = Ui.Stamp(card.transform, def.Name, 12, 16, 34 + i * 18, 150, 14, TextAlignmentOptions.Left, state.Wounded ? Skin.Faint : Skin.Text);
                 Ui.Stamp(card.transform, state.Wounded ? "Wounded" : def.Role, 12, 150, 34 + i * 18, 134, 14, TextAlignmentOptions.Right, state.Wounded ? Skin.Bad : Skin.BrassDark)
                     .textWrappingMode = TextWrappingModes.NoWrap;
-                Tip.On(line, def.Role + ": " + def.Name, () => def.Text + (state.Wounded ? "\n\nWounded: no effect until a shipyard sickbay or the Council's relief crews return them to duty." : "\n\nA critical hit on the flagship wounds one officer."), "ebe0c6");
+                Tip.On(line, def.Role + ": " + def.Name, () => def.Text + (state.Wounded ? "\n\nWounded: no effect until a shipyard sickbay or the Council's relief crews return them to duty." : "\n\nEach critical hit on the flagship wounds one officer; losing it wounds all."), "ebe0c6");
                 var relay = line.gameObject.AddComponent<PointerRelay>();
                 relay.Enter = () => SetInfo($"<color=#c9a24a>{def.Role.ToUpperInvariant()}</color>  {def.Name}: {def.Text}" +
                                             (state.Wounded ? "   <color=#d9573f>Wounded: no effect until a yard or the Council sees to it.</color>" : ""));

@@ -522,14 +522,14 @@ namespace Silence.Core.Run
         public static string PlainText(OpenCard a)
         {
             string heat = a.Heat > 0 ? $" +{a.Heat} Heat." : "";
-            string rest = a.Cooldown <= 0 ? "" : a.Cooldown == 1 ? " Rests a turn." : a.Cooldown == 2 ? " Rests two turns." : $" Rests {a.Cooldown} turns.";
+            string rest = a.Cooldown <= 0 ? "" : a.Cooldown == 1 ? " Rests a turn." : $" Rests {a.Cooldown} turns.";
             switch (a.Kind)
             {
-                case OpenKind.Shields: return $"+{a.Amount} shields until your next turn.{heat}{rest}";
-                case OpenKind.Vent: return $"Remove {a.Amount} Heat.{rest}";
-                case OpenKind.Brace: return $"+{a.Amount} armor on every arc until your next turn.{heat}{rest}";
-                case OpenKind.Repair: return $"Mend {a.Amount} hull on this ship and every ship of yours within {a.Reach / 1000} spans.{heat}{rest}";
-                case OpenKind.Flak: return $"Flak: {a.Amount} dmg to every enemy craft within {a.Reach / 1000} spans, and every salvo there is shot down.{heat}{rest}";
+                case OpenKind.Shields: return $"+{a.Amount} shields on every side until your next turn.{heat}{rest}";
+                case OpenKind.Vent: return $"Remove {a.Amount} Heat and put out any fire on this ship.{rest}";
+                case OpenKind.Brace: return $"+{a.Amount} armor on every side until your next turn.{heat}{rest}";
+                case OpenKind.Repair: return $"Mend {a.Amount} hull on this ship and every ship of yours within {a.Reach / 1000} spans, and put out their fires and close their breaches.{heat}{rest}";
+                case OpenKind.Flak: return $"Flak: {a.Amount} dmg to every enemy craft within {a.Reach / 1000} spans, and every enemy salvo and mine there is destroyed.{heat}{rest}";
                 case OpenKind.Burn: return $"Move {a.Amount} spans further this turn.{heat}";
                 case OpenKind.Mine: return MineText(a);
                 case OpenKind.Hush: return $"Every enemy ship within {a.Reach / 1000} spans is Hushed: it holds still through its next turn.{heat}{rest}";
@@ -541,16 +541,16 @@ namespace Silence.Core.Run
         public static string GunText(OpenCard a)
         {
             var w = a.Weapon;
-            string text = w.Type == OpenDamage.Ion ? $"No hull damage: takes {w.Damage * 2} shields off the side it hits" : $"{w.Damage} dmg";
+            string text = w.Type == OpenDamage.Ion ? $"No hull damage. Strips up to {w.Damage * 2} shields from the side it hits" : $"{w.Damage} dmg";
             text += w.Missile ? $", any arc, range {w.Range / 1000}." : $", {w.ArcText}, range {Spans(w.Range)}.";
-            if (w.Type == OpenDamage.Ion && w.Stacks > 0) text += $" The target is Ionised {w.Stacks}.";
-            if (w.Type == OpenDamage.Plasma && w.Stacks > 0) text += $" Past its shields, the target is Burning {w.Stacks}.";
+            if (w.Type == OpenDamage.Ion && w.Stacks > 0) text += $" If it strips any, the target is Ionised {w.Stacks}.";
+            if (w.Type == OpenDamage.Plasma && w.Stacks > 0) text += $" If any damage gets past its shields, the target is Burning {w.Stacks}.";
             if (w.Type == OpenDamage.Lance) text += " Ignores armor.";
-            if (w.Type == OpenDamage.Acid && w.Stacks > 0) text += $" Past its shields, the target is Corroded {w.Stacks}.";
+            if (w.Type == OpenDamage.Acid && w.Stacks > 0) text += $" If any damage gets past its shields, the target is Corroded {w.Stacks}.";
             if (w.Blast > 0) text += $" Bursts: {w.BlastDamage} dmg to every other ship within {Spans(w.Blast)} spans of the target, yours too.";
             if (w.Missile) text += w.Seeker
-                ? $" Seeker: flies {w.Speed / 1000} a turn, steers round wrecks, and takes the nearest enemy if its target is gone."
-                : $" Flies {w.Speed / 1000} a turn; wrecks stop it.";
+                ? $" Seeker: flies {w.Speed / 1000} spans a turn, steers round wrecks, and takes the nearest enemy if its target is gone."
+                : $" Flies {w.Speed / 1000} spans a turn; wrecks stop it.";
             if (a.Heat > 0) text += $" +{a.Heat} Heat.";
             if (a.Cooldown > 0) text += a.Cooldown == 1 ? " Rests a turn." : $" Rests {a.Cooldown} turns.";
             if (a.ExpendCost > 0) text += $" Expend {a.ExpendCost} Ordinals: +{a.ExpendBonus}{(a.ExpendIgnoresShields ? " and ignore shields" : "")}.";
@@ -685,14 +685,14 @@ namespace Silence.Core.Run
                     case LaunchDartsEffect l: return new OpenCard
                     {
                         Art = d.Id, Name = d.Name, Kind = OpenKind.Launch, Type = d.Type, Cost = Math.Max(1, Math.Min(2, d.Cost)), Amount = l.Count,
-                        Text = $"Launch {l.Count} craft from the hangar beside this ship (at most {OpenBattle.MaxCraftOut} out). They fly at the nearest enemy, or the marked one, when the turn ends.",
+                        Text = $"Launch {l.Count} craft beside this ship ({OpenBattle.MaxCraftOut} out at most). When the turn ends they attack the marked enemy, or the nearest.",
                     };
                     case SalvoEffect s: return Gun(d, s.Damage * Math.Max(1, s.Hits), Arc.Fore | Arc.Port | Arc.Starboard, s.Range, s.Heat, true);
                     case BurstEffect s: return Gun(d, s.Damage, Arc.Fore | Arc.Port | Arc.Starboard, s.Range, s.Heat, false);
-                    case ShieldAllArcsEffect s: return Simple(d, OpenKind.Shields, Math.Min(4, s.Amount), $"+{Math.Min(4, s.Amount)} shields until your next turn. Rests a turn.", 1);
-                    case RemoveHeatEffect h: return Simple(d, OpenKind.Vent, h.Amount, $"Remove {h.Amount} Heat.", 0);
-                    case RepairEffect h: return Simple(d, OpenKind.Repair, h.Amount, $"Mend {h.Amount} hull on this ship and any ship of yours within 3 spans. Rests two turns.", 2, 3000);
-                    case RepairFleetEffect h: return Simple(d, OpenKind.Repair, h.Amount, $"Mend {h.Amount} hull on every ship of yours within 8 spans. Rests two turns.", 2, 8000);
+                    case ShieldAllArcsEffect s: return Simple(d, OpenKind.Shields, Math.Min(4, s.Amount), $"+{Math.Min(4, s.Amount)} shields on every side until your next turn. Rests a turn.", 1);
+                    case RemoveHeatEffect h: return Simple(d, OpenKind.Vent, h.Amount, $"Remove {h.Amount} Heat and put out any fire on this ship.", 0);
+                    case RepairEffect h: return Simple(d, OpenKind.Repair, h.Amount, $"Mend {h.Amount} hull on this ship and every ship of yours within 3 spans, put out their fires and close their breaches. Rests 2 turns.", 2, 3000);
+                    case RepairFleetEffect h: return Simple(d, OpenKind.Repair, h.Amount, $"Mend {h.Amount} hull on this ship and every ship of yours within 8 spans, put out their fires and close their breaches. Rests 2 turns.", 2, 8000);
                 }
             }
             return null;
@@ -706,7 +706,7 @@ namespace Silence.Core.Run
                 Aft = (arcs & Arc.Aft) != 0, Damage = damage, Range = missile ? 34000 : Math.Max(2, range) * RangeSpan, Speed = 10000, Source = missile ? "other" : "guns",
             };
             string text = missile
-                ? $"{damage} dmg, any arc, range {w.Range / 1000}. Flies {w.Speed / 1000} a turn; wrecks stop it. +{heat} Heat. Rests a turn."
+                ? $"{damage} dmg, any arc, range {w.Range / 1000}. Flies {w.Speed / 1000} spans a turn; wrecks stop it. +{heat} Heat. Rests a turn."
                 : $"{damage} dmg, {w.ArcText}, range {Spans(w.Range)}, +{heat} Heat.";
             return new OpenCard
             {

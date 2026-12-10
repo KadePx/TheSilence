@@ -234,7 +234,7 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
                 switch (o.Kind)
                 {
                     case OutcomeKind.Scrap: parts.Add(o.Amount < 0 ? $"Pay {-o.Amount} {Scrap}" : $"{sign} {Scrap}"); break;
-                    case OutcomeKind.Ordinals: parts.Add(o.Amount < 0 ? $"Expend {-o.Amount} {content.Faction.CrewName}" : $"{sign} {content.Faction.CrewName}"); break;
+                    case OutcomeKind.Ordinals: parts.Add(o.Amount < 0 ? $"Lose {-o.Amount} {content.Faction.CrewName}" : $"{sign} {content.Faction.CrewName}"); break;
                     case OutcomeKind.Approval: parts.Add($"{sign} approval"); break;
                     case OutcomeKind.GainOfficer: parts.Add("An officer comes aboard"); break;
                     case OutcomeKind.HealOfficers: parts.Add("Wounded officers return to duty"); break;
