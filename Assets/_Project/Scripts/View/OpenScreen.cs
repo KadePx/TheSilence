@@ -758,6 +758,45 @@ namespace Silence.View
             }
         }
 
+        /// <summary>The armor a hit on this side would meet right now: plating (none if breached, less if corroded) plus Brace.</summary>
+        static int PlateOn(OpenShip s, int arc) => (s.Breached[arc] ? 0 : Mathf.Max(0, s.Armor[arc] - s.Corroded)) + s.BraceArmor;
+
+        /// <summary>
+        /// A ship's armor round its base, inside the shield lines: per side a row of thick steel plates, one per point
+        /// (Brace's extra in green), a dotted red line where the plating is breached. The side a shot would land on is lit
+        /// white and tagged with what its armor takes off the hit.
+        /// </summary>
+        void ArmorPlates(Vector2 c, OpenShip s, int heading, int lit, int stops)
+        {
+            const float Out = 250f, Gap = 4f;
+            for (int a = 0; a < 4; a++)
+            {
+                float a0 = heading + ArcFrom[a] + 6f, a1 = heading + ArcTo[a] - 6f;
+                float r = s.Radius + Out;
+                int plate = s.Breached[a] ? 0 : Mathf.Max(0, s.Armor[a] - s.Corroded), n = plate + s.BraceArmor;
+                if (s.Breached[a] && s.Armor[a] > 0)
+                    for (float d = a0; d < a1; d += 8f)
+                        under.Line(Polar(c, d, r), Polar(c, Mathf.Min(a1, d + 3f), r), 2f, WithA(Skin.Bad, 0.8f));
+                int shownN = Mathf.Min(n, 6);
+                if (shownN > 0)
+                {
+                    float each = (a1 - a0 - Gap * (shownN - 1)) / shownN;
+                    for (int k = 0; k < shownN; k++)
+                    {
+                        float p0 = a0 + k * (each + Gap), p1 = p0 + each;
+                        var col = a == lit ? Color.white : k < plate ? ArmorCol : Skin.Good;
+                        if (a == lit && stops > 0 && previewBlink) col = ArmorCol;
+                        for (float d = p0; d < p1 - 0.01f; d += 4f)
+                            under.Line(Polar(c, d, r), Polar(c, Mathf.Min(p1, d + 4f), r), 4f, col);
+                    }
+                }
+                if (a == lit)
+                    // under the shield number of that side
+                    Callout(Polar(c, heading + (ArcFrom[a] + ArcTo[a]) / 2f, s.Radius + 420f + Mathf.Max(1, Mathf.Min(shown[s.Id].Arcs[a], 6)) * 150f + 250f) + new Vector2(0f, 20f),
+                        stops > 0 ? $"ARMOR {n}: -{stops}" : $"ARMOR {n}", n > 0 ? ArmorCol : Skin.Bad);
+            }
+        }
+
         void Ring(ShapeGraphic g, Vector2 centre, float radius, Color col, float width = 2f, int dash = 0)
         {
             const int n = 72;
@@ -1093,6 +1132,8 @@ namespace Silence.View
                 bool aimingAt = mode == Mode.Target && selected != null && selected.Kind == OpenKind.Fire && !selected.IsOrder && ship.Side == OpenSide.Enemy;
                 if (aimingAt) facing = (int)OpenMath.ArcOf(ship.Pos, ship.Heading, battle.Get(selected.SourceId).Pos);
                 if (!busy) ShieldArcs(sh.Pos, ship.Radius, heading, sh.Arcs, i == helm || i == hoverShip || aimingAt, facing, previewed ? pHit.Absorbed : 0);
+                // Armor by side, inside the shields: steel plates, one per point, only on the ships whose shield numbers show
+                if (!busy && (i == helm || i == hoverShip || aimingAt)) ArmorPlates(sh.Pos, ship, heading, facing, previewed ? pHit.Armored : 0);
             }
 
             if (!busy && selected != null && selected.IsOrder && selected.Target != OpenTarget.None)
@@ -1377,7 +1418,10 @@ namespace Silence.View
             string band = r.Band > 0 ? "POINT BLANK  " : r.Band < 0 ? "LONG RANGE  " : "";
             if (w.Type == OpenDamage.Ion) return $"{band}-{r.Absorbed} SHIELDS {ArcName(arc)}, IONISED {target.Ionised + w.Stacks}";
             string after = w.Type == OpenDamage.Plasma && r.Past ? $", BURNING {target.Burning + w.Stacks}" : "";
-            return band + (r.Hull > 0 ? $"{r.Hull} HULL TO {ArcName(arc)}" + (r.Hull >= OpenBattle.CritThreshold ? ", CRITICAL" : "") : "SHIELDS ONLY") + after;
+            int plate = PlateOn(target, (int)arc);
+            string armor = r.Armored > 0 ? $", ARMOR {plate} TAKES {r.Armored}" : w.Type == OpenDamage.Lance && r.Past && plate > 0 ? ", PAST ARMOR" : "";
+            return band + (r.Hull > 0 ? $"{r.Hull} HULL TO {ArcName(arc)}" + (r.Hull >= OpenBattle.CritThreshold ? ", CRITICAL" : "")
+                : r.Armored > 0 ? $"ARMOR HOLDS {ArcName(arc)}" : "SHIELDS ONLY") + armor + after;
         }
 
         static string ArcName(OpenArc arc) => arc == OpenArc.Fore ? "FORE" : arc == OpenArc.Aft ? "AFT" : arc == OpenArc.Port ? "PORT" : "STARBOARD";
@@ -1955,7 +1999,7 @@ namespace Silence.View
             int range = OpenBattle.MoveRange(s);
             var moveLabel = Ui.Label(card, "MOVE", Skin.Stencil, 12, Skin.Cyan, x, y, 46, 16);
             Ui.Label(card, $"{s.MoveLeft / 1000f:0.#} OF {range / 1000f:0.#} SPANS  -  TURN {OpenBattle.FaceLimit(s)}°", Skin.Stencil, 12, s.MoveLeft > 0 ? Color.white : Muted, x + 46, y, 250, 16);
-            Tip.On(moveLabel, "Move", $"Click inside the ring round the ship to move it there now, in a straight line, or press there and drag to pick which way it faces as well. It may move more than once until it has gone {range / 1000f:0.#} spans. It ends facing the way it went and can turn up to {OpenBattle.FaceLimit(s)} deg from that: drag, click which way, click the ship again, or press A and D. The amber rings are how far each Burn its actions can pay for would take it; Hard About and Come About let it turn further.");
+            Tip.On(moveLabel, "Move", $"Click inside the ring round the ship to move it there now, in a straight line, or press there and drag to pick which way it faces as well. It may move more than once until it has gone {range / 1000f:0.#} spans. It ends facing the way it went and can turn up to {OpenBattle.FaceLimit(s)} deg from that: drag, click which way, click the ship again, or press A and D. A click just outside the ring moves it as far as it can that way. The amber rings are how far each Burn its actions can pay for would take it; Hard About and Come About let it turn further.");
         }
 
         /// <summary>
@@ -1977,7 +2021,7 @@ namespace Silence.View
             }
             sLabel.raycastTarget = aLabel.raycastTarget = true;
             Tip.On(sLabel, "Shields", "Each side of the ship has its own shields. A hit takes them off the side that faces the shooter, and each side gets 1 back a turn. On the table they are the cyan arcs round the base: one line per point.");
-            Tip.On(aLabel, "Armor", "After shields, the armor of the side that is hit takes that much off the damage, every hit. Brace and Hold the Line add to every side until your next turn.");
+            Tip.On(aLabel, "Armor", "After shields, the armor of the side that is hit takes that much off the damage, every hit. Brace and Hold the Line add to every side until your next turn. On the table, the steel plates inside a ship's shield lines are its armor, one per point.");
         }
 
         static readonly System.Text.RegularExpressions.Regex Amounts = new System.Text.RegularExpressions.Regex(@"(?<![\w>])([+-]?\d+)(?= (dmg|damage|Heat|heat|shields?|hull|armor|actions?)(?!\w))");
@@ -2143,6 +2187,9 @@ namespace Silence.View
             public Color Col;
             public bool Sparks;
             public int Count;
+            /// <summary>An arc burst: a flash along one side of a ship, from A0 to A1 degrees.</summary>
+            public bool Arc;
+            public float A0, A1;
         }
 
         ShapeGraphic fx;
@@ -2328,6 +2375,16 @@ namespace Silence.View
                 Jolt(0.12f);
                 Hear(e.Absorbed > 0 ? "sfx_shield" : "sfx_armor", target.Pos);
             }
+            if (e.Armored > 0)
+            {
+                // the plating on that side takes some of it: a steel flash along the struck side
+                int a = (int)e.Arc;
+                bursts.Add(new Burst { Plane = target.Pos, Radius = ship.Radius + 250f, Col = ArmorCol, Life = 0.55f, Born = Time.unscaledTime, Arc = true,
+                    A0 = target.Heading + ArcFrom[a] + 6f, A1 = target.Heading + ArcTo[a] - 6f });
+                bursts.Add(new Burst { Plane = target.Pos, Radius = ship.Radius + 250f, Col = Color.white, Life = 0.18f, Born = Time.unscaledTime, Arc = true,
+                    A0 = target.Heading + ArcFrom[a] + 6f, A1 = target.Heading + ArcTo[a] - 6f });
+                if (e.Amount > 0) Hear("sfx_armor", target.Pos, 0.4f);
+            }
             if (e.Absorbed > 0 && target.Arcs[(int)e.Arc] == 0)
             {
                 // that side's shield is gone: it shatters outward
@@ -2389,6 +2446,14 @@ namespace Silence.View
                 if (now < b.Born) continue;
                 float t = (now - b.Born) / b.Life, ease = 1f - (1f - t) * (1f - t);
                 var col = WithA(b.Col, b.Col.a * (1f - t));
+                if (b.Arc)
+                {
+                    // the struck side's plating: thick, then thinning as it fades
+                    float w = t < 0.4f ? 6f : t < 0.75f ? 4f : 2f;
+                    for (float d = b.A0; d < b.A1 - 0.01f; d += 4f)
+                        fx.Line(Polar(b.Plane, d, b.Radius), Polar(b.Plane, Mathf.Min(b.A1, d + 4f), b.Radius), w, col);
+                    continue;
+                }
                 if (!b.Sparks)
                 {
                     Ring(fx, b.Plane, b.Radius * (0.35f + 0.65f * ease), col, t < 0.5f ? 3f : 2f);
@@ -2502,6 +2567,8 @@ namespace Silence.View
                 best = d;
                 hit = i;
             }
+            // the steered ship only claims its core while a move can be picked: round it is the (maybe tiny) move ring
+            if (mode == Mode.Idle && hit == helm && !faceMode && best > HelmCore(battle.Ships[helm]) && MoveAt(pointer) != null) hit = -1;
             bool changed = hit != hoverShip;
             hoverShip = hit;
 
@@ -2563,9 +2630,15 @@ namespace Silence.View
             if (helm < 0 || helm >= shown.Count || !shown[helm].Alive) return;
             var at = ToPlane(Layout(e.pressPosition));
             // pressed on a ship: that is a pan (or a select), not a move
-            for (int i = 0; i < shown.Count; i++)
-                if (shown[i].Alive && (shown[i].Pos - at).magnitude <= battle.Ships[i].Radius * 1.5f + 150f) return;
             var dest = MoveAt(at);
+            for (int i = 0; i < shown.Count; i++)
+            {
+                if (!shown[i].Alive) continue;
+                float d = (shown[i].Pos - at).magnitude;
+                if (d > battle.Ships[i].Radius * 1.5f + 150f) continue;
+                if (i == helm && dest != null && d > HelmCore(battle.Ships[i])) continue;
+                return;
+            }
             if (dest == null) return;
             dragMove = dest;
             movePreview = dest;
@@ -2617,9 +2690,22 @@ namespace Silence.View
             var s = battle.Ships[helm];
             int reach = s.MoveLeft + BurnReach(s);
             if (reach <= 0) return null;
-            float d = (plane - shown[helm].Pos).magnitude;
-            return d < s.Radius * 0.5f || d > reach ? (Vector2?)null : plane;
+            var c = shown[helm].Pos;
+            var rel = plane - c;
+            float d = rel.magnitude;
+            // a small ring sits under the ship itself: the dead middle shrinks with it, and a click anywhere in a band
+            // round the ring (at least out past the ship's own click area) snaps to the ring, on the real range
+            if (d < Mathf.Min(s.Radius * 0.5f, reach * 0.5f)) return null;
+            float snap = Mathf.Max(reach, s.Radius * 1.5f + 150f) + SnapPixels / U;
+            if (d > snap) return null;
+            return d <= reach ? plane : c + rel / d * (reach - 2f);
         }
+
+        /// <summary>How far past the move ring, in screen pixels, a click still snaps onto it.</summary>
+        const float SnapPixels = 36f;
+
+        /// <summary>The middle of the steered ship that a click selects (to turn it) even while a move ring lies round it.</summary>
+        static float HelmCore(OpenShip s) => s.Radius * 0.6f;
 
         /// <summary>The ship's Burn, if it can use one now.</summary>
         OpenCard BurnOf(OpenShip s) => s.Abilities.FirstOrDefault(a => a.Kind == OpenKind.Burn && battle.WhyNot(s, a) == null);
