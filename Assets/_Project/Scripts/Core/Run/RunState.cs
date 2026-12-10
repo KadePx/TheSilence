@@ -200,6 +200,8 @@ namespace Silence.Core.Run
         public long Seed;
         /// <summary>This run fights its battles on the open field (<see cref="FieldBattle"/>) instead of the hex board.</summary>
         public bool Field;
+        /// <summary>The Spare Keel relic has brought a lost ship back: it does so once a run.</summary>
+        public bool SpareKeelUsed;
         public long RngState;
         public long RngIncrement;
 

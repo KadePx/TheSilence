@@ -51,6 +51,8 @@ namespace Silence.Core.Run
             b.FirstTurnCommand = RunRules.RelicSum(r, c, x => x.FirstTurnCommand);
             // what the relics change in the fight itself
             var perks = b.Perks;
+            foreach (string id in r.Relics)
+                if (c.Relic(id).Perk != "") perks.Keys.Add(c.Relic(id).Perk);
             perks.PlasmaStacks = RunRules.RelicSum(r, c, x => x.PlasmaStacks);
             perks.IonStacks = RunRules.RelicSum(r, c, x => x.IonStacks);
             perks.BurningBonus = RunRules.RelicSum(r, c, x => x.BurningBonus);

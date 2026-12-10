@@ -198,6 +198,8 @@ namespace Silence.Core.Run
         public bool FieldOnly;
         public int PlasmaStacks, IonStacks, BurningBonus, IonisedBonus, Focus, PointBlank, SteadyReach, Evading, StatusWard, IonMarks, BurnSpread;
         public bool LanceNoLong;
+        /// <summary>A relic whose effect is a rule of its own: the key the rules look for (<see cref="Open.OpenPerks.Has"/>, <see cref="RunRules.HasPerk"/>); empty for none.</summary>
+        public string Perk = "";
     }
 
     /// <summary>One way to answer a commander's hail. The effect is code, keyed by <see cref="Id"/>.</summary>

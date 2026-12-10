@@ -552,6 +552,9 @@ namespace Silence.Core.Run
         internal static int RelicSum(RunState r, RunContent c, Func<RelicDef, int> value) => r.Relics.Sum(id => value(c.Relic(id)));
 
         /// <summary>Relics this run can still be offered: no commander's trophy, none already held, and one that only works on the open field only in a field run.</summary>
+        /// <summary>Does the fleet hold a relic with this rule of its own?</summary>
+        public static bool HasPerk(RunState r, RunContent c, string key) => r.Relics.Any(id => c.Relic(id).Perk == key);
+
         public static List<RelicDef> RelicPool(RunState r, RunContent c) =>
             c.Relics.Where(x => !x.Trophy && !r.Relics.Contains(x.Id) && (r.Field || !x.FieldOnly)).ToList();
 
@@ -995,7 +998,14 @@ namespace Silence.Core.Run
                 var ship = r.Ships[i];
                 if (!ship.Alive || !b.Fought(i)) continue;
                 ship.Hull = b.Hull[i];
-                if (b.Lost(i)) ship.Alive = false;
+                if (b.Lost(i) && i != FlagshipIndex && !r.SpareKeelUsed && HasPerk(r, c, "spare_keel"))
+                {
+                    // Spare Keel: the first ship lost in a run is put back together, barely
+                    r.SpareKeelUsed = true;
+                    ship.Hull = 1;
+                    r.Journal.Add($"{ship.Name} was lost, and rebuilt on the spare keel.");
+                }
+                else if (b.Lost(i)) ship.Alive = false;
             }
 
             // Officers: every critical hit on the flagship puts one in the sickbay; losing the flagship puts them all there.
@@ -1312,7 +1322,7 @@ namespace Silence.Core.Run
             // a beaten elite, gate or commander's fleet leaves a hull behind: take it as a prize, if the fleet has room
             var prizes = PrizeHulls(r, c);
             if (prize && prizes.Count > 0 && LiveShips(r) < FleetCap(r, c))
-                picks.Add(new RewardPick { Kind = "ship", Id = rng.Pick(prizes).Id, Ship = -1, HullPercent = c.Config.PrizeHullPercent });
+                picks.Add(new RewardPick { Kind = "ship", Id = rng.Pick(prizes).Id, Ship = -1, HullPercent = HasPerk(r, c, "prize_court_seal") ? Math.Max(75, c.Config.PrizeHullPercent) : c.Config.PrizeHullPercent });
             var modules = new List<ModuleDef>();
             for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
                 modules.AddRange(c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot] && WorksOnField(m)));

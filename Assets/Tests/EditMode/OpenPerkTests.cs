@@ -236,13 +236,13 @@ namespace Silence.Tests
         public void OnlyAFieldRunIsOfferedWhatOnlyWorksOnTheField([Values("ascendancy", "concord")] string faction)
         {
             var c = ContentLoader.Load(faction);
-            Assert.AreEqual(15, c.Relics.Count(x => x.FieldOnly));
+            Assert.AreEqual(15, c.Relics.Count(x => x.FieldOnly && x.Perk == ""), "the older field relics; the build relics (with a Perk) are counted in BuildRelicTests");
             Assert.IsFalse(c.Relics.Any(x => x.FieldOnly && x.Trophy));
             Assert.AreEqual(5, c.Modules.Count(m => m.FieldOnly));
             var hex = AtFirstBattle(c, false);
             Assert.IsFalse(RunRules.RelicPool(hex, c).Any(x => x.FieldOnly), "on the hex board they would do nothing");
             var field = AtFirstBattle(c);
-            Assert.AreEqual(15, RunRules.RelicPool(field, c).Count(x => x.FieldOnly));
+            Assert.AreEqual(15, RunRules.RelicPool(field, c).Count(x => x.FieldOnly && x.Perk == ""));
             RunRules.GainRelic(field, c, "slow_fuse");
             Assert.IsFalse(RunRules.RelicPool(field, c).Any(x => x.Id == "slow_fuse"), "never one already held");
         }

@@ -455,6 +455,198 @@
    "icon": "relic_koyls_plate",
    "fieldOnly": true,
    "lowHullArmor": 2
+  },
+  {
+   "id": "tungsten_cores",
+   "name": "Tungsten Cores",
+   "text": "A rail shot that goes on through does full damage to the ship behind, not half.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "tungsten_cores"
+  },
+  {
+   "id": "plumb_line",
+   "name": "Plumb Line",
+   "text": "The ship behind, hit by a rail shot that went through another, takes 2 more.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "plumb_line"
+  },
+  {
+   "id": "copper_halo",
+   "name": "Copper Halo",
+   "text": "Your arc weapons jump 1 more time.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "copper_halo"
+  },
+  {
+   "id": "ground_fault",
+   "name": "Ground Fault",
+   "text": "An arc that jumps onto an enemy craft destroys it.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "ground_fault"
+  },
+  {
+   "id": "lodestone",
+   "name": "Lodestone",
+   "text": "Your graviton weapons shove their target 2 spans further.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "lodestone"
+  },
+  {
+   "id": "shatter_point",
+   "name": "Shatter Point",
+   "text": "A ship your graviton weapons shove into a rock takes 4 damage, not 2.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "shatter_point"
+  },
+  {
+   "id": "kindling_doctrine",
+   "name": "Kindling Doctrine",
+   "text": "An enemy that is Overheated on its turn is also Burning 2.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "kindling_doctrine"
+  },
+  {
+   "id": "feverglass",
+   "name": "Feverglass",
+   "text": "Your thermal weapons add 1 more Heat.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "feverglass"
+  },
+  {
+   "id": "wide_racks",
+   "name": "Wide Racks",
+   "text": "Swarm Rockets launch 2 more rockets.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "wide_racks"
+  },
+  {
+   "id": "fuse_discipline",
+   "name": "Fuse Discipline",
+   "text": "Your own bursts, mines and fire ships do not hurt your ships.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "fuse_discipline"
+  },
+  {
+   "id": "paper_trail",
+   "name": "Paper Trail",
+   "text": "Each missile of yours that is shot down gives +1 command on your next turn.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "paper_trail"
+  },
+  {
+   "id": "cold_optics",
+   "name": "Cold Optics",
+   "text": "Your first lance shot each fight does 4 more.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "cold_optics"
+  },
+  {
+   "id": "shell_hoist",
+   "name": "Shell Hoist",
+   "text": "Your kinetic hits on a Breached side do 2 more.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "shell_hoist"
+  },
+  {
+   "id": "mothers_lantern",
+   "name": "Mother's Lantern",
+   "text": "Your craft within 6 spans of a ship that launches craft do 1 more damage.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "mothers_lantern"
+  },
+  {
+   "id": "grapnel_teeth",
+   "name": "Grapnel Teeth",
+   "text": "A ship of yours with an enemy ship within 4 spans has 1 more armor on every side.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "grapnel_teeth"
+  },
+  {
+   "id": "tow_charts",
+   "name": "Tow Charts",
+   "text": "A Tug's tow cable shoves 2 spans further.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "tow_charts"
+  },
+  {
+   "id": "quorum_bell",
+   "name": "Quorum Bell",
+   "text": "+1 command on the first turn for each ship of yours past the third.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "quorum_bell"
+  },
+  {
+   "id": "lone_star",
+   "name": "Lone Star",
+   "text": "While the flagship is your only ship, it has 2 more actions each turn.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "lone_star"
+  },
+  {
+   "id": "patient_hull",
+   "name": "Patient Hull",
+   "text": "A ship of yours that fired no weapon this turn regains 2 shields on every side as the turn ends.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "patient_hull"
+  },
+  {
+   "id": "bleed_valves",
+   "name": "Bleed Valves",
+   "text": "When a ship of yours vents, every enemy within 3 spans takes 1 damage for each 2 Heat vented, past shields.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "bleed_valves"
+  },
+  {
+   "id": "contagion_logic",
+   "name": "Contagion Logic",
+   "text": "When an enemy ship is destroyed, its Burning, Ionised, Corroded and Marked pass to the nearest enemy ship within 4 spans.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "contagion_logic"
+  },
+  {
+   "id": "ledger_of_wounds",
+   "name": "Ledger of Wounds",
+   "text": "Your hits do 1 more for each different status on the target, up to 3 more.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "ledger_of_wounds"
+  },
+  {
+   "id": "prize_court_seal",
+   "name": "Prize Court Seal",
+   "text": "Captured hulls join the fleet at 75 percent hull.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "prize_court_seal"
+  },
+  {
+   "id": "spare_keel",
+   "name": "Spare Keel",
+   "text": "The first ship you lose in a run, other than the flagship, comes back after the fight at 1 hull.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "spare_keel"
   }
  ]
 }
