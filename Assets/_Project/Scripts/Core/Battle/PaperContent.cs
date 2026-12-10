@@ -459,6 +459,8 @@ namespace Silence.Core.Battle
                 if (c.Id == id) return c;
             foreach (var c in ChorusCards.Everything)
                 if (c.Id == id) return c;
+            foreach (var c in Silence.Core.Open.Arsenal.Cards)
+                if (c.Id == id) return c;
             throw new System.ArgumentException($"unknown card '{id}'");
         }
     }

@@ -582,6 +582,12 @@
        "ship": 0
       }
      ]
+    },
+    {
+     "label": "Wish them well.",
+     "tag": "Nothing happens",
+     "result": "They fall in behind you for an hour, then turn for home.",
+     "outcomes": []
     }
    ],
    "speaker": "Unregistered hull",

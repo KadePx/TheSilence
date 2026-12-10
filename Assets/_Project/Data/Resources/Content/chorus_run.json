@@ -657,6 +657,27 @@
    "requiresModule": "",
    "weight": 8,
    "price": 45
+  },
+  {
+   "card": "synapse_arc",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 35
+  },
+  {
+   "card": "undertow_tendril",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 7,
+   "price": 45
+  },
+  {
+   "card": "fever_spore",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 6,
+   "price": 45
   }
  ],
  "officers": [

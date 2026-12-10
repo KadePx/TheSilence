@@ -193,6 +193,12 @@ namespace Silence.Core.Open
                     int score = r.Hull * 4 + w.Damage + (t.Flagship ? 1 : 0);
                     if (w.Type == OpenDamage.Plasma && r.Past && t.Burning < w.Stacks) score += 10 + w.Stacks * 4;
                     if (w.Type == OpenDamage.Ion && r.Absorbed > 0) score += r.Absorbed + (t.Ionised == 0 ? 10 : 0); // ion takes hold only where it strips a shield
+                    // the newer families: heat that brings on a strain, a shot that goes on to a second ship, a shove, a tether
+                    if (w.HeatDealt > 0 && !t.IsCraft) score += w.HeatDealt * 3 + (t.HeatCap > 0 && t.Heat + w.HeatDealt >= t.HeatCap + OpenBattle.StrainMargin ? 20 : 0);
+                    if (w.Pierce > 0 && b.Behind(ship, ship.Pos, t, w.Pierce) != null) score += w.Damage * 2;
+                    if (w.Jumps > 0) score += 3 * System.Math.Min(w.Jumps, b.Ships.FindAll(o => o.Alive && o != t && o.Side != ship.Side && OpenMath.Dist(o.Pos, t.Pos) - o.Radius - t.Radius <= w.JumpReach).Count);
+                    if (w.Push > 0 && !t.IsCraft) score += 3;
+                    if (w.Tether > 0 && !t.IsCraft && t.Tethered == 0) score += 6;
                     if (score <= bestScore) continue;
                     bestScore = score;
                     bestWeapon = w;

@@ -77,6 +77,7 @@ namespace Silence.View
         OpenCard selected;
         OpenCard focus; // the ability or order under the pointer, explained in the panel
         bool expend; // the next Expend-able shot spends crew
+        bool pull;   // a graviton weapon pulls its target in, not away
         System.Func<OpenBattle> createField;
         System.Action<OpenBattle> finishedField;
         System.Action quitField;
@@ -1473,6 +1474,9 @@ namespace Silence.View
             if (ship.Tethered > 0) list.Add(("st_snare", ship.Tethered.ToString(), Skin.Bad, $"Tethered {ship.Tethered}"));
             if (ship.Jammed > 0) list.Add(("st_hush", ship.Jammed.ToString(), HushCol, $"Jammed {ship.Jammed}"));
             if (ship.Silenced > 0) list.Add(("st_hush", "", HushCol, "Silenced"));
+            // an enemy's heat only shows once something has heated it
+            if (ship.Side == OpenSide.Enemy && !ship.IsCraft && ship.Heat > 0 && ship.HeatCap > 0)
+                list.Add(("st_fire", $"{ship.Heat}/{ship.HeatCap}", Skin.Hex(Gloss.Heat), OpenBattle.Overheated(ship) ? "Overheated: it holds fire on its turn" : $"Heat {ship.Heat} of {ship.HeatCap}"));
             string sides = "", names = "";
             for (int a = 0; a < 4; a++)
             {
@@ -2120,6 +2124,13 @@ namespace Silence.View
                 btn.interactable = can;
                 Tip.On(btn.targetGraphic, "Expend", $"Spend {c.ExpendCost} {battle.CrewName} for +{c.ExpendBonus} damage{(c.ExpendIgnoresShields ? ", past shields" : "")}. You have {battle.Ordinals}. Key E.");
             }
+            if (!order && c == selected && ship != null && mode == Mode.Target && c.Weapon != null && c.Weapon.Push > 0 && !c.Weapon.PullOnly)
+            {
+                // Push or pull: a toggle that rides along with the next shot of this weapon
+                var btn = HoloBtn(well, pull ? "Pull: on" : "Pull: off", W - 136, 108, 150, 24, () => { pull = !pull; DrawDescription(); RebuildHand(); }, 12, Skin.Hex(Gloss.Danger));
+                btn.gameObject.name = "PullToggle";
+                Tip.On(btn.targetGraphic, "Push or pull", $"Off: the target is shoved {c.Weapon.Push / 1000} spans away from this ship. On: it is shoved that far toward this ship. Shoved into a rock it takes {OpenBattle.ShoveRockDamage} damage. Key P.");
+            }
             string line; Color col;
             int over = ship != null && !order ? ship.Heat + c.Heat - ship.HeatCap : 0;
             if (why != null) { line = why.ToUpperInvariant(); col = Skin.Warn; }
@@ -2167,7 +2178,7 @@ namespace Silence.View
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
-                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}." + (w.Type == OpenDamage.Lance ? " Ignores armor." : w.Type == OpenDamage.Plasma && w.Stacks > 0 ? $" Burning {w.Stacks} past shields." : w.Type == OpenDamage.Ion ? $" Strips shields, Ionised {w.Stacks}." : "") + (w.Missile ? $" Flies {w.Speed / 1000} spans a turn." : "") + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "")))
+                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}." + (w.Type == OpenDamage.Lance ? " Ignores armor." : w.Type == OpenDamage.Plasma && w.Stacks > 0 ? $" Burning {w.Stacks} past shields." : w.Type == OpenDamage.Ion ? $" Strips shields, Ionised {w.Stacks}." : "") + (w.Missile ? $" Flies {w.Speed / 1000} spans a turn." : "") + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "") + EnemyFamily(w)))
                     + (e.MineEvery > 0 && e.MineWeapon != null ? $"  Minelayer: every {e.MineEvery} turns it lays a Mine astern, {e.MineWeapon.Damage} dmg to every ship within {e.MineWeapon.Blast / 1000} spans of it." : "")
                     + (e.FlakReach > 0 ? $"  Flak: each turn it shoots down one salvo and hits every craft within {e.FlakReach / 1000} spans." : "")
                     + (e.Spotter > 0 ? $"  Spotter: every third turn the ship it aims at is Marked {e.Spotter}." : "")
@@ -2240,6 +2251,14 @@ namespace Silence.View
         {
             if (FlashOn) flashed[ship] = (Time.unscaledTime + life, life, col);
         }
+
+        /// <summary>What an enemy gun of the newer families does, in a line for the hint under its name.</summary>
+        static string EnemyFamily(OpenWeapon w)
+            => (w.Pierce > 0 ? $" Goes on through to the next of your ships behind within {w.Pierce / 1000} spans, for half." : "")
+             + (w.Jumps > 0 ? $" Jumps to your nearest other ship within {w.JumpReach / 1000} spans for 1 less, up to {w.Jumps} times." : "")
+             + (w.HeatDealt > 0 ? $" No damage: your ship gains {w.HeatDealt} Heat." : "")
+             + (w.Push > 0 ? $" Shoved {w.Push / 1000} spans away; into a rock: {OpenBattle.ShoveRockDamage} dmg." : "")
+             + (w.Tether > 0 ? $" Tethered {w.Tether}." : "");
 
         static bool IsBeam(string weapon)
             => weapon != null && (weapon.IndexOf("lance", System.StringComparison.OrdinalIgnoreCase) >= 0 || weapon.IndexOf("beam", System.StringComparison.OrdinalIgnoreCase) >= 0);
@@ -2527,6 +2546,12 @@ namespace Silence.View
                 ClampCam();
                 ViewChanged();
             }
+            if (kb.pKey.wasPressedThisFrame && mode == Mode.Target && selected != null && selected.Weapon != null && selected.Weapon.Push > 0 && !selected.Weapon.PullOnly)
+            {
+                pull = !pull;
+                DrawDescription();
+                RebuildHand();
+            }
             if (mode == Mode.Idle && helm >= 0)
             {
                 var h = battle.Ships[helm];
@@ -2618,7 +2643,7 @@ namespace Silence.View
                 bool wantsAlly = selected.Target == OpenTarget.Ally;
                 if ((battle.Ships[hit].Side == OpenSide.Player) == wantsAlly)
                 {
-                    Act(selected.IsOrder ? battle.Play(selected.Id, OpenChoice.At(hit)) : battle.Use(selected.SourceId, selected, OpenChoice.At(hit, expend && selected.ExpendCost > 0)));
+                    Act(selected.IsOrder ? battle.Play(selected.Id, OpenChoice.At(hit)) : battle.Use(selected.SourceId, selected, new OpenChoice { TargetId = hit, Expend = expend && selected.ExpendCost > 0, Pull = pull && selected.Weapon != null && selected.Weapon.Push > 0 }));
                     return;
                 }
             }
@@ -2978,6 +3003,7 @@ namespace Silence.View
             if (card.Target != OpenTarget.None)
             {
                 expend = false;
+                pull = false;
                 selected = card;
                 mode = Mode.Target;
                 Refresh();
@@ -3189,7 +3215,7 @@ namespace Silence.View
                         var target = shown[e.TargetId];
                         var col = battle.Ships[e.ShipId].Side == OpenSide.Player ? Skin.Hex("ffc46a") : Skin.Cyan;
                         // guns and drivers kick the ship that fires them; a beam or a launched missile does not
-                        if (!e.Missile && !IsBeam(e.Text)) Recoil(sh, target.Pos, 2f);
+                        if (!e.Missile && !IsBeam(e.Text) && e.Style != "graviton" && e.Style != "thermal" && e.Style != "arc") Recoil(sh, target.Pos, 2f);
                         if (e.Missile)
                         {
                             Hear("sfx_blast", target.Pos, 0.8f);
@@ -3200,10 +3226,14 @@ namespace Silence.View
                         }
                         else if (e.Type == OpenDamage.Plasma) yield return PlasmaShot(sh, target);
                         else if (e.Type == OpenDamage.Acid) yield return AcidShot(sh, target);
+                        else if (e.Style == "arc") yield return IonShot(sh, target, battle.Ships[e.ShipId].Radius, true);
+                        else if (e.Style == "rail") yield return SlugShot(sh, target, Color.white);
                         else if (e.Type == OpenDamage.Ion) yield return IonShot(sh, target, battle.Ships[e.ShipId].Radius, e.Text != null && e.Text.IndexOf("coil", System.StringComparison.OrdinalIgnoreCase) >= 0);
                         else if (e.Text != null && e.Text.IndexOf("driver", System.StringComparison.OrdinalIgnoreCase) >= 0) yield return SlugShot(sh, target, col);
-                        else if (IsBeam(e.Text))
+                        else if (IsBeam(e.Text) || e.Style == "graviton" || e.Style == "thermal")
                         {
+                            if (e.Style == "graviton") col = Skin.Hex("b48cff");
+                            else if (e.Style == "thermal") col = Skin.Hex(Gloss.Heat);
                             // a lance: light gathers at the bow, then the beam opens wide, holds a beat and thins out
                             Hear("sfx_lance", sh.Pos);
                             for (float t = 0; t < 0.14f; t += Time.deltaTime)

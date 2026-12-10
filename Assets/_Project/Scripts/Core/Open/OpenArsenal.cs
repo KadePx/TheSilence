@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+using Silence.Core.Battle;
+
+namespace Silence.Core.Open
+{
+    /// <summary>
+    /// The weapons of the content expansion: four new families (rail, arc, graviton, thermal), four more guns of the
+    /// older kinds, and the Chorus's own three. Each is an item for a hardpoint on a field run. They have no hex
+    /// version: their <see cref="CardDef"/> is only the name and text the run's lists show.
+    /// </summary>
+    public static class Arsenal
+    {
+        sealed class Entry
+        {
+            public string Id, Size;
+            public Func<OpenCard> Make;
+        }
+
+        static OpenCard Gun(string art, string name, int cost, int heat, OpenWeapon w, int cooldown = 0)
+        {
+            w.Name = name;
+            var card = new OpenCard { Art = art, Name = name, Kind = OpenKind.Fire, Type = CardType.Weapon, Cost = cost, Heat = heat, Cooldown = cooldown, Target = OpenTarget.Enemy, Weapon = w };
+            card.Text = Text(card);
+            return card;
+        }
+
+        const int S = OpenMath.Span;
+
+        public static OpenCard RailGun() => Gun("mass_driver", "Rail Gun", 1, 2, new OpenWeapon { Family = "rail", Fore = true, Range = 18 * S, Damage = 6, Pierce = 6 * S });
+        public static OpenCard SpinalRail() => Gun("mass_driver", "Spinal Rail", 2, 3, new OpenWeapon { Family = "rail", Fore = true, Range = 24 * S, Damage = 10, Pierce = 6 * S, BreachBare = true, Source = "lance" });
+        public static OpenCard ArcProjector() => Gun("storm_coil", "Arc Projector", 1, 1, new OpenWeapon { Family = "arc", Fore = true, Sides = true, Range = 10 * S, Damage = 3, Jumps = 2, JumpReach = 5 * S });
+        public static OpenCard StormLattice() => Gun("storm_coil", "Storm Lattice", 1, 2, new OpenWeapon { Family = "arc", Fore = true, Sides = true, Aft = true, Range = 12 * S, Damage = 4, Jumps = 2, JumpReach = 5 * S, Ionise = 1 });
+        public static OpenCard GravitonLance() => Gun("ion_lance", "Graviton Lance", 1, 1, new OpenWeapon { Family = "graviton", Fore = true, Range = 16 * S, Damage = 2, Push = 3 * S });
+        public static OpenCard TractorBeam() => Gun("ion_cannon", "Tractor Beam", 1, 1, new OpenWeapon { Family = "graviton", Fore = true, Sides = true, Range = 10 * S, NoDamage = true, Tether = 2, Source = "other" });
+        public static OpenCard Calefactor() => Gun("plasma_projector", "Calefactor", 1, 1, new OpenWeapon { Family = "thermal", Fore = true, Sides = true, Range = 14 * S, NoDamage = true, HeatDealt = 3, Source = "other" });
+        public static OpenCard SunLance() => Gun("lance_volley", "Sun Lance", 2, 3, new OpenWeapon { Family = "thermal", Fore = true, Range = 22 * S, Damage = 4, Type = OpenDamage.Lance, HeatDealt = 5, Source = "lance" });
+        public static OpenCard Autocannon() => Gun("deck_guns", "Autocannon", 1, 1, new OpenWeapon { Fore = true, Sides = true, Range = 12 * S, Damage = 2, Shots = 2 });
+        public static OpenCard FlechetteBattery() => Gun("flak_lattice", "Flechette Battery", 1, 2, new OpenWeapon { Fore = true, Sides = true, Range = 8 * S, Damage = 3, Sweep = true });
+        public static OpenCard PlasmaSiegeGun() => Gun("plasma_battery", "Plasma Siege Gun", 2, 3, new OpenWeapon { Fore = true, Range = 20 * S, Damage = 4, Type = OpenDamage.Plasma, Splash = 2 * S, SplashBurn = 2 }, 1);
+        public static OpenCard IonTorrent() => Gun("ion_lance", "Ion Torrent", 2, 2, new OpenWeapon { Fore = true, Range = 18 * S, Damage = 2, Type = OpenDamage.Ion, Stacks = 3, StripAll = 4 }, 1);
+        public static OpenCard SynapseArc() => Gun("acid_spit", "Synapse Arc", 1, 1, new OpenWeapon { Family = "arc", Fore = true, Sides = true, Range = 10 * S, Damage = 3, Jumps = 2, JumpReach = 5 * S });
+        public static OpenCard UndertowTendril() => Gun("harpoon_tendril", "Undertow Tendril", 1, 1, new OpenWeapon { Family = "graviton", Fore = true, Sides = true, Range = 10 * S, Damage = 2, Push = 3 * S, PullOnly = true, Snare = true, Source = "other" });
+
+        public static OpenCard FeverSpore() => new OpenCard
+        {
+            Art = "spore_pod", Name = "Fever Spore", Kind = OpenKind.Spores, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy, Amount = 3, Reach = 12 * S, Cooldown = 2, CloudHeat = 1,
+            Text = "A fever cloud 6 spans across on an enemy within 12 spans, for 3 turns: no gun fires into, out of or through it, and every ship in it, yours too, gains 1 Heat as your turn begins. +1 Heat. Rests 2 turns.",
+        };
+
+        static readonly Entry[] entries =
+        {
+            new Entry { Id = "rail_gun", Size = "M", Make = RailGun }, new Entry { Id = "spinal_rail", Size = "L", Make = SpinalRail },
+            new Entry { Id = "arc_projector", Size = "S", Make = ArcProjector }, new Entry { Id = "storm_lattice", Size = "M", Make = StormLattice },
+            new Entry { Id = "graviton_lance", Size = "M", Make = GravitonLance }, new Entry { Id = "tractor_beam", Size = "S", Make = TractorBeam },
+            new Entry { Id = "calefactor", Size = "M", Make = Calefactor }, new Entry { Id = "sun_lance", Size = "L", Make = SunLance },
+            new Entry { Id = "autocannon", Size = "S", Make = Autocannon }, new Entry { Id = "flechette_battery", Size = "M", Make = FlechetteBattery },
+            new Entry { Id = "plasma_siege_gun", Size = "L", Make = PlasmaSiegeGun }, new Entry { Id = "ion_torrent", Size = "L", Make = IonTorrent },
+            new Entry { Id = "synapse_arc", Size = "S", Make = SynapseArc }, new Entry { Id = "undertow_tendril", Size = "M", Make = UndertowTendril },
+            new Entry { Id = "fever_spore", Size = "M", Make = FeverSpore },
+        };
+
+        static CardDef[] cards;
+
+        /// <summary>Every arsenal weapon's id, in the order above.</summary>
+        public static IEnumerable<string> Ids
+        {
+            get { foreach (var e in entries) yield return e.Id; }
+        }
+
+        /// <summary>The card the run's lists know each weapon by.</summary>
+        public static CardDef[] Cards
+        {
+            get
+            {
+                if (cards != null) return cards;
+                var list = new CardDef[entries.Length];
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    var a = entries[i].Make();
+                    list[i] = new CardDef { Id = entries[i].Id, Name = a.Name, Cost = a.Cost, Type = CardType.Weapon, Tags = "Weapon", Module = "Hold", Text = a.Text, Target = TargetKind.Enemy };
+                }
+                return cards = list;
+            }
+        }
+
+        /// <summary>The weapon as a ship's ability; null if the id is not one of these.</summary>
+        public static OpenCard Ability(string id)
+        {
+            foreach (var e in entries)
+                if (e.Id == id) return e.Make();
+            return null;
+        }
+
+        /// <summary>The hardpoint it needs ("S", "M" or "L"); null if the id is not one of these.</summary>
+        public static string SizeOf(string id)
+        {
+            foreach (var e in entries)
+                if (e.Id == id) return e.Size;
+            return null;
+        }
+
+        static string Spans(int d) => d % 1000 == 0 ? (d / 1000).ToString() : $"{d / 1000}.{d % 1000 / 100}";
+
+        /// <summary>What a weapon's family adds to its text, written from its numbers (so an upgraded gun says what it does now).</summary>
+        public static string FamilyText(OpenWeapon w)
+        {
+            string t = "";
+            if (w.Shots > 1) t += $" Fires {w.Shots} times: each is a hit of its own, so the second gets focus fire.";
+            if (w.Sweep) t += " Hits every enemy ship and craft in its arc and range.";
+            if (w.Pierce > 0) t += $" Goes on through: the next enemy behind the target within {Spans(w.Pierce)} spans takes half, rounded down.";
+            if (w.BreachBare) t += " A hit on a side with no shields up leaves that side's armor Breached.";
+            if (w.Jumps > 0) t += $" Then jumps to the nearest other enemy within {Spans(w.JumpReach)} spans for 1 less, up to {w.Jumps} times.";
+            if (w.Ionise > 0) t += $" Every ship it hits is Ionised {w.Ionise}.";
+            if (w.StripAll > 0) t += $" Strips up to {w.StripAll} shields from every other side too.";
+            if (w.HeatDealt > 0) t += $" The target gains {w.HeatDealt} Heat: an enemy at its heat cap is Overheated and holds fire for its turn.";
+            if (w.Push > 0) t += w.PullOnly ? $" The target is shoved {Spans(w.Push)} spans toward this ship." : $" The target is shoved {Spans(w.Push)} spans away, or toward this ship if you choose Pull. Shoved into a rock: {OpenBattle.ShoveRockDamage} dmg.";
+            if (w.Tether > 0) t += $" The target is Tethered {w.Tether} to this ship.";
+            if (w.Snare) t += " The target is Snared: on its next turn it moves at most half its ring.";
+            if (w.Splash > 0) t += $" Every ship within {Spans(w.Splash)} spans of the target, the target and yours too, is Burning {w.SplashBurn}.";
+            return t;
+        }
+
+        /// <summary>The whole text of one of these guns, from its numbers.</summary>
+        public static string Text(OpenCard a)
+        {
+            var w = a.Weapon;
+            string text = w.NoDamage ? "No damage" : w.Type == OpenDamage.Ion ? $"No hull damage. Strips up to {w.Damage * 2} shields from the side it hits" : $"{w.Damage} dmg";
+            text += $", {w.ArcText}, range {Spans(w.Range)}.";
+            if (w.Type == OpenDamage.Ion && w.Stacks > 0) text += $" If it strips any, the target is Ionised {w.Stacks}.";
+            if (w.Type == OpenDamage.Plasma && w.Stacks > 0) text += $" If any damage gets past its shields, the target is Burning {w.Stacks}.";
+            if (w.Type == OpenDamage.Lance) text += " Ignores armor.";
+            text += FamilyText(w);
+            if (a.Heat > 0) text += $" +{a.Heat} Heat.";
+            if (a.Cooldown > 0) text += a.Cooldown == 1 ? " Rests a turn." : $" Rests {a.Cooldown} turns.";
+            return text;
+        }
+    }
+}

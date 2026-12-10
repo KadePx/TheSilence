@@ -181,6 +181,11 @@ namespace Silence.Core.Run
                     picket.FlakReach = 4 * OpenMath.Span;
                     picket.FlakDamage = 1;
                 }
+                // a third ship, the biggest left, carries a gun of the newer families
+                OpenShip third = null;
+                foreach (var s in b.Ships)
+                    if (s.Side == OpenSide.Enemy && !s.IsCraft && s != lead && s != picket && (third == null || s.MaxHull > third.MaxHull)) third = s;
+                if (third != null) third.Weapons.Add(FamilyGun(FleetOf(c, enc, r.Faction), (r.Seed + r.NodesVisited) % 2 == 0));
                 // its torpedoes are seekers; at a gate, or under a commander, the lead ship's burst and the picket lays mines
                 bool hardest = nemesisFight || enc.Tier == 3;
                 foreach (var s in b.Ships)
@@ -347,6 +352,22 @@ namespace Silence.Core.Run
             return fleet == "ascendancy"
                 ? new OpenWeapon { Name = "Ion lance", Fore = true, Range = 4 * RangeSpan, Damage = 3, Type = OpenDamage.Ion, Stacks = stacks, Source = "other" }
                 : new OpenWeapon { Name = "Plasma battery", Fore = true, Sides = true, Range = 3 * RangeSpan, Damage = 3, Type = OpenDamage.Plasma, Stacks = stacks, Source = "other" };
+        }
+
+        /// <summary>
+        /// The newer gun one ship of a hard fleet carries: the Ascendancy a rail gun (through one ship into the next) or a
+        /// heat projector (it pushes your heat up); anyone else an arc projector (it jumps between your ships) or a
+        /// graviton lance (it shoves the ship it hits). Which of the two comes from the run's seed and the node.
+        /// </summary>
+        public static OpenWeapon FamilyGun(string fleet, bool first)
+        {
+            if (fleet == "ascendancy")
+                return first
+                    ? new OpenWeapon { Name = "Rail gun", Family = "rail", Fore = true, Range = 4 * RangeSpan, Damage = 4, Pierce = 6 * OpenMath.Span, Source = "other" }
+                    : new OpenWeapon { Name = "Heat projector", Family = "thermal", Fore = true, Sides = true, Range = 3 * RangeSpan, NoDamage = true, HeatDealt = 2, Source = "other" };
+            return first
+                ? new OpenWeapon { Name = "Arc projector", Family = "arc", Fore = true, Sides = true, Range = 3 * RangeSpan, Damage = 3, Jumps = 2, JumpReach = 5 * OpenMath.Span, Source = "other" }
+                : new OpenWeapon { Name = "Graviton lance", Family = "graviton", Fore = true, Range = 4 * RangeSpan, Damage = 2, Push = 3 * OpenMath.Span, Source = "other" };
         }
 
         /// <summary>
@@ -546,12 +567,13 @@ namespace Silence.Core.Run
         public static string GunText(OpenCard a)
         {
             var w = a.Weapon;
-            string text = w.Type == OpenDamage.Ion ? $"No hull damage. Strips up to {w.Damage * 2} shields from the side it hits" : $"{w.Damage} dmg";
+            string text = w.NoDamage ? "No damage" : w.Type == OpenDamage.Ion ? $"No hull damage. Strips up to {w.Damage * 2} shields from the side it hits" : $"{w.Damage} dmg";
             text += w.Missile ? $", any arc, range {w.Range / 1000}." : $", {w.ArcText}, range {Spans(w.Range)}.";
             if (w.Type == OpenDamage.Ion && w.Stacks > 0) text += $" If it strips any, the target is Ionised {w.Stacks}.";
             if (w.Type == OpenDamage.Plasma && w.Stacks > 0) text += $" If any damage gets past its shields, the target is Burning {w.Stacks}.";
             if (w.Type == OpenDamage.Lance) text += " Ignores armor.";
             if (w.Type == OpenDamage.Acid && w.Stacks > 0) text += $" If any damage gets past its shields, the target is Corroded {w.Stacks}.";
+            text += Arsenal.FamilyText(w);
             if (w.Blast > 0) text += $" Bursts: {w.BlastDamage} dmg to every other ship within {Spans(w.Blast)} spans of the target, yours too.";
             if (w.Missile) text += w.Seeker
                 ? $" Seeker: flies {w.Speed / 1000} spans a turn, steers round wrecks, and takes the nearest enemy if its target is gone."
@@ -664,6 +686,8 @@ namespace Silence.Core.Run
                 case "harpoon_tendril": return OpenContent.HarpoonTendril();
                 case "spore_pod": return OpenContent.SporePod();
             }
+            var arsenal = Arsenal.Ability(d.Id);
+            if (arsenal != null) return arsenal;
             foreach (var e in d.Effects)
             {
                 switch (e)

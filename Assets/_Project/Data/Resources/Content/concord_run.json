@@ -841,6 +841,69 @@
    "requiresModule": "",
    "weight": 6,
    "price": 45
+  },
+  {
+   "card": "arc_projector",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 35
+  },
+  {
+   "card": "storm_lattice",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 6,
+   "price": 50
+  },
+  {
+   "card": "graviton_lance",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 7,
+   "price": 45
+  },
+  {
+   "card": "tractor_beam",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 7,
+   "price": 35
+  },
+  {
+   "card": "autocannon",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 8,
+   "price": 35
+  },
+  {
+   "card": "flechette_battery",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 6,
+   "price": 40
+  },
+  {
+   "card": "plasma_siege_gun",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 4,
+   "price": 60
+  },
+  {
+   "card": "rail_gun",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 4,
+   "price": 45
+  },
+  {
+   "card": "calefactor",
+   "ship": 0,
+   "requiresModule": "",
+   "weight": 4,
+   "price": 40
   }
  ],
  "officers": [

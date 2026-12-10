@@ -1210,7 +1210,7 @@ namespace Silence.Core.Run
             bool gives = a.Kind == OpenKind.Shields || a.Kind == OpenKind.Vent || a.Kind == OpenKind.Repair || a.Kind == OpenKind.Brace || a.Kind == OpenKind.Flak;
             switch (kind)
             {
-                case "damage": return gun || mine;
+                case "damage": return (gun && !a.Weapon.NoDamage) || mine;
                 case "range": return gun && !a.Weapon.Missile;
                 case "cool": return a.Heat > 0 && (gun || gives || mine || a.Kind == OpenKind.Burn);
                 case "stacks": return gun && a.Weapon.Stacks > 0;

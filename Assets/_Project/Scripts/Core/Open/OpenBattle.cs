@@ -90,6 +90,34 @@ namespace Silence.Core.Open
         public bool Snare;
         /// <summary>Enemy launchers: turns between salvos.</summary>
         public int Reload;
+        /// <summary>The family it is drawn and named as: "rail", "arc", "graviton", "thermal", or null for an older gun.</summary>
+        public string Family;
+        /// <summary>It does no damage at all: no band, focus or mark adds to nothing (a tractor beam, a heat projector).</summary>
+        public bool NoDamage;
+        /// <summary>Rail: the shot goes on through the target to the next enemy behind it within this far (edge to edge), for half damage rounded down. 0: none.</summary>
+        public int Pierce;
+        /// <summary>Rail: a hit on a side with no shields up opens its plating (Breached).</summary>
+        public bool BreachBare;
+        /// <summary>Arc: after the target it jumps to the nearest other enemy within <see cref="JumpReach"/>, for 1 less each jump, this many times.</summary>
+        public int Jumps, JumpReach;
+        /// <summary>Every ship it hits is Ionised this much more, shields or not.</summary>
+        public int Ionise;
+        /// <summary>Ion: it strips up to this many shields from every other side of the target too.</summary>
+        public int StripAll;
+        /// <summary>Graviton: the target is shoved this far along the line of fire, away or (the firer's choice) toward.</summary>
+        public int Push;
+        /// <summary>The target is Tethered to the firer for this many of its turns.</summary>
+        public int Tether;
+        /// <summary>Thermal: Heat added to the target.</summary>
+        public int HeatDealt;
+        /// <summary>How many times it hits each time it fires (an autocannon: 2).</summary>
+        public int Shots = 1;
+        /// <summary>It hits every enemy ship and craft in its arc and range, not one.</summary>
+        public bool Sweep;
+        /// <summary>Every ship within <see cref="Splash"/> of the target (edge of its base), the target and friends too, gains this much Burning.</summary>
+        public int Splash, SplashBurn;
+        /// <summary>Graviton: it only ever pulls (a tendril).</summary>
+        public bool PullOnly;
         /// <summary>What kind of damage it deals, for a nemesis commander's adaptation: "lance", "guns", "craft" or "other".</summary>
         public string Source = "guns";
 
@@ -263,6 +291,8 @@ namespace Silence.Core.Open
         public Vec Pos;
         public int Radius;
         public int Spores, Turns;
+        /// <summary>A fever cloud: every ship in it gains this much Heat as your turn begins.</summary>
+        public int Heat;
     }
 
     /// <summary>A missile salvo in flight. It homes on its target each time its side's turn ends.</summary>
@@ -306,6 +336,8 @@ namespace Silence.Core.Open
         /// <summary>Ordinals (crew) the ability can spend for more: <see cref="ExpendBonus"/> damage, and past shields if <see cref="ExpendIgnoresShields"/>.</summary>
         public int ExpendCost, ExpendBonus;
         public bool ExpendIgnoresShields;
+        /// <summary>A cloud it leaves heats every ship in it by this much as your turn begins, in place of corroding it.</summary>
+        public int CloudHeat;
     }
 
     public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped, Spawned, Intent, Pivoted, Burned, MineLaid, Blast }
@@ -337,6 +369,8 @@ namespace Silence.Core.Open
         public int TargetId;
         /// <summary>Spend the ability's Ordinals for its stronger effect.</summary>
         public bool Expend;
+        /// <summary>A graviton weapon pulls its target toward the firer instead of pushing it away.</summary>
+        public bool Pull;
         public static OpenChoice None => new OpenChoice { TargetId = -1 };
         public static OpenChoice At(int targetId, bool expend = false) => new OpenChoice { TargetId = targetId, Expend = expend };
     }
@@ -501,6 +535,7 @@ namespace Silence.Core.Open
             ship.Pos = new Vec(x, y);
             ship.Heading = OpenMath.Norm(heading);
             ship.Speed = speed;
+            if (ship.Side == OpenSide.Enemy && ship.HeatCap == 0 && !ship.IsCraft) ship.HeatCap = EnemyHeatCap(ship.MaxHull);
             Ships.Add(ship);
             return ship;
         }
@@ -1032,7 +1067,7 @@ namespace Silence.Core.Open
                     int extra = src.Overcharge + (choice.Expend ? card.ExpendBonus : 0);
                     src.Overcharge = 0;
                     if (card.Weapon.Missile) Launch(src, card.Weapon, target, extra);
-                    else Hit(src.Pos, src.Id, card.Weapon.Damage + extra, card.Weapon.Name, target, false, card.Weapon.Source, choice.Expend && card.ExpendIgnoresShields, card.Weapon);
+                    else Fire(src, card.Weapon, target, extra, choice.Expend && card.ExpendIgnoresShields, choice.Pull);
                     break;
                 case OpenKind.Mine:
                     LayMine(src, card.Weapon);
@@ -1053,8 +1088,8 @@ namespace Silence.Core.Open
                 }
                 case OpenKind.Spores:
                     // a pod bursts on the target: a cloud no gun sees through, that eats the armor of whatever sits in it
-                    Clouds.Add(new OpenCloud { Pos = target.Pos, Radius = SporeRadius, Spores = 1, Turns = card.Amount });
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = card.Amount, Text = "SPORE CLOUD" });
+                    Clouds.Add(new OpenCloud { Pos = target.Pos, Radius = SporeRadius, Spores = card.CloudHeat > 0 ? 0 : 1, Heat = card.CloudHeat, Turns = card.Amount });
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = card.Amount, Text = card.CloudHeat > 0 ? "FEVER CLOUD" : "SPORE CLOUD" });
                     break;
                 case OpenKind.Burn:
                     // more to move this turn: before moving or after, the ring grows by that much
@@ -1192,6 +1227,14 @@ namespace Silence.Core.Open
                 Statuses(s);
                 if (CheckOver()) return;
                 if (!s.Alive || s.StunnedThroughTurn >= Turn) continue;
+                if (Overheated(s))
+                {
+                    // heat at its cap: the ship shuts its guns down for the turn and dumps the lot
+                    s.Heat = 0;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Text = "OVERHEATED  HOLDS FIRE" });
+                    continue;
+                }
+                s.Heat = Math.Max(0, s.Heat - Math.Max(1, s.Vent));
                 OpenAi.Fire(this, s);
                 if (CheckOver()) return;
             }
@@ -1400,10 +1443,16 @@ namespace Silence.Core.Open
             for (int i = Clouds.Count - 1; i >= 0; i--)
             {
                 var c = Clouds[i];
-                if (c.Spores == 0) continue;
+                if (c.Spores == 0 && c.Heat == 0) continue;
                 foreach (var s in Ships)
                 {
                     if (!s.Alive || s.IsCraft || OpenMath.Dist(s.Pos, c.Pos) > c.Radius + s.Radius) continue;
+                    if (c.Heat > 0)
+                    {
+                        s.Heat += c.Heat;
+                        Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Heat, Text = $"+{c.Heat} HEAT" });
+                    }
+                    if (c.Spores == 0) continue;
                     s.Corroded += c.Spores;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Corroded, Text = $"CORRODED {s.Corroded}" });
                 }
@@ -1418,6 +1467,12 @@ namespace Silence.Core.Open
             if (s.IntentMoves && OpenMath.Dist(s.Pos, s.IntentPos) > MoveRange(s)) s.IntentPos = OpenMath.Toward(s.Pos, s.IntentPos, MoveRange(s));
             Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = 1, Text = "SNARED" });
         }
+
+        /// <summary>An enemy ship with heat at or past its cap: on its turn it holds fire and vents it all.</summary>
+        public static bool Overheated(OpenShip s) => s.Side == OpenSide.Enemy && !s.IsCraft && s.HeatCap > 0 && s.Heat >= s.HeatCap;
+
+        /// <summary>The heat cap an enemy ship has when its template gives none: a sixth of its hull, from 4 to 10.</summary>
+        public static int EnemyHeatCap(int maxHull) => Math.Max(4, Math.Min(10, maxHull / 6));
 
         /// <summary>The end of a ship's own turn: a tether, a jam and a silence each have a turn less to run.</summary>
         void WearOff(OpenShip s)
@@ -1543,7 +1598,120 @@ namespace Silence.Core.Open
         }
 
         /// <summary>Resolve a hit: shields first, then the armor of the arc it comes in on, then hull.</summary>
-        public int Hit(OpenShip from, OpenWeapon weapon, OpenShip target) => Hit(from.Pos, from.Id, weapon.Damage, weapon.Name, target, false, weapon.Source, false, weapon);
+        public int Hit(OpenShip from, OpenWeapon weapon, OpenShip target) => Fire(from, weapon, target);
+
+        /// <summary>
+        /// A gun fires at a target, with everything its family does: an autocannon's second shot, a flechette sweep of
+        /// every enemy in arc, a rail shot going on through, an arc jumping on, a graviton shove, a tether, heat, and a
+        /// siege shell's fires. Returns the hull taken from every ship it hit.
+        /// </summary>
+        public int Fire(OpenShip from, OpenWeapon w, OpenShip target, int extra = 0, bool pastShields = false, bool pull = false)
+        {
+            var origin = from.Pos;
+            int total = 0;
+            var struck = new List<OpenShip>();
+            if (w.Sweep)
+            {
+                foreach (var t in Ships.ToArray())
+                    if (t.Alive && t.Side != from.Side && (t == target || Check(origin, from.Heading, w, t, Steady(from)) == Shot.Clear)) struck.Add(t);
+            }
+            else struck.Add(target);
+            foreach (var t in struck)
+            {
+                for (int shot = 0; shot < Math.Max(1, w.Shots) && t.Alive && from.Alive; shot++)
+                    total += Strike(from, origin, w, t, w.Damage + extra, pastShields);
+                if (t.Alive && w.Push > 0) Shove(origin, t, w.Push, pull || w.PullOnly);
+            }
+            if (w.Pierce > 0 && !w.Sweep)
+            {
+                var next = Behind(from, origin, target, w.Pierce);
+                if (next != null) total += Strike(from, origin, w, next, (w.Damage + extra) / 2, pastShields);
+            }
+            if (w.Jumps > 0)
+            {
+                var last = target;
+                var done = new List<OpenShip>(struck);
+                for (int j = 1; j <= w.Jumps; j++)
+                {
+                    OpenShip next = null;
+                    int best = int.MaxValue;
+                    foreach (var o in Ships)
+                    {
+                        if (!o.Alive || o.Side == from.Side || done.Contains(o)) continue;
+                        int d = OpenMath.Dist(last.Pos, o.Pos) - o.Radius - last.Radius;
+                        if (d > w.JumpReach || d >= best) continue;
+                        best = d;
+                        next = o;
+                    }
+                    if (next == null) break;
+                    done.Add(next);
+                    total += Strike(from, last.Pos, w, next, Math.Max(1, w.Damage + extra - j), pastShields);
+                    last = next;
+                }
+            }
+            if (w.Splash > 0 && w.SplashBurn > 0)
+                foreach (var o in Ships)
+                {
+                    if (!o.Alive || o.IsCraft || (o != target && OpenMath.Dist(target.Pos, o.Pos) - o.Radius > w.Splash)) continue;
+                    int stacks = Math.Max(0, w.SplashBurn - (o.Side == OpenSide.Player ? Perks.StatusWard : 0));
+                    if (stacks == 0) continue;
+                    o.Burning += stacks;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = o.Id, TargetId = -1, Amount = o.Burning, Text = $"BURNING {o.Burning}" });
+                }
+            return total;
+        }
+
+        /// <summary>One hit of a gun on one ship, and what its family leaves on it.</summary>
+        int Strike(OpenShip from, Vec origin, OpenWeapon w, OpenShip t, int damage, bool pastShields)
+        {
+            int arc = (int)OpenMath.ArcOf(t.Pos, t.Heading, origin);
+            bool bare = !t.IsCraft && t.ShieldArcs[arc] == 0;
+            int hull = Hit(origin, from.Id, damage, w.Name, t, false, w.Source, pastShields, w);
+            if (!t.Alive || t.IsCraft) return hull;
+            int ward = t.Side == OpenSide.Player ? Perks.StatusWard : 0;
+            if (w.StripAll > 0)
+                for (int a = 0; a < 4; a++)
+                    if (a != arc) t.ShieldArcs[a] = Math.Max(0, t.ShieldArcs[a] - w.StripAll);
+            if (w.Ionise - ward > 0)
+            {
+                t.Ionised += w.Ionise - ward;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = t.Ionised, Text = $"IONISED {t.Ionised}" });
+            }
+            if (w.BreachBare && bare && t.Armor[arc] > 0 && !t.Breached[arc])
+            {
+                t.Breached[arc] = true;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED" });
+            }
+            if (w.HeatDealt > 0)
+            {
+                t.Heat += w.HeatDealt;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = t.Heat, Text = t.HeatCap > 0 ? $"+{w.HeatDealt} HEAT  {t.Heat}/{t.HeatCap}" : $"+{w.HeatDealt} HEAT" });
+            }
+            if (w.Tether > 0) Tether(from, t, w.Tether);
+            return hull;
+        }
+
+        /// <summary>The nearest enemy of <paramref name="from"/> on the line of fire beyond the target, within reach of it (edge to edge); null if none.</summary>
+        public OpenShip Behind(OpenShip from, Vec origin, OpenShip target, int reach)
+        {
+            int apart = OpenMath.Dist(origin, target.Pos);
+            if (apart == 0) return null;
+            OpenShip best = null;
+            int bestDist = int.MaxValue;
+            foreach (var o in Ships)
+            {
+                if (!o.Alive || o == target || o.Side == from.Side) continue;
+                int d = OpenMath.Dist(target.Pos, o.Pos);
+                if (d - o.Radius - target.Radius > reach || OpenMath.Dist(origin, o.Pos) <= apart || d >= bestDist) continue;
+                // on the line: the shot's path from the target on out passes through its base
+                int far = d + o.Radius;
+                var end = new Vec(target.Pos.X + (int)((long)(target.Pos.X - origin.X) * far / apart), target.Pos.Y + (int)((long)(target.Pos.Y - origin.Y) * far / apart));
+                if (!OpenMath.SegmentHits(target.Pos, end, o.Pos, o.Radius)) continue;
+                bestDist = d;
+                best = o;
+            }
+            return best;
+        }
 
         /// <summary>
         /// What a hit would do, changing nothing. In order: the range band (guns only), focus fire, a mark, an ionised
@@ -1574,6 +1742,7 @@ namespace Silence.Core.Open
             if (shooter != null && shooter.Side == OpenSide.Enemy && shooter.Ionised > 0) damage -= 1;
             if (source == "lance") damage -= target.LanceWard;
             damage = Math.Max(0, damage);
+            if (weapon != null && weapon.NoDamage) { r.Band = 0; r.Focus = 0; return r; }
             if (weapon != null && weapon.Type == OpenDamage.Ion)
             {
                 r.Absorbed = Math.Min(target.ShieldArcs[arc], damage * 2);
@@ -1611,7 +1780,7 @@ namespace Silence.Core.Open
             {
                 Kind = OpenEventKind.Fired, ShipId = fromId, TargetId = target.Id, From = fromPos, To = target.Pos,
                 Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile, Band = r.Band, Focus = r.Focus,
-                Type = weapon != null ? weapon.Type : OpenDamage.Kinetic, Style = missile ? StyleOf(weapon) : null,
+                Type = weapon != null ? weapon.Type : OpenDamage.Kinetic, Style = missile ? StyleOf(weapon) : weapon?.Family,
             });
             if (target.Alive && weapon != null && weapon.Snare && !target.IsCraft) Snare(target);
             if (target.Alive && weapon != null && weapon.Stacks > 0)

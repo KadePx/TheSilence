@@ -131,6 +131,8 @@ namespace Silence.View
                 Text = "The Chorus sang to it. A hushed ship holds still through its next turn: it fires, but it does not move." },
             new Term { Id = "snared", Colour = Danger, Title = "Snared", Pattern = @"Snared|SNARED", CaseSensitive = true,
                 Text = "A Chorus tendril has hold of it. On its next turn a snared ship moves at most half its ring; an enemy's dotted track shortens to show it." },
+            new Term { Id = "overheated", Colour = Heat, Title = "Overheated", Pattern = @"Overheated|OVERHEATED", CaseSensitive = true,
+                Text = "An enemy ship whose Heat has reached its heat cap. On its next turn it holds fire and vents all of it. An enemy's cap is a sixth of its hull, from 4 to 10, and it sheds 1 Heat a turn. Your own ships strain instead: 4 or more over the cap at the end of your turn costs 6 hull." },
             new Term { Id = "tethered", Colour = Danger, Title = "Tethered", Pattern = @"Tethered( \d+)?|TETHERED( \d+)?", CaseSensitive = true,
                 Text = "A line holds it to the ship that caught it. For that many of its turns it cannot end a move further from that ship than the line is long: how far apart they were when it was caught, plus 1 span a turn. It can always move nearer. The line parts if the ship holding it is destroyed." },
             new Term { Id = "jammed", Colour = Hazard, Title = "Jammed", Pattern = @"Jammed( \d+)?|JAMMED( \d+)?", CaseSensitive = true,
