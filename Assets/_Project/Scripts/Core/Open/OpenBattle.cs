@@ -195,8 +195,16 @@ namespace Silence.Core.Open
         public bool Guarding;
         /// <summary>Extra armor on every arc until its next turn (Brace, Hold the Line).</summary>
         public int BraceArmor;
-        /// <summary>Extra damage on its next weapon (the Overcharge order).</summary>
+        /// <summary>Extra damage on its next weapon (the Overcharge order, a veteran's Opening Salvo).</summary>
         public int Overcharge;
+        /// <summary>Player ships: actions more on the first turn (a veteran's Ready Crew).</summary>
+        public int FirstTurnAP;
+        /// <summary>Player ships: hull it mends at the start of each of your turns after the first (a relic).</summary>
+        public int MendPerTurn;
+        /// <summary>Extra armor on every side while it is below half its hull (a relic).</summary>
+        public int LowHullArmor;
+        /// <summary>The armor it has from <see cref="LowHullArmor"/> right now.</summary>
+        public int LastDitch => Hull * 2 < MaxHull ? LowHullArmor : 0;
         /// <summary>Which ship of the run this is (index into <c>RunState.Ships</c>); -1 for any other.</summary>
         public int Slot = -1;
         /// <summary>A nemesis commander's ship.</summary>
@@ -1141,6 +1149,13 @@ namespace Silence.Core.Open
                 s.Snared = 0;
                 s.FaceBonus = 0;
                 s.AP = ionised ? Math.Max(1, s.MaxAP - 1) : s.MaxAP; // an ionised ship of yours has an action fewer
+                if (Turn == 1) s.AP += s.FirstTurnAP;
+                if (Turn > 1 && s.MendPerTurn > 0 && s.Hull < s.MaxHull)
+                {
+                    int mend = Math.Min(s.MendPerTurn, s.MaxHull - s.Hull);
+                    s.Hull += mend;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = mend, Text = $"MENDS {mend}" });
+                }
                 if (InSynapse(s) && s.Hull < s.MaxHull)
                 {
                     s.Hull++;
@@ -1455,7 +1470,7 @@ namespace Silence.Core.Open
             r.Past = rest > 0;
             bool lance = weapon != null && weapon.Type == OpenDamage.Lance;
             int plate = target.Breached[arc] ? 0 : Math.Max(0, target.Armor[arc] - target.Corroded);
-            r.Armored = lance ? 0 : Math.Min(rest, rest > 0 ? plate + target.BraceArmor + target.Evading : 0);
+            r.Armored = lance ? 0 : Math.Min(rest, rest > 0 ? plate + target.BraceArmor + target.Evading + target.LastDitch : 0);
             r.Hull = Math.Min(target.Hull, rest - r.Armored);
             return r;
         }

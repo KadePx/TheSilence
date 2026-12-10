@@ -493,7 +493,7 @@ namespace Silence.Meta
             Ui.Stamp(d, "Repairs", 12, lx, y + 4, colW, 18, TextAlignmentOptions.Left, Skin.Brass);
             y += 28;
             bool anyRepair = false;
-            int per = Mathf.Max(1, cfg.RepairCostPerHull);
+            int per = Mathf.Max(1, RunRules.RepairCostPerHull(run, content)); // a relic can make it cheaper
             for (int i = 0; i < run.Ships.Count; i++)
             {
                 var ship = run.Ships[i];

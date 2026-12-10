@@ -113,12 +113,15 @@ namespace Silence.Meta
                 ShowRelicChoice();
                 return;
             }
-bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
-            float top = hasRelic ? 56 : 0;
+            bool hasRelic = !string.IsNullOrEmpty(offer.Relic), hasPatch = !string.IsNullOrEmpty(offer.Patch);
+            // the free patch: one line under the note
+            float patchH = hasPatch ? 30 : 0;
+            float top = (hasRelic ? 56 : 0) + patchH;
             var d = OpenDialog(1040, 690 + top);
             Ui.PopHeader(d, "After action", "Salvage");
             string note = simReport != "" ? $"<color=#f0a040>{simReport}</color> {offer.Note}" : offer.Note;
             Ui.Body(d, note, 16, 40, 104, 960, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
+            if (hasPatch) Ui.Body(d, offer.Patch, 16, 40, 146, 960, 22, TextAlignmentOptions.TopLeft, Skin.Text);
             Ui.Art(d, ScrapIcon, 640, 40, 1f);
             Ui.Number(d, $"+{offer.Scrap} {Scrap}", 24, 700, 52, 200, 24, TextAlignmentOptions.Left, Skin.Brass);
             if (offer.Ordinals > 0)
@@ -129,8 +132,8 @@ bool hasRelic = !string.IsNullOrEmpty(offer.Relic);
             if (!string.IsNullOrEmpty(offer.Relic))
             {
                 var relic = content.Relic(offer.Relic);
-                Tip.Relic(Ui.Art(d, ArtOr(relic.Icon, "icon_relic"), 40, 150, 1f), relic);
-                Ui.Rules(d, $"<color=#ffc46a>{(relic.Trophy ? "Trophy" : "Relic")}: {relic.Name}.</color> {relic.Text}", 16, 100, 156, 900, 40);
+                Tip.Relic(Ui.Art(d, ArtOr(relic.Icon, "icon_relic"), 40, 150 + patchH, 1f), relic);
+                Ui.Rules(d, $"<color=#ffc46a>{(relic.Trophy ? "Trophy" : "Relic")}: {relic.Name}.</color> {relic.Text}", 16, 100, 156 + patchH, 900, 40);
             }
             Ui.Label(d, run.Field ? "TAKE ONE, OR PATCH THE FLEET UP" : "TAKE ONE CARD FOR THE DECK, OR PATCH THE FLEET UP", Skin.Stencil, 12, Skin.Dim, 40, 162 + top, 800, 14, TextAlignmentOptions.Left);
 

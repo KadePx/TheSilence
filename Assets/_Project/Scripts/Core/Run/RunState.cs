@@ -23,6 +23,12 @@ namespace Silence.Core.Run
         /// <summary>Field runs: the hull it is (<see cref="HullDef"/>), and the item fitted to each hardpoint (-1: empty).</summary>
         public string HullId = "";
         public List<int> Fit = new List<int>();
+        /// <summary>Won fights it has come through alive. Its rank follows from this (<see cref="Veterancy.Rank"/>).</summary>
+        public int Fights;
+        /// <summary>Veteran perks it has taken (<see cref="Veterancy"/> ids), one per rank past I.</summary>
+        public List<string> Perks = new List<string>();
+        /// <summary>A rank earned and its perk not yet chosen: the ids on offer. Empty: nothing to choose.</summary>
+        public List<string> PerkChoices = new List<string>();
     }
 
     /// <summary>A card in the run deck: the card id and the ship that provides it (-1 for junk).</summary>
@@ -98,6 +104,8 @@ namespace Silence.Core.Run
         /// <summary>On a field run, in place of <see cref="Cards"/>: take one.</summary>
         public List<RewardPick> Picks = new List<RewardPick>();
         public string Note = "";
+        /// <summary>What the crews mended after the fight, for the salvage screen ("Sixth Verdict +4 hull"); empty: nothing.</summary>
+        public string Patch = "";
         /// <summary>A relic that came with the victory (already in <see cref="RunState.Relics"/>), or empty.</summary>
         public string Relic = "";
         /// <summary>Relics to choose one of before anything else is taken (an elite's hold). Empty once chosen.</summary>

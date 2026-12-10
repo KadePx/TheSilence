@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Silence.Core.Run;
 using Silence.Data;
 using Silence.View;
@@ -132,6 +133,53 @@ namespace Silence.Meta
             string error = RunRules.EnterNextSector(run, content, relic);
             if (error == null) Sfx.Play("sfx_jump");
             Commit(error);
+        }
+
+        /// <summary>
+        /// A ship has earned Veteran II or III: its crew picks one perk out of three. Shown once the salvage is taken,
+        /// before anything else on the map.
+        /// </summary>
+        void ShowPerkChoice()
+        {
+            int si = Veterancy.Waiting(run);
+            var ship = run.Ships[si];
+            var cfg = content.Config;
+            int rank = Veterancy.Rank(cfg, ship);
+            var offer = ship.PerkChoices;
+            const float w = 1040;
+            var d = OpenDialog(w, 470);
+            Ui.PopHeader(d, $"Veteran {Veterancy.Numeral(rank)}", $"The {ship.Name}");
+            Ui.Body(d, $"{ship.Fights} won fights behind her: +{cfg.RankHull} max hull, +{cfg.RankDamage} damage on each of her weapons. Her crew has learned one more thing. Pick a perk.",
+                16, 40, 100, w - 80, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
+            float pw = (w - 80 - (offer.Count - 1) * 20) / offer.Count;
+            for (int i = 0; i < offer.Count; i++)
+            {
+                var perk = Veterancy.Perk(offer[i]);
+                int index = i;
+                var b = Ui.Btn(d, "", 40 + i * (pw + 20), 160, pw, 230, () => PickPerk(si, index));
+                Ui.Stamp(b.transform, "Perk", 12, 20, 20, pw - 40, 14, TextAlignmentOptions.Left, Skin.BrassLight).raycastTarget = false;
+                Ui.Heading(b.transform, perk.Name, 16, 20, 50, pw - 40, 20, TextAlignmentOptions.Left, Skin.Hex(Gloss.Command)).raycastTarget = false;
+                Ui.Body(b.transform, perk.Text, 16, 20, 90, pw - 40, 120, TextAlignmentOptions.TopLeft, Skin.Text).raycastTarget = false;
+            }
+            Ui.PopFooter(d, 390);
+        }
+
+        public void PickPerk(int ship, int index)
+        {
+            string error = Veterancy.Choose(run, ship, index);
+            if (error == null) Sfx.Play("sfx_card");
+            Commit(error);
+        }
+
+        /// <summary>A ship's rank, what it has earned and what is next, for hover.</summary>
+        string VeteranText(ShipState ship)
+        {
+            var cfg = content.Config;
+            int rank = Veterancy.Rank(cfg, ship), next = Veterancy.FightsToNext(cfg, ship);
+            string has = rank > 1 ? $"+{(rank - 1) * cfg.RankHull} max hull and +{Veterancy.DamageBonus(cfg, ship)} damage on each weapon from its rank." : "No rank bonus yet.";
+            string perks = ship.Perks.Count == 0 ? "" : "\n\n" + string.Join("\n", ship.Perks.Select(id => $"{Veterancy.Perk(id).Name}: {Veterancy.Perk(id).Text}"));
+            string toGo = next > 0 ? $"\n\n{next} more won {(next == 1 ? "fight" : "fights")} to Veteran {Veterancy.Numeral(rank + 1)}." : "";
+            return $"{ship.Fights} won {(ship.Fights == 1 ? "fight" : "fights")} survived. {has}{perks}{toGo}";
         }
 
         public void PickRelic(int index)

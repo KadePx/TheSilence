@@ -120,9 +120,13 @@ namespace Silence.Meta
                 case RunPhase.EventResult: ShowEventResult(); break;
                 case RunPhase.Shipyard: ArriveAtShipyard(ShowShipyard); break;
                 case RunPhase.Over: ShowRunOver(); break;
-                case RunPhase.SectorClear: ShowSectorClear(); break;
+                case RunPhase.SectorClear:
+                    if (Veterancy.Waiting(run) >= 0) ShowPerkChoice();
+                    else ShowSectorClear();
+                    break;
                 case RunPhase.Map:
-                    if (!run.BriefingSeen && run.CurrentNode < 0) ShowBriefing();
+                    if (Veterancy.Waiting(run) >= 0) ShowPerkChoice();
+                    else if (!run.BriefingSeen && run.CurrentNode < 0) ShowBriefing();
                     else if (run.EdictChoices.Count > 0) ShowEdictChoice();
                     break;
             }
@@ -181,7 +185,9 @@ namespace Silence.Meta
                 float h = !ship.Alive ? 66 : flag && !run.Field ? 78 + run.Modules.Count * 18 + 8 : 70;
                 var card = Ui.Panel(fleetRoot, "Ship " + ship.Name, 0, y, FleetW, h);
                 var t = card.transform;
-                Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Faint, 16, 14, 170, 18);
+                int rank = Veterancy.Rank(content, ship);
+                var nameLabel = Ui.Label(t, ship.Name.ToUpperInvariant() + (rank > 1 && ship.Alive ? $" <color=#{Gloss.Command}>{Veterancy.Numeral(rank)}</color>" : ""), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Faint, 16, 14, 170, 18);
+                if (run.Field && ship.Alive) Tip.On(nameLabel, rank > 1 ? $"{ship.Name} - Veteran {Veterancy.Numeral(rank)}" : ship.Name, () => VeteranText(ship));
                 Ui.Stamp(t, flag ? "Flagship" : run.Field ? Silence.Core.Run.Fleet.HullOf(content, ship).Class : "Escort", 12, 190, 16, 94, 14, TextAlignmentOptions.Right, Skin.BrassDark);
                 y += h + 8;
                 if (!ship.Alive)

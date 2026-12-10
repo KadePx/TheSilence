@@ -17,6 +17,8 @@ namespace Silence.Core.Run
             "spotter_data", "outrider_torpedo", "patch_job", "council_vote", "ring_shield", "outrider_guns", "deck_guns", "long_scan", "combat_patrol",
         };
 
+        static readonly string[] PerkPreference = { "opening_salvo", "hardened_shields", "ready_crew", "fleet_footed" };
+
         /// <summary>Play a new run to its end and return the final state. <paramref name="field"/>: fight on the open field.</summary>
         public static RunState Play(long seed, RunContent c, int maxSteps = 500, bool field = false)
         {
@@ -29,6 +31,18 @@ namespace Silence.Core.Run
         /// <summary>Do the next thing the current phase asks for.</summary>
         public static void Step(RunState r, RunContent c)
         {
+            // a veteran's perk first, whatever the phase: what hits harder, then what keeps it alive
+            for (int w = Veterancy.Waiting(r); w >= 0; w = Veterancy.Waiting(r))
+            {
+                var offer = r.Ships[w].PerkChoices;
+                int take = 0, best = int.MaxValue;
+                for (int i = 0; i < offer.Count; i++)
+                {
+                    int rank = System.Array.IndexOf(PerkPreference, offer[i]);
+                    if (rank >= 0 && rank < best) { best = rank; take = i; }
+                }
+                Veterancy.Choose(r, w, take);
+            }
             switch (r.Phase)
             {
                 case RunPhase.Map:

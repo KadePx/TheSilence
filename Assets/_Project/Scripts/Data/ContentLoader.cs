@@ -70,6 +70,8 @@ namespace Silence.Data
             public string[] starterModules;
             public int[] fleetCaps;
             public int prizeHullPercent, synapseReach, regrowAfterFight;
+            public int fieldPatchPercent, rankHull, rankDamage;
+            public int[] rankFights;
             public CardDto[] starterCards;
         }
 
@@ -195,6 +197,9 @@ namespace Silence.Data
                 FleetCaps = c.fleetCaps != null && c.fleetCaps.Length > 0 ? new List<int>(c.fleetCaps) : new List<int> { 3, 5, 6 },
                 PrizeHullPercent = c.prizeHullPercent > 0 ? c.prizeHullPercent : 50,
                 SynapseReach = c.synapseReach, RegrowAfterFight = c.regrowAfterFight,
+                FieldPatchPercent = c.fieldPatchPercent,
+                RankFights = c.rankFights != null && c.rankFights.Length > 0 ? new List<int>(c.rankFights) : new List<int> { 4, 8 },
+                RankHull = c.rankHull > 0 ? c.rankHull : 2, RankDamage = c.rankDamage > 0 ? c.rankDamage : 1,
             };
             foreach (var s in c.starterCards) content.Config.StarterCards.Add(new DeckCard(s.card, s.ship));
             foreach (var m in dto.modules)
@@ -274,6 +279,7 @@ namespace Silence.Data
             public string id, name, text, icon;
             public bool trophy, freeJumps, mineProof;
             public int firstTurnCommand, maxDarts, flagshipHull, heatCap, shields, rivalRate, scrapPercent, ordinalsPerVictory, fieldRepair;
+            public int patchPercent, yardRepairDiscount, mendPerTurn, lowHullArmor;
             public bool fieldOnly, lanceNoLong;
             public int plasmaStacks, ionStacks, burningBonus, ionisedBonus, focus, pointBlank, steadyReach, evading, statusWard, ionMarks, burnSpread;
         }
@@ -310,6 +316,7 @@ namespace Silence.Data
                     Icon = string.IsNullOrEmpty(x.icon) ? "relic_" + x.id : x.icon,
                     FirstTurnCommand = x.firstTurnCommand, MaxDarts = x.maxDarts, FlagshipHull = x.flagshipHull, HeatCap = x.heatCap, Shields = x.shields,
                     RivalRate = x.rivalRate, ScrapPercent = x.scrapPercent, OrdinalsPerVictory = x.ordinalsPerVictory, FieldRepair = x.fieldRepair,
+                    PatchPercent = x.patchPercent, YardRepairDiscount = x.yardRepairDiscount, MendPerTurn = x.mendPerTurn, LowHullArmor = x.lowHullArmor,
                     FieldOnly = x.fieldOnly, LanceNoLong = x.lanceNoLong, PlasmaStacks = x.plasmaStacks, IonStacks = x.ionStacks,
                     BurningBonus = x.burningBonus, IonisedBonus = x.ionisedBonus, Focus = x.focus, PointBlank = x.pointBlank,
                     SteadyReach = x.steadyReach, Evading = x.evading, StatusWard = x.statusWard, IonMarks = x.ionMarks, BurnSpread = x.burnSpread,
