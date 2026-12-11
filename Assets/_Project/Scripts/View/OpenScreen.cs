@@ -1069,7 +1069,7 @@ namespace Silence.View
             // what a boss has declared for its turn: a ring on the table and what it will do
             foreach (var tele in battle.Telegraphs)
             {
-                var where = new Vector2(tele.Pos.X, tele.Pos.Y);
+                var where = tele.ShipId >= 0 && tele.ShipId < shown.Count ? shown[tele.ShipId].Pos : new Vector2(tele.Pos.X, tele.Pos.Y);
                 var warn = Skin.Alpha(Skin.Hex(Gloss.Hazard), 0.9f);
                 Ring(under, where, tele.Radius, warn, 2f, 2);
                 Ring(under, where, tele.Radius - 300f, Skin.Alpha(warn, 0.35f), 1f, 2);

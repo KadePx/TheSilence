@@ -9,6 +9,8 @@ namespace Silence.Core.Open
         public Vec Pos;
         public int Radius;
         public string Text = "";
+        /// <summary>The ship it is about, when it is about one (the ring follows that ship); -1 for a place.</summary>
+        public int ShipId = -1;
     }
 
     /// <summary>
@@ -33,8 +35,25 @@ namespace Silence.Core.Open
         /// <summary>Gallows Reach: the ship and the weapon its crane has declared it will take.</summary>
         public int GrappleShip = -1;
         public OpenCard GrappleCard;
+        /// <summary>Counters and marks of the later bosses: a second clock, a target, whether it is awake or muted.</summary>
+        public int Count, TargetId = -1, Until;
+        public bool Awake, Waking;
+        public Vec Spot;
+        public OpenRock Rock;
+        /// <summary>The run's tuning the boss was built with, for what it makes later in the fight.</summary>
+        public int HullPercent = 100, DamagePercent = 100;
+        /// <summary>The Quarry Engine: the rocks it will throw and where each lands. The Silence: where its fields will fall.</summary>
+        public List<OpenThrow> Throws = new List<OpenThrow>();
+        public List<Vec> Fields = new List<Vec>();
         /// <summary>Gallows Reach: what the crane has taken, and the copy the hulk fires back.</summary>
         public List<OpenStolen> Stolen = new List<OpenStolen>();
+    }
+
+    /// <summary>A rock the Quarry Engine has picked up, and where it will come down.</summary>
+    public sealed class OpenThrow
+    {
+        public OpenRock Rock;
+        public Vec At;
     }
 
     /// <summary>A weapon torn off one of your ships: whose it was, the ability it was, and the gun the thief mounted.</summary>
@@ -51,7 +70,7 @@ namespace Silence.Core.Open
     /// moves declared a turn ahead (<see cref="OpenBattle.Telegraphs"/>). The battle calls in here at fixed points;
     /// everything is whole numbers and goes through the battle's own rules (hits, shoves), so it replays from the seed.
     /// </summary>
-    public static class Bosses
+    public static partial class Bosses
     {
         public const int S = OpenMath.Span;
 
@@ -67,7 +86,7 @@ namespace Silence.Core.Open
         public const int Crates = 4, CrateScrap = 5, CrateRing = 5 * S;
 
         /// <summary>Is there a boss of this kind in code?</summary>
-        public static bool Known(string kind) => kind == "undertow" || kind == "gallows";
+        public static bool Known(string kind) => kind == "undertow" || kind == "gallows" || LateKnown(kind);
 
         /// <summary>
         /// Put a boss on the table: its core (and parts), scaled by the run's tuning for enemy hull and damage
@@ -76,7 +95,7 @@ namespace Silence.Core.Open
         public static OpenBoss Build(OpenBattle b, string kind, int hullPercent = 100, int damagePercent = 100)
         {
             if (!Known(kind)) throw new ArgumentException($"unknown boss '{kind}'");
-            var boss = new OpenBoss { Kind = kind };
+            var boss = new OpenBoss { Kind = kind, HullPercent = hullPercent, DamagePercent = damagePercent };
             switch (kind)
             {
                 case "undertow":
@@ -93,7 +112,7 @@ namespace Silence.Core.Open
                     b.Add(core, 12000, 0, 180, 0);
                     boss.CoreId = core.Id;
                     // its escorts are Weights: nothing shoves them, and the Well does not move them
-                    foreach (var s in b.Ships)
+                    foreach (var s in b.Ships.ToArray())
                         if (s.Side == OpenSide.Enemy && !s.IsCraft && s != core)
                         {
                             s.Anchored = true;
@@ -103,6 +122,7 @@ namespace Silence.Core.Open
                     break;
                 }
             }
+            BuildLate(b, boss, hullPercent, damagePercent);
             if (kind == "gallows")
             {
                 boss.Name = "Gallows Reach";
@@ -132,7 +152,7 @@ namespace Silence.Core.Open
                 b.Add(crane, keel.Pos.X + crane.PartOffset.X, keel.Pos.Y + crane.PartOffset.Y, 180, 0);
                 boss.CraneId = crane.Id;
                 // its escorts are Pickers: their grapple arms hold a ship where the crane can reach it
-                foreach (var s in b.Ships)
+                foreach (var s in b.Ships.ToArray())
                     if (s.Side == OpenSide.Enemy && !s.IsCraft && s.CoreId < 0 && s != keel)
                     {
                         s.Name = "Picker";
@@ -147,10 +167,10 @@ namespace Silence.Core.Open
         static void Renumber(OpenBattle b, string name)
         {
             int n = 0;
-            foreach (var s in b.Ships) if (s.Name == name) n++;
+            foreach (var s in b.Ships.ToArray()) if (s.Name == name) n++;
             if (n < 2) return;
             int k = 1;
-            foreach (var s in b.Ships) if (s.Name == name) s.Name = name + " " + k++;
+            foreach (var s in b.Ships.ToArray()) if (s.Name == name) s.Name = name + " " + k++;
         }
 
         public static OpenShip Core(OpenBattle b) => b.Boss == null ? null : b.Get(b.Boss.CoreId);
@@ -162,6 +182,7 @@ namespace Silence.Core.Open
             var core = Core(b);
             if (boss == null || core == null || !core.Alive) return;
             boss.Clock++;
+            RoundStartLate(b, boss, core);
             switch (boss.Kind)
             {
                 case "undertow":
@@ -178,7 +199,7 @@ namespace Silence.Core.Open
         static int GunsLeft(OpenBattle b)
         {
             int n = 0;
-            foreach (var s in b.Ships)
+            foreach (var s in b.Ships.ToArray())
                 if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft)
                     foreach (var a in s.Abilities)
                         if (a.Kind == OpenKind.Fire && a.Weapon != null && !a.Stolen) n++;
@@ -192,7 +213,7 @@ namespace Silence.Core.Open
             boss.GrappleCard = null;
             if (GunsLeft(b) < 2) return;
             OpenShip prey = null;
-            foreach (var s in b.Ships)
+            foreach (var s in b.Ships.ToArray())
             {
                 if (!s.Alive || s.Side != OpenSide.Player || s.IsCraft || !s.Abilities.Exists(a => a.Kind == OpenKind.Fire && a.Weapon != null && !a.Stolen)) continue;
                 if (prey == null || OpenMath.Dist(s.Pos, crane.Pos) < OpenMath.Dist(prey.Pos, crane.Pos)) prey = s;
@@ -260,7 +281,7 @@ namespace Silence.Core.Open
                 var at = OpenMath.Step(core.Pos, a + 90, core.Radius + CrateRing);
                 if (Math.Abs(at.X) > b.HalfWidth - 1500 || Math.Abs(at.Y) > b.HalfHeight - 1500) continue;
                 bool clear = true;
-                foreach (var s in b.Ships)
+                foreach (var s in b.Ships.ToArray())
                     if (s.Alive && !s.IsCraft && OpenMath.Dist(at, s.Pos) < s.Radius + 600 + 800) clear = false;
                 foreach (var r in b.Rocks)
                     if (OpenMath.Dist(at, r.Pos) < r.Radius + 600 + 400) clear = false;
@@ -280,7 +301,7 @@ namespace Silence.Core.Open
                 if (d <= RockShelf) continue;
                 var to = OpenMath.Toward(r.Pos, core.Pos, Math.Min(boss.Pull, d - RockShelf));
                 bool clear = true;
-                foreach (var s in b.Ships)
+                foreach (var s in b.Ships.ToArray())
                     if (s.Alive && !s.IsCraft && OpenMath.Dist(to, s.Pos) < s.Radius + r.Radius + 200) clear = false;
                 foreach (var o in b.Rocks)
                     if (o != r && OpenMath.Dist(to, o.Pos) < o.Radius + r.Radius) clear = false;
@@ -303,6 +324,7 @@ namespace Silence.Core.Open
             b.Telegraphs.Clear();
             if (boss == null || core == null || !core.Alive) return;
             boss.Intent = "";
+            PlanLate(b, boss, core);
             switch (boss.Kind)
             {
                 case "undertow":
@@ -331,6 +353,7 @@ namespace Silence.Core.Open
             var boss = b.Boss;
             var core = Core(b);
             if (boss == null || core == null || !core.Alive || boss.Intent == "") return;
+            ActLate(b, boss, core);
             switch (boss.Intent)
             {
                 case "pulse":
@@ -352,6 +375,7 @@ namespace Silence.Core.Open
             var boss = b.Boss;
             var core = Core(b);
             if (boss == null || core == null || !core.Alive) return;
+            CheckPhaseLate(b, boss, core);
             switch (boss.Kind)
             {
                 case "undertow":
@@ -377,6 +401,7 @@ namespace Silence.Core.Open
         public static void Destroyed(OpenBattle b, OpenShip ship)
         {
             if (b.Boss == null) return;
+            DestroyedLate(b, b.Boss, ship);
             if (ship.Id == b.Boss.CraneId || ship.Id == b.Boss.CoreId) GiveBack(b, b.Boss);
             if (ship.Id != b.Boss.CoreId) return;
             b.Telegraphs.Clear();
@@ -389,6 +414,7 @@ namespace Silence.Core.Open
         {
             var boss = b.Boss;
             if (boss == null) return "";
+            if (LateKnown(boss.Kind)) return ShortLate(b, boss);
             switch (boss.Kind)
             {
                 case "undertow":
@@ -408,6 +434,7 @@ namespace Silence.Core.Open
         {
             var boss = b.Boss;
             if (boss == null) return "";
+            if (LateKnown(boss.Kind)) return DescribeLate(b, boss);
             switch (boss.Kind)
             {
                 case "undertow":

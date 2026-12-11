@@ -258,6 +258,18 @@ namespace Silence.Core.Run
             r.SectorRelics.Clear();
 
             var rng = Rng(r);
+            // a gate that opens straight onto another fight: no new sector, no yard, the next battle is now
+            var gate = c.Encounters.Find(e => e.Id == r.LastGate);
+            if (gate != null && gate.Then != "" && Math.Max(1, gate.Sector) == r.Sector)
+            {
+                r.PendingEncounter = gate.Then;
+                r.PendingHazard = "";
+                r.PendingRewardPercent = 100;
+                r.Journal.Add($"{c.Encounter(gate.Then).Name}.");
+                r.Phase = RunPhase.Battle;
+                Keep(r, rng);
+                return null;
+            }
             int Lead(int progress) => Math.Max(-15, Math.Min(15, progress - r.PlayerProgress));
             int rival = Lead(r.ConcordProgress), third = Lead(r.ChorusProgress);
             r.Sector++;
@@ -513,15 +525,18 @@ namespace Silence.Core.Run
         /// <summary>The gate fight of a sector: the one written for it, or failing that any gate fight.</summary>
         static string PickGate(RunContent c, Pcg32 rng, int sector)
         {
-            var pool = c.Encounters.Where(e => e.Tier == 3 && Math.Max(1, e.Sector) == sector).ToList();
-            if (pool.Count == 0) pool = c.Encounters.Where(e => e.Tier == 3).ToList();
+            // a fight another gate leads into (the Silence, behind the Last Door) never holds a gate of its own
+            bool Follows(EncounterDef e) => c.Encounters.Any(x => x.Then == e.Id);
+            var pool = c.Encounters.Where(e => e.Tier == 3 && Math.Max(1, e.Sector) == sector && !Follows(e)).ToList();
+            if (pool.Count == 0) pool = c.Encounters.Where(e => e.Tier == 3 && !Follows(e)).ToList();
             return rng.Pick(pool).Id;
         }
 
         static string PickEncounter(RunContent c, Pcg32 rng, int tier, int sector = 1)
         {
             // Fights written for this sector first; a sector with none of its own at this tier borrows the first sector's.
-            var pool = c.Encounters.Where(e => e.Tier == tier && Math.Max(1, e.Sector) == sector).ToList();
+            // From the third sector on: its own fights, and the second sector's (made tougher in the fight itself).
+            var pool = c.Encounters.Where(e => e.Tier == tier && (Math.Max(1, e.Sector) == sector || (sector >= 3 && e.Sector == 2))).ToList();
             if (pool.Count == 0) pool = c.Encounters.Where(e => e.Tier == tier && e.Sector <= 1).ToList();
             if (pool.Count == 0) pool = c.Encounters.Where(e => e.Tier <= 1).ToList();
             return rng.Pick(pool).Id;
@@ -1095,7 +1110,9 @@ namespace Silence.Core.Run
                     r.Journal.Add($"Taken from the wreck: {c.Relic(enc.Trophy).Name}.");
                 }
                 r.LastGate = enc.Id;
-                if (r.Sector < cfg.Sectors) ClearSector(r, c, rng);
+                // the hex game is as it was: two sectors. The field's run goes on to the third and the Approach.
+                int sectors = r.Field ? cfg.Sectors : Math.Min(2, cfg.Sectors);
+                if ((r.Field && enc.Then != "") || r.Sector < sectors) ClearSector(r, c, rng);
                 else End(r, RunResult.Victory);
                 Keep(r, rng);
                 return;
@@ -1119,6 +1136,12 @@ namespace Silence.Core.Run
                 r.Journal.Add($"{enc.Name}: {b.Salvage} scrap picked out of the wreckage during the fight.");
             }
             r.Scrap += scrap;
+            if (enc.Trophy != "" && !r.Relics.Contains(enc.Trophy))
+            {
+                // a boss that holds no gate still leaves its trophy
+                GainRelic(r, c, enc.Trophy);
+                r.Journal.Add($"Taken from the wreck: {c.Relic(enc.Trophy).Name}.");
+            }
             r.Ordinals += Math.Max(0, ordinals);
             if (nemesisFight) ResolveNemesis(r, c, b, rng);
             bool killed = nemesisFight && !r.Nemesis.Alive;

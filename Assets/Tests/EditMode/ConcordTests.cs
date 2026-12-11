@@ -125,7 +125,7 @@ namespace Silence.Tests
         [Test]
         public void ConcordBattlesOpenInReachAgainstTheAscendancy()
         {
-            foreach (var enc in c.Encounters)
+            foreach (var enc in c.Encounters.Where(e => e.Units.Count > 0))
             {
                 var r = AtFirstBattle();
                 r.PendingEncounter = enc.Id;

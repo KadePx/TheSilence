@@ -617,6 +617,46 @@
    "icon": "icon_relic",
    "trophy": true,
    "perk": "cranes_tally"
+  },
+  {
+   "id": "sundog_prism",
+   "name": "Sundog Prism",
+   "text": "Taken from Parhelion. Your lance hits also deal 2 to the nearest other enemy ship within 6 spans.",
+   "icon": "icon_relic",
+   "trophy": true,
+   "perk": "sundog_prism"
+  },
+  {
+   "id": "ninth_seal",
+   "name": "The Ninth Voice's Seal",
+   "text": "Taken from the Lumen Tribunal. Once per fight, the first enemy ship you hit is Marked 6: the next 6 hits on it do 1 more.",
+   "icon": "icon_relic",
+   "trophy": true,
+   "perk": "ninth_seal"
+  },
+  {
+   "id": "speakers_gavel",
+   "name": "Speaker's Gavel",
+   "text": "Taken from the Assembly. Once per fight, the first enemy shot at your flagship is struck out: it does nothing.",
+   "icon": "icon_relic",
+   "trophy": true,
+   "perk": "speakers_gavel"
+  },
+  {
+   "id": "anthem_shard",
+   "name": "Anthem Shard",
+   "text": "Taken from the Anthem. Your ships within 6 spans of your flagship take 1 less damage from every hit.",
+   "icon": "icon_relic",
+   "trophy": true,
+   "perk": "anthem_shard"
+  },
+  {
+   "id": "quarry_key",
+   "name": "Quarry Key",
+   "text": "Taken from the Quarry Engine. Before each fight, the 2 rocks nearest your flagship are cleared from the table.",
+   "icon": "icon_relic",
+   "trophy": true,
+   "perk": "quarry_key"
   }
  ]
 }

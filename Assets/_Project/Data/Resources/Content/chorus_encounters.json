@@ -1257,6 +1257,218 @@
    "trophy": "cranes_tally",
    "winAhead": "Gallows Reach came apart into the dead things it was made of, and we took back what was ours. The gate is open. None of the others has passed it.",
    "winBehind": "Gallows Reach came apart into the dead things it was made of. But the gate was open when we reached it: something went through while she counted us."
+  },
+  {
+   "id": "parhelion",
+   "name": "Parhelion",
+   "tier": 3,
+   "sector": 2,
+   "scrap": 0,
+   "turnLimit": 50,
+   "intro": "A mirror the size of a cruiser, with two Shards. Lance hits on any of them bounce half their damage to the nearest other ship, which can be yours. Every second round it builds a Shard from a rock.",
+   "units": [
+    {
+     "unit": "asc_cruiser",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 6,
+   "scatterDebris": 1,
+   "reinforcements": [],
+   "speaker": "Parhelion",
+   "taunt": "Stand down. Stand down. Stand down.",
+   "boss": "parhelion",
+   "bossName": "Parhelion",
+   "bossShip": "The Mirrorwork - Parhelion",
+   "bossPortrait": "",
+   "bossHail": "\"...holds this gate. Stand down and be counted.\"\n\nIt is your own hail, a second late and slightly wrong. Then it comes again, from six places at once.",
+   "trophy": "sundog_prism",
+   "winAhead": "The last mirror went dark and the gate behind it was simply a gate. Whatever built Parhelion built it to make more of itself, and it had been at it for a very long time. The way on is open, and no one else has taken it.",
+   "winBehind": "The last mirror went dark and the gate behind it was simply a gate. But it was already open: another fleet went through while the mirrors kept this one busy."
+  },
+  {
+   "id": "tribunal",
+   "name": "The Lumen Tribunal",
+   "tier": 3,
+   "sector": 3,
+   "scrap": 0,
+   "turnLimit": 50,
+   "intro": "The Prime's court afloat, with three Judges and a Herald Spire. Each round it sentences one of your ships, and every Judge fires down its fore arc at it. Leave their arcs, kill a Judge, or silence the Spire.",
+   "units": [
+    {
+     "unit": "asc_cruiser",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_cruiser",
+     "col": 6,
+     "row": 3,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 1,
+   "reinforcements": [],
+   "speaker": "The Ninth Voice, Lumen Tribunal",
+   "taunt": "The court does not fight. It passes sentence.",
+   "boss": "tribunal",
+   "bossName": "The Ninth Voice",
+   "bossShip": "Ascendancy - Lumen Tribunal",
+   "bossPortrait": "",
+   "bossHail": "\"This is the Ninth Voice. The Prime has heard the case against you, in your absence, and finds it complete.\"\n\n\"Sentence will be passed one hull at a time. You may watch.\"",
+   "trophy": "ninth_seal",
+   "winAhead": "The flagship is gone and the last charted gate stands open. Nothing is ahead now but the Approach, and no other fleet has reached it.",
+   "winBehind": "The flagship is gone and the last charted gate stands open. Another fleet's drive trails already lead through it, into the Approach."
+  },
+  {
+   "id": "assembly",
+   "name": "The Assembly",
+   "tier": 3,
+   "sector": 3,
+   "scrap": 0,
+   "turnLimit": 50,
+   "intro": "Seven hulls lashed round a drum hall. Each round its sections vote: Broadside, Shelter or Launch, and the ring shows the count. Kill a section to swing the vote. Kill the Hall and the rest surrender.",
+   "units": [
+    {
+     "unit": "frigate",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "skiff",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 1,
+   "reinforcements": [],
+   "speaker": "Speaker Halloran Vey, the Assembly",
+   "taunt": "The ayes have it. They usually do.",
+   "boss": "assembly",
+   "bossName": "Speaker Halloran Vey",
+   "bossShip": "Concord - The Assembly",
+   "bossPortrait": "",
+   "bossHail": "\"The Assembly recognises the vessel off our bow. The motion before the house is whether to destroy it.\"\n\n\"Speaker Vey, in the chair. We will take the vote now. We take it every turn.\"",
+   "trophy": "speakers_gavel",
+   "winAhead": "The flagship is gone and the last charted gate stands open. Nothing is ahead now but the Approach, and no other fleet has reached it.",
+   "winBehind": "The flagship is gone and the last charted gate stands open. Another fleet's drive trails already lead through it, into the Approach."
+  },
+  {
+   "id": "quarry",
+   "name": "The Quarry Engine",
+   "tier": 2,
+   "sector": 3,
+   "scrap": 70,
+   "turnLimit": 50,
+   "intro": "A mining machine older than any fleet, still cutting. Each of its two arms picks up a rock every round and throws it where its ring shows. Kill the arms, or keep out of the rings.",
+   "units": [
+    {
+     "unit": "asc_cruiser",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 8,
+   "scatterDebris": 1,
+   "reinforcements": [],
+   "speaker": "The Quarry Engine",
+   "taunt": "It does not answer. It is working.",
+   "boss": "quarry",
+   "bossName": "The Quarry Engine",
+   "bossShip": "Antecessor - The Quarry Engine",
+   "bossPortrait": "",
+   "bossHail": "",
+   "trophy": "quarry_key",
+   "winAhead": "",
+   "winBehind": ""
+  },
+  {
+   "id": "last_door",
+   "name": "The Last Door",
+   "tier": 3,
+   "sector": 4,
+   "scrap": 0,
+   "turnLimit": 50,
+   "intro": "A ring of black slabs round a dark core. Dormant until it is shot at, or the third round. The core takes hits only on the side with no slab, and the ring turns a place each round.",
+   "units": [],
+   "terrain": [],
+   "scatterAsteroids": 3,
+   "scatterDebris": 0,
+   "reinforcements": [],
+   "speaker": "The Last Door",
+   "taunt": "It has not noticed the fleet yet.",
+   "boss": "last_door",
+   "bossName": "The Last Door",
+   "bossShip": "Antecessor - The Last Door",
+   "bossPortrait": "",
+   "bossHail": "There is no hail. There is a ring of slabs, each the size of a frigate, turning very slowly round something that gives back no light.\n\nIt was not built to keep anyone out.",
+   "trophy": "",
+   "winAhead": "",
+   "winBehind": "",
+   "then": "silence"
+  },
+  {
+   "id": "silence",
+   "name": "The Silence",
+   "tier": 3,
+   "sector": 4,
+   "scrap": 0,
+   "turnLimit": 50,
+   "intro": "It is not a ship. Its Echoes are your own ships at half hull, with your guns. Its Hands fire lances; its Eyes paint Silence fields; at a third of its hull the Mouth opens and unmakes your orders. Destroy the Mouth.",
+   "units": [],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 0,
+   "reinforcements": [],
+   "speaker": "The Silence",
+   "taunt": "Nothing. On every band, nothing at all.",
+   "boss": "silence",
+   "bossName": "The Silence",
+   "bossShip": "",
+   "bossPortrait": "",
+   "bossHail": "The broadcast stops.\n\nFor the first time in the whole voyage there is nothing on any band at all. Then the ships ahead turn, and they are yours.",
+   "trophy": "",
+   "winAhead": "The Mouth closes and does not open again. The stars come back one at a time, as if someone were lighting them. It was never a weapon. It was what killed the people who built the Door, and it had been calling for more. The fleet that reached it first is the fleet that ended it, and the broadcast has stopped.",
+   "winBehind": "The Mouth closes and does not open again. Another fleet reached it first, and most of that fleet is part of the dark now. The stars come back one at a time. The broadcast has stopped, and somebody will have to explain what it was."
   }
  ]
 }

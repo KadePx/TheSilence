@@ -84,7 +84,7 @@ namespace Silence.Tests
 
             foreach (var e in c.Encounters)
             {
-                Assert.IsNotEmpty(e.Units, e.Id);
+                if (e.Boss == "") Assert.IsNotEmpty(e.Units, e.Id); // a boss can be the whole fight
                 foreach (var u in e.Units.Concat(e.Reinforcements))
                 {
                     Assert.DoesNotThrow(() => UnitLibrary.Get(u.Unit), $"{e.Id}: {u.Unit}");
@@ -274,7 +274,7 @@ namespace Silence.Tests
         public void BattlesOpenWithTheFleetsAlreadyInReach()
         {
             Assert.AreEqual(2, c.Config.PlayerStartCol);
-            foreach (var enc in c.Encounters)
+            foreach (var enc in c.Encounters.Where(e => e.Units.Count > 0))
             {
                 var r = RunRules.NewRun(3, c);
                 r.Phase = RunPhase.Battle;

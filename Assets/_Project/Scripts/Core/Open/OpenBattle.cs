@@ -56,6 +56,8 @@ namespace Silence.Core.Open
         public bool Has(string key) => Keys.Contains(key);
         /// <summary>Cold Optics has been spent this fight.</summary>
         public bool ColdOpticsUsed;
+        /// <summary>The Ninth Voice's Seal and the Speaker's Gavel have each been used this fight.</summary>
+        public bool SealUsed, GavelUsed;
         /// <summary>Crane's Tally has taken its one weapon this fight.</summary>
         public bool TallyUsed;
     }
@@ -220,6 +222,12 @@ namespace Silence.Core.Open
         public bool Anchored;
         /// <summary>A shield ring closed but for one side: only hits that come in on this side do anything. -1: none.</summary>
         public int GapArc = -1;
+        /// <summary>A Mirrorwork ship: lance hits on it bounce to the nearest other ship.</summary>
+        public bool Mirror;
+        /// <summary>An Echo: the Silence's copy of one of your ships. It goes when the Mouth does.</summary>
+        public bool Echo;
+        /// <summary>A boss's own tag for this ship (a section's motion, a slab's place in the ring).</summary>
+        public string Role = "";
         /// <summary>An Interdictor: enemy ships that begin their move within this far of it move <see cref="OpenBattle.InterdictDrag"/> less. 0: none.</summary>
         public int Interdict;
         /// <summary>Silenced: for this many of its turns a ship of yours can only move and fire; while your flagship is Silenced the fleet gives no orders.</summary>
@@ -550,7 +558,7 @@ namespace Silence.Core.Open
         {
             OpenShip best = null;
             long bestD = long.MaxValue;
-            foreach (var t in Ships)
+            foreach (var t in Ships.ToArray())
             {
                 if (!t.Alive || t.Side == src.Side || Aim(gun, src, OpenChoice.At(t.Id), out _) != null) continue;
                 long d = OpenMath.Dist(src.Pos, t.Pos);
@@ -563,7 +571,7 @@ namespace Silence.Core.Open
         public bool InSynapse(OpenShip ship)
         {
             if (ship == null || !ship.Alive) return false;
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
                 if (s.Alive && s.Side == ship.Side && s.SynapseReach > 0 && OpenMath.Dist(s.Pos, ship.Pos) <= s.SynapseReach) return true;
             return false;
         }
@@ -637,7 +645,7 @@ namespace Silence.Core.Open
         {
             int count = 0;
             OpenShip plain = null;
-            foreach (var o in Ships)
+            foreach (var o in Ships.ToArray())
             {
                 if (o.Name == ship.Name) { plain = o; count++; }
                 else if (o.Name.StartsWith(ship.Name + " ") && int.TryParse(o.Name.Substring(ship.Name.Length + 1), out _)) count++;
@@ -734,7 +742,7 @@ namespace Silence.Core.Open
         {
             if (Hangar >= 0) Hangar += HangarBonus;
             // a magazine: every missile and mine launcher aboard rests a turn less
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
                 if (s.Magazine)
                     foreach (var a in s.Abilities)
                         if (a.Cooldown > 0 && a.Weapon != null && (a.Weapon.Missile || a.Kind == OpenKind.Mine)) a.Cooldown--;
@@ -745,7 +753,7 @@ namespace Silence.Core.Open
 
         public IEnumerable<OpenShip> Live(OpenSide side)
         {
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
                 if (s.Alive && s.Side == side) yield return s;
         }
 
@@ -882,7 +890,7 @@ namespace Silence.Core.Open
             if (Math.Abs(at.X) + ship.Radius > HalfWidth || Math.Abs(at.Y) + ship.Radius > HalfHeight) return Stop.Edge;
             foreach (var r in Rocks)
                 if (OpenMath.Dist(at, r.Pos) < ship.Radius + r.Radius) return Stop.Wreck;
-            foreach (var o in Ships)
+            foreach (var o in Ships.ToArray())
                 if (o != ship && o.Alive && !Passes(ship, o) && OpenMath.Dist(at, o.Pos) < ship.Radius + o.Radius) return Stop.Ship;
             return Stop.None;
         }
@@ -893,7 +901,7 @@ namespace Silence.Core.Open
         /// <summary>Would the ship's base here overlap one it may pass but not end on?</summary>
         bool Crowded(OpenShip ship, Vec at, Vec[] moved)
         {
-            foreach (var o in Ships)
+            foreach (var o in Ships.ToArray())
                 if (o != ship && o.Alive && Passes(ship, o) && OpenMath.Dist(at, moved != null && o.Id < moved.Length ? moved[o.Id] : o.Pos) < ship.Radius + o.Radius) return true;
             return false;
         }
@@ -946,7 +954,7 @@ namespace Silence.Core.Open
         public int Ring(OpenShip ship)
         {
             int ring = MoveRange(ship);
-            foreach (var o in Ships)
+            foreach (var o in Ships.ToArray())
                 if (o.Alive && o.Side != ship.Side && o.Interdict > 0 && OpenMath.Dist(o.Pos, ship.Pos) - ship.Radius <= o.Interdict)
                     return ring <= OpenMath.Span ? ring : Math.Max(OpenMath.Span, ring - InterdictDrag);
             return ring;
@@ -1211,9 +1219,9 @@ namespace Silence.Core.Open
 
         OpenShip Flag()
         {
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
                 if (s.Alive && s.Side == OpenSide.Player && s.Flagship) return s;
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
                 if (s.Alive && s.Side == OpenSide.Player) return s;
             return null;
         }
@@ -1266,7 +1274,7 @@ namespace Silence.Core.Open
                     src.Hull = 0;
                     Destroy(src);
                     Burst(at, src.Id, reach, card.Amount, card.Name, "other", src, "detonate");
-                    foreach (var s in Ships)
+                    foreach (var s in Ships.ToArray())
                     {
                         if (!s.Alive || s.IsCraft || s == src || OpenMath.Dist(at, s.Pos) - s.Radius > reach) continue;
                         int stacks = Math.Max(0, fire - (s.Side == OpenSide.Player ? Perks.StatusWard : 0));
@@ -1283,7 +1291,7 @@ namespace Silence.Core.Open
                 {
                     // the song: every enemy ship within reach is Hushed and holds still through its next turn
                     int hushed = 0;
-                    foreach (var s in Ships)
+                    foreach (var s in Ships.ToArray())
                     {
                         if (!s.Alive || s.Side == src.Side || s.IsCraft || OpenMath.Dist(s.Pos, src.Pos) - s.Radius > card.Reach) continue;
                         s.Hushed = Math.Max(s.Hushed, card.Amount);
@@ -1335,7 +1343,7 @@ namespace Silence.Core.Open
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = src.Id, TargetId = -1, Text = "ON GUARD" });
                     break;
                 case OpenKind.Repair:
-                    foreach (var s in Ships)
+                    foreach (var s in Ships.ToArray())
                     {
                         if (!s.Alive || s.Side != src.Side || OpenMath.Dist(s.Pos, src.Pos) > card.Reach) continue;
                         s.Burning = 0; // repair crews put fires out
@@ -1359,7 +1367,7 @@ namespace Silence.Core.Open
                     break;
                 }
                 case OpenKind.HoldLine:
-                    foreach (var s in Ships)
+                    foreach (var s in Ships.ToArray())
                     {
                         if (!s.Alive || s.Side != OpenSide.Player) continue;
                         s.BraceArmor += card.Amount;
@@ -1395,7 +1403,7 @@ namespace Silence.Core.Open
         public void CheckGuards(OpenShip mover)
         {
             if (!mover.Alive || mover.Side != OpenSide.Enemy) return;
-            foreach (var g in Ships)
+            foreach (var g in Ships.ToArray())
             {
                 if (!g.Alive || !g.Guarding || g.Side == mover.Side) continue;
                 OpenCard best = null;
@@ -1433,7 +1441,7 @@ namespace Silence.Core.Open
             if (CheckOver()) return;
 
             // the enemy's turn: focus fire starts afresh, and your ships that moved their whole ring are harder to hit
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
             {
                 s.HitsTaken = 0;
                 if (s.Side == OpenSide.Player && !s.IsCraft) s.Evading = Momentum && s.MovedThisTurn > 0 && s.MovedThisTurn >= FullRing(s) - OpenMath.Span / 2 ? 1 + Perks.Evading : 0;
@@ -1476,7 +1484,7 @@ namespace Silence.Core.Open
             }
             // every enemy moves as your ships do, each to the spot it declared; then the fleet comes round to face; then your guards fire
             var facings = new List<(OpenShip Ship, int Heading)>();
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
                 if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft)
                 {
                     if (s.Hushed > 0 || s.StunnedThroughTurn >= Turn)
@@ -1494,7 +1502,7 @@ namespace Silence.Core.Open
                 }
             foreach (var (s, heading) in facings) SetHeading(s, heading);
             // parts ride with their core
-            foreach (var p in Ships)
+            foreach (var p in Ships.ToArray())
             {
                 var core = p.Alive && p.CoreId >= 0 ? Get(p.CoreId) : null;
                 if (core == null || !core.Alive) continue;
@@ -1503,7 +1511,7 @@ namespace Silence.Core.Open
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = p.Id, TargetId = -1, From = p.Pos, To = to, Path = new[] { p.Pos, to } });
                 p.Pos = to;
             }
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
             {
                 if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft) CheckGuards(s);
                 if (CheckOver()) return;
@@ -1596,12 +1604,12 @@ namespace Silence.Core.Open
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = 1, Text = "FERAL" });
             }
             if (CheckOver()) return; // a fire can take the flagship as the turn begins
-            foreach (var s in Ships) s.HitsTaken = 0;
+            foreach (var s in Ships.ToArray()) s.HitsTaken = 0;
             MarkedId = -1;
             Sortie = false;
             Log.Add(new OpenEvent { Kind = OpenEventKind.TurnStarted, Amount = Turn, ShipId = -1, TargetId = -1 });
             // every enemy declares what it will fire at, so you can see it coming
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
                 if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft)
                 {
                     OpenAi.Plan(this, s);
@@ -1617,7 +1625,7 @@ namespace Silence.Core.Open
         public int CraftOut(OpenSide side)
         {
             int n = 0;
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
                 if (s.Alive && s.IsCraft && s.Side == side) n++;
             return n;
         }
@@ -1629,7 +1637,7 @@ namespace Silence.Core.Open
             {
                 var at = OpenMath.Step(from.Pos, OpenMath.Norm(from.Heading + 90 + k * 45), from.Radius + template.Radius + 400);
                 bool clear = Math.Abs(at.X) < HalfWidth - template.Radius && Math.Abs(at.Y) < HalfHeight - template.Radius;
-                foreach (var o in Ships)
+                foreach (var o in Ships.ToArray())
                     if (o.Alive && OpenMath.Dist(o.Pos, at) < o.Radius + template.Radius + 200) clear = false;
                 foreach (var r in Rocks)
                     if (OpenMath.Dist(r.Pos, at) < r.Radius + template.Radius + 200) clear = false;
@@ -1686,7 +1694,7 @@ namespace Silence.Core.Open
         {
             OpenShip best = null;
             long bestScore = long.MaxValue;
-            foreach (var t in Ships)
+            foreach (var t in Ships.ToArray())
             {
                 if (!t.Alive || t.Side == c.Side || t.IsCraft) continue;
                 long score = OpenMath.Dist(c.Pos, t.Pos) - (c.Side == OpenSide.Enemy && t.Flagship ? 6000 : 0);
@@ -1722,7 +1730,7 @@ namespace Silence.Core.Open
             {
                 var c = Clouds[i];
                 if (c.Spores == 0 && c.Heat == 0) continue;
-                foreach (var s in Ships)
+                foreach (var s in Ships.ToArray())
                 {
                     if (!s.Alive || s.IsCraft || OpenMath.Dist(s.Pos, c.Pos) > c.Radius + s.Radius) continue;
                     if (c.Heat > 0)
@@ -1791,7 +1799,7 @@ namespace Silence.Core.Open
         /// </summary>
         void CheckHeat()
         {
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
             {
                 // a little over the cap costs nothing yet: only the strain does
                 if (!s.Alive || s.Side != OpenSide.Player || s.HeatCap <= 0 || s.Heat < s.HeatCap + StrainMargin) continue;
@@ -1806,7 +1814,7 @@ namespace Silence.Core.Open
         /// <summary>After the enemy has acted, a commander at or below its line breaks off and leaves the field.</summary>
         void BreakOff()
         {
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
             {
                 if (!s.Alive || s.FleesAtHull <= 0 || s.Hull > s.FleesAtHull) continue;
                 s.Escaped = true;
@@ -1940,7 +1948,7 @@ namespace Silence.Core.Open
                 {
                     OpenShip next = null;
                     int best = int.MaxValue;
-                    foreach (var o in Ships)
+                    foreach (var o in Ships.ToArray())
                     {
                         if (!o.Alive || o.Side == from.Side || done.Contains(o)) continue;
                         int d = OpenMath.Dist(last.Pos, o.Pos) - o.Radius - last.Radius;
@@ -1958,7 +1966,7 @@ namespace Silence.Core.Open
             }
             chaining = false;
             if (w.Splash > 0 && w.SplashBurn > 0)
-                foreach (var o in Ships)
+                foreach (var o in Ships.ToArray())
                 {
                     if (!o.Alive || o.IsCraft || (o != target && OpenMath.Dist(target.Pos, o.Pos) - o.Radius > w.Splash)) continue;
                     int stacks = Math.Max(0, w.SplashBurn - (o.Side == OpenSide.Player ? Perks.StatusWard : 0));
@@ -2028,7 +2036,7 @@ namespace Silence.Core.Open
             if (apart == 0) return null;
             OpenShip best = null;
             int bestDist = int.MaxValue;
-            foreach (var o in Ships)
+            foreach (var o in Ships.ToArray())
             {
                 if (!o.Alive || o == target || o.Side == from.Side) continue;
                 int d = OpenMath.Dist(target.Pos, o.Pos);
@@ -2080,7 +2088,7 @@ namespace Silence.Core.Open
             if (target.Reactive > 0 && !target.ReactiveUsed[arc] && damage > 0 && (weapon == null || !weapon.NoDamage)) damage -= target.Reactive;
             damage = Math.Max(0, damage);
             if (weapon != null && weapon.NoDamage) { r.Band = 0; r.Focus = 0; return r; }
-            if (target.GapArc >= 0 && arc != target.GapArc) { r.Deflected = true; return r; } // the ring is closed on this side
+            if ((target.GapArc >= 0 && arc != target.GapArc) || Bosses.Covered(this, target, arc)) { r.Deflected = true; return r; } // the ring is closed on this side
             if (weapon != null && weapon.Type == OpenDamage.Ion)
             {
                 r.Absorbed = Math.Min(target.ShieldArcs[arc], damage * 2);
@@ -2113,6 +2121,8 @@ namespace Silence.Core.Open
             var arc = OpenMath.ArcOf(target.Pos, target.Heading, fromPos);
             var r = Resolve(fromPos, Get(fromId), damage, target, source, pastShields, weapon);
             int absorbed = r.Absorbed, armored = r.Armored, hull = r.Hull;
+            if (Bosses.Gavel(this, Get(fromId), target)) absorbed = armored = hull = 0;
+            hull = Bosses.Share(this, target, hull);
             target.ShieldArcs[(int)arc] -= absorbed;
             target.Hull -= hull;
             target.Ablative = Math.Max(0, target.Ablative - hull);
@@ -2130,6 +2140,7 @@ namespace Silence.Core.Open
                 Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile, Band = r.Band, Focus = r.Focus,
                 Type = weapon != null ? weapon.Type : OpenDamage.Kinetic, Style = missile ? StyleOf(weapon) : weapon?.Family, Chain = chaining && !missile, Deflected = r.Deflected,
             });
+            Bosses.Struck(this, Get(fromId), target, weapon, hull + absorbed);
             if (target.Alive && weapon != null && weapon.Snare && !target.IsCraft) Snare(target);
             if (target.Alive && weapon != null && weapon.Stacks > 0)
             {
@@ -2307,7 +2318,7 @@ namespace Silence.Core.Open
         /// </summary>
         void FlyMissiles(OpenSide side)
         {
-            foreach (var s in Ships) if (s.Side != side) s.PointDefenceUsed = false;
+            foreach (var s in Ships.ToArray()) if (s.Side != side) s.PointDefenceUsed = false;
             foreach (var m in Missiles.ToArray())
             {
                 if (!m.Alive || m.Side != side || m.Mine) continue;
@@ -2332,7 +2343,7 @@ namespace Silence.Core.Open
                 {
                     // a seeker whose target is gone takes the nearest enemy ship left
                     t = null;
-                    foreach (var s in Ships)
+                    foreach (var s in Ships.ToArray())
                         if (s.Alive && s.Side != m.Side && !s.IsCraft && (t == null || OpenMath.Dist(m.Pos, s.Pos) < OpenMath.Dist(m.Pos, t.Pos))) t = s;
                     if (t != null)
                     {
@@ -2368,7 +2379,7 @@ namespace Silence.Core.Open
                 m.Pos = end;
                 if (Hunt(m)) continue;
                 OpenShip gunner = null;
-                foreach (var s in Ships)
+                foreach (var s in Ships.ToArray())
                     if (s.Alive && s.Side != m.Side && s.PointDefence > 0 && !s.PointDefenceUsed && OpenMath.Dist(s.Pos, end) - s.Radius <= s.PointDefence) { gunner = s; break; }
                 if (gunner != null)
                 {
@@ -2444,7 +2455,7 @@ namespace Silence.Core.Open
             {
                 // Contagion Logic: what it carried passes to the nearest of its fleet within 4 spans
                 OpenShip heir = null;
-                foreach (var o in Ships)
+                foreach (var o in Ships.ToArray())
                     if (o != ship && o.Alive && !o.IsCraft && o.Side == OpenSide.Enemy && OpenMath.Dist(o.Pos, ship.Pos) - o.Radius - ship.Radius <= 4 * OpenMath.Span
                         && (heir == null || OpenMath.Dist(o.Pos, ship.Pos) < OpenMath.Dist(heir.Pos, ship.Pos))) heir = o;
                 if (heir != null)
@@ -2459,7 +2470,7 @@ namespace Silence.Core.Open
             // A ship's abilities go with it; fleet orders belong to the fleet and stay.
             ship.Guarding = false;
             if (ship.Side == OpenSide.Enemy && !ship.IsCraft && ship.Burning > 0 && Perks.BurnSpread > 0)
-                foreach (var o in Ships)
+                foreach (var o in Ships.ToArray())
                 {
                     // a burning wreck sets fire to its neighbours
                     if (o == ship || !o.Alive || o.IsCraft || o.Side != OpenSide.Enemy) continue;
@@ -2474,7 +2485,7 @@ namespace Silence.Core.Open
             if (Outcome != OpenOutcome.Ongoing) return true;
             Bosses.CheckPhase(this);
             bool player = false, enemy = false;
-            foreach (var s in Ships)
+            foreach (var s in Ships.ToArray())
             {
                 if (!s.Alive || s.IsCraft) continue;
                 if (s.Side == OpenSide.Player) player = true;

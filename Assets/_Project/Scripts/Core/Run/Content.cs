@@ -44,6 +44,8 @@ namespace Silence.Core.Run
         public string Trophy = "";
         /// <summary>For a boss that holds the last gate: how the run ends, in place of the sector's own endings.</summary>
         public string WinAhead = "", WinBehind = "";
+        /// <summary>A gate fight that leads straight into another (the Last Door into the Silence): that fight's id.</summary>
+        public string Then = "";
     }
 
     public enum OutcomeKind
@@ -299,6 +301,8 @@ namespace Silence.Core.Run
         /// <summary>How many sectors a run crosses. Past the first, enemy capital ships have SectorHullPercent more hull
         /// per sector and every enemy attack outside a gate fight deals SectorDamage more.</summary>
         public int Sectors = 1, SectorHullPercent = 25, SectorDamage = 1;
+        /// <summary>From the third sector on, fights borrowed from the second are this much tougher for each sector past it.</summary>
+        public int DeepHullPercent, DeepDamage;
         /// <summary>Runs on the open field (<see cref="FieldBattle"/>): enemy gun damage and hull, in percent of what the
         /// hex unit converts to.</summary>
         public int FieldEnemyDamagePercent = 100, FieldEnemyHullPercent = 100;

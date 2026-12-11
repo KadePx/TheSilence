@@ -782,7 +782,7 @@ namespace Silence.Tests
             foreach (string id in ContentLoader.Factions)
             {
                 var f = ContentLoader.Load(id);
-                Assert.AreEqual(2, f.Config.Sectors, id);
+                Assert.AreEqual(4, f.Config.Sectors, id);
                 var info = f.Faction.SectorInfo(2);
                 foreach (string text in new[] { info.Name, info.MapArt, info.BattleArt, info.BossName, info.BossHail, info.Arrival, info.WinAhead, info.WinBehind, info.Outpaced })
                     Assert.IsNotEmpty(text, id);

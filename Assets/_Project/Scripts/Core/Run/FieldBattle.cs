@@ -132,6 +132,8 @@ namespace Silence.Core.Run
             bool nemesisFight = enc.Id == RunRules.NemesisEncounterId;
             string commanderShip = nemesisFight ? c.Nemesis(nem.Id).Ship : null;
             int deeper = Math.Max(0, r.Sector - 1);
+            // a fight borrowed from the second sector by a later one is tougher for each sector past it
+            int past = enc.Tier != 3 && enc.Sector == 2 ? Math.Max(0, r.Sector - 2) : 0;
             // what the hail said: an Edict or a taunt hits harder, a boarded relay leaves the escorts idle, fire gives command
             int hailDamage = !nemesisFight ? 0 : r.PendingHail == "edict" ? cfg.HailEdictDamage : r.PendingHail == "taunt" ? cfg.HailTauntDamage : 0;
             if (nemesisFight && r.PendingHail == "fire") b.FirstTurnCommand++;
@@ -139,7 +141,7 @@ namespace Silence.Core.Run
             {
                 var spec = UnitLibrary.Get(u.Unit);
                 bool commander = u.Unit == commanderShip;
-                if (enc.Tier != 3 && !commander && spec.Kind == UnitKind.Capital) spec.Hull += spec.Hull * deeper * cfg.SectorHullPercent / 100;
+                if (enc.Tier != 3 && !commander && spec.Kind == UnitKind.Capital) spec.Hull += spec.Hull * deeper * cfg.SectorHullPercent / 100 + spec.Hull * past * cfg.DeepHullPercent / 100;
                 if (commander)
                 {
                     spec.Hull += (nem.Rank - 1) * cfg.NemesisRankHull;
@@ -149,7 +151,7 @@ namespace Silence.Core.Run
                 s.IsCommander = commander;
                 // the run's tuning for the field, and the sector's harder hits outside gate fights
                 s.MaxHull = s.Hull = Math.Max(1, s.Hull * hullPercent / 100);
-                int bonus = (enc.Tier != 3 ? deeper * cfg.SectorDamage : 0) + hailDamage;
+                int bonus = (enc.Tier != 3 ? deeper * cfg.SectorDamage : 0) + past * cfg.DeepDamage + hailDamage;
                 foreach (var w in s.Weapons) w.Damage = Math.Max(1, w.Damage * damagePercent / 100 + bonus);
                 if (!commander && !s.IsCraft && FleetLog.HasRare(s.Art) && rare.NextInt(100) < cfg.FieldRarePercent)
                     FleetLog.MakeRare(s, 3 * damagePercent / 100 + bonus);
@@ -166,7 +168,12 @@ namespace Silence.Core.Run
             }
 
             // ---- a boss of its own joins its escorts; it takes the place of the lead ship's extras below
-            if (enc.Boss != "" && Bosses.Known(enc.Boss)) Bosses.Build(b, enc.Boss, cfg.FieldEnemyHullPercent, cfg.FieldEnemyDamagePercent);
+            if (enc.Boss != "" && Bosses.Known(enc.Boss))
+            {
+                Bosses.Build(b, enc.Boss, hullPercent, damagePercent);
+                // reach the Silence first and it is still waking: its Eyes never open
+                b.Boss.Waking = enc.Boss == "silence" && !RunRules.ConcordAhead(r);
+            }
 
             // ---- an elite, a gate fight or a nemesis: the lead ship carries its fleet's signature weapon
             var signature = b.Boss != null ? null : Signature(FleetOf(c, enc, r.Faction), enc.Tier, nemesisFight);
@@ -228,6 +235,17 @@ namespace Silence.Core.Run
             int wrecks = enc.Terrain.Count(t => !t.asteroid) + enc.ScatterDebris + (hazard == "asteroid_field" ? 2 : 0);
             OpenContent.Scatter(b, seed, Math.Min(8, wrecks + 1), Math.Min(20, rocks + 8));
             if (hazard == "nebula") Clouds(b, seed);
+            if (perks.Has("quarry_key") && mine.Count > 0)
+            {
+                // Quarry Key: the two rocks nearest your flagship are cleared before the fight
+                for (int k = 0; k < 2 && b.Rocks.Count > 0; k++)
+                {
+                    int nearest = 0;
+                    for (int i = 1; i < b.Rocks.Count; i++)
+                        if (OpenMath.Dist(b.Rocks[i].Pos, mine[0].Pos) < OpenMath.Dist(b.Rocks[nearest].Pos, mine[0].Pos)) nearest = i;
+                    b.Rocks.RemoveAt(nearest);
+                }
+            }
 
             // ---- what each ship can do: the weapons and systems fitted to its hardpoints, its hull's manoeuvres, and
             // every hull can burn, brace and guard. Orders in the deck go to the fleet.

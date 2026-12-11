@@ -65,7 +65,7 @@ namespace Silence.Data
             public int withdrawalDelay, longBattleTurns, longBattleDelay, shipyardDelayPerPurchase;
             public int flagshipRebuildOrdinals, flagshipRebuildMaxHullLoss;
             public int jumpLanes, jumpHullCost, mineLead, mineDamage, nemesisSlow, nemesisDodgeDelay, nemesisFleePercent, nemesisRankHull;
-            public int hailEdictDamage, hailEdictScrapPercent, hailBoardTurns, sabotageCost, sabotageAmount, healOfficerCost, hazardChance, hazardScrapPercent, eventsPerSector, edictPenaltyOrdinals, sectors, sectorHullPercent, sectorDamage, sectorRepairPercent, fieldEnemyDamagePercent, fieldEnemyHullPercent, chorusEnemyDamagePercent, chorusEnemyHullPercent, fieldRarePercent, rareBounty;
+            public int hailEdictDamage, hailEdictScrapPercent, hailBoardTurns, sabotageCost, sabotageAmount, healOfficerCost, hazardChance, hazardScrapPercent, eventsPerSector, edictPenaltyOrdinals, sectors, sectorHullPercent, sectorDamage, deepHullPercent, deepDamage, sectorRepairPercent, fieldEnemyDamagePercent, fieldEnemyHullPercent, chorusEnemyDamagePercent, chorusEnemyHullPercent, fieldRarePercent, rareBounty;
             public string[] slots;
             public string[] starterModules;
             public int[] fleetCaps;
@@ -188,6 +188,7 @@ namespace Silence.Data
                 SabotageCost = c.sabotageCost, SabotageAmount = c.sabotageAmount, HealOfficerCost = c.healOfficerCost > 0 ? c.healOfficerCost : 15,
                 HazardChance = c.hazardChance, HazardScrapPercent = c.hazardScrapPercent > 0 ? c.hazardScrapPercent : 130, EventsPerSector = c.eventsPerSector, EdictPenaltyOrdinals = c.edictPenaltyOrdinals > 0 ? c.edictPenaltyOrdinals : 4,
                 Sectors = Math.Max(1, c.sectors), SectorHullPercent = c.sectorHullPercent, SectorDamage = c.sectorDamage,
+                DeepHullPercent = c.deepHullPercent, DeepDamage = c.deepDamage,
                 FieldEnemyDamagePercent = c.fieldEnemyDamagePercent > 0 ? c.fieldEnemyDamagePercent : 100,
                 FieldEnemyHullPercent = c.fieldEnemyHullPercent > 0 ? c.fieldEnemyHullPercent : 100,
                 ChorusEnemyDamagePercent = c.chorusEnemyDamagePercent,
@@ -232,7 +233,7 @@ namespace Silence.Data
         class EncounterDto
         {
             public string id, name, intro, aftermath, taunt, speaker;
-            public string boss, bossName, bossShip, bossPortrait, bossHail, trophy, winAhead, winBehind;
+            public string boss, bossName, bossShip, bossPortrait, bossHail, trophy, winAhead, winBehind, then;
             public int sector;
             public int tier, scrap, turnLimit, scatterAsteroids, scatterDebris;
             public UnitDto[] units;
@@ -257,7 +258,7 @@ namespace Silence.Data
                     Id = e.id, Name = e.name, Intro = e.intro ?? "", Taunt = e.taunt ?? "", Speaker = e.speaker ?? "", Aftermath = e.aftermath ?? "", Sector = e.sector, Tier = e.tier, Scrap = e.scrap, TurnLimit = e.turnLimit,
                     ScatterAsteroids = e.scatterAsteroids, ScatterDebris = e.scatterDebris,
                     Boss = e.boss ?? "", BossName = e.bossName ?? "", BossShip = e.bossShip ?? "", BossPortrait = e.bossPortrait ?? "", BossHail = e.bossHail ?? "",
-                    Trophy = e.trophy ?? "", WinAhead = e.winAhead ?? "", WinBehind = e.winBehind ?? "",
+                    Trophy = e.trophy ?? "", WinAhead = e.winAhead ?? "", WinBehind = e.winBehind ?? "", Then = e.then ?? "",
                 };
                 foreach (var u in e.units ?? new UnitDto[0]) def.Units.Add(Unit(u));
                 foreach (var u in e.reinforcements ?? new UnitDto[0]) def.Reinforcements.Add(Unit(u));

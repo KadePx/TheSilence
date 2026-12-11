@@ -1200,6 +1200,218 @@
    "trophy": "cranes_tally",
    "winAhead": "Gallows Reach broke along its welds into the ships it was made of. The Moot's ledgers list you now under losses. Beyond the gate the broadcast is waiting, and you are the first to hear it.",
    "winBehind": "Gallows Reach broke along its welds into the ships it was made of. But the gate stood open when you reached it: another fleet went through while the Matron was pricing you."
+  },
+  {
+   "id": "parhelion",
+   "name": "Parhelion",
+   "tier": 3,
+   "sector": 2,
+   "scrap": 0,
+   "turnLimit": 50,
+   "intro": "A mirror the size of a cruiser, with two Shards. Lance hits on any of them bounce half their damage to the nearest other ship, which can be yours. Every second round it builds a Shard from a rock.",
+   "units": [
+    {
+     "unit": "frigate",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "skiff",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 6,
+   "scatterDebris": 1,
+   "reinforcements": [],
+   "speaker": "Parhelion",
+   "taunt": "Stand down. Stand down. Stand down.",
+   "boss": "parhelion",
+   "bossName": "Parhelion",
+   "bossShip": "The Mirrorwork - Parhelion",
+   "bossPortrait": "",
+   "bossHail": "\"...holds this gate. Stand down and be counted.\"\n\nIt is your own hail, a second late and slightly wrong. Then it comes again, from six places at once.",
+   "trophy": "sundog_prism",
+   "winAhead": "The last mirror went dark and the gate behind it was simply a gate. Whatever built Parhelion built it to make more of itself, and it had been at it for a very long time. The way on is open, and no one else has taken it.",
+   "winBehind": "The last mirror went dark and the gate behind it was simply a gate. But it was already open: another fleet went through while the mirrors kept this one busy."
+  },
+  {
+   "id": "assembly",
+   "name": "The Assembly",
+   "tier": 3,
+   "sector": 3,
+   "scrap": 0,
+   "turnLimit": 50,
+   "intro": "Seven hulls lashed round a drum hall. Each round its sections vote: Broadside, Shelter or Launch, and the ring shows the count. Kill a section to swing the vote. Kill the Hall and the rest surrender.",
+   "units": [
+    {
+     "unit": "frigate",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "skiff",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 1,
+   "reinforcements": [],
+   "speaker": "Speaker Halloran Vey, the Assembly",
+   "taunt": "The ayes have it. They usually do.",
+   "boss": "assembly",
+   "bossName": "Speaker Halloran Vey",
+   "bossShip": "Concord - The Assembly",
+   "bossPortrait": "",
+   "bossHail": "\"The Assembly recognises the vessel off our bow. The motion before the house is whether to destroy it.\"\n\n\"Speaker Vey, in the chair. We will take the vote now. We take it every turn.\"",
+   "trophy": "speakers_gavel",
+   "winAhead": "The flagship is gone and the last charted gate stands open. Nothing is ahead now but the Approach, and no other fleet has reached it.",
+   "winBehind": "The flagship is gone and the last charted gate stands open. Another fleet's drive trails already lead through it, into the Approach."
+  },
+  {
+   "id": "anthem",
+   "name": "The Anthem",
+   "tier": 3,
+   "sector": 3,
+   "scrap": 0,
+   "turnLimit": 50,
+   "intro": "The Chorus at its loudest, with Choristers and a Brood Cantor in its synapse. Half of every hit on a Chorus ship inside its ring lands on the Anthem instead. Every third round its Song Silences ships within 8 spans.",
+   "units": [
+    {
+     "unit": "cho_foe_chorister",
+     "col": 7,
+     "row": 2,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_chorister",
+     "col": 7,
+     "row": 4,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "cho_foe_brood",
+     "col": 8,
+     "row": 5,
+     "speed": 1,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 1,
+   "reinforcements": [],
+   "speaker": "The Anthem",
+   "taunt": "We heard it first. We will answer it alone.",
+   "boss": "anthem",
+   "bossName": "The Anthem",
+   "bossShip": "The Chorus - The Anthem",
+   "bossPortrait": "",
+   "bossHail": "There is no hail. Every receiver in the fleet rings at once, on one note, and the note has a shape.\n\nIt is saying that it heard the voice first, and that it does not intend to share.",
+   "trophy": "anthem_shard",
+   "winAhead": "The flagship is gone and the last charted gate stands open. Nothing is ahead now but the Approach, and no other fleet has reached it.",
+   "winBehind": "The flagship is gone and the last charted gate stands open. Another fleet's drive trails already lead through it, into the Approach."
+  },
+  {
+   "id": "quarry",
+   "name": "The Quarry Engine",
+   "tier": 2,
+   "sector": 3,
+   "scrap": 70,
+   "turnLimit": 50,
+   "intro": "A mining machine older than any fleet, still cutting. Each of its two arms picks up a rock every round and throws it where its ring shows. Kill the arms, or keep out of the rings.",
+   "units": [
+    {
+     "unit": "frigate",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "skiff",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [],
+   "scatterAsteroids": 8,
+   "scatterDebris": 1,
+   "reinforcements": [],
+   "speaker": "The Quarry Engine",
+   "taunt": "It does not answer. It is working.",
+   "boss": "quarry",
+   "bossName": "The Quarry Engine",
+   "bossShip": "Antecessor - The Quarry Engine",
+   "bossPortrait": "",
+   "bossHail": "",
+   "trophy": "quarry_key",
+   "winAhead": "",
+   "winBehind": ""
+  },
+  {
+   "id": "last_door",
+   "name": "The Last Door",
+   "tier": 3,
+   "sector": 4,
+   "scrap": 0,
+   "turnLimit": 50,
+   "intro": "A ring of black slabs round a dark core. Dormant until it is shot at, or the third round. The core takes hits only on the side with no slab, and the ring turns a place each round.",
+   "units": [],
+   "terrain": [],
+   "scatterAsteroids": 3,
+   "scatterDebris": 0,
+   "reinforcements": [],
+   "speaker": "The Last Door",
+   "taunt": "It has not noticed the fleet yet.",
+   "boss": "last_door",
+   "bossName": "The Last Door",
+   "bossShip": "Antecessor - The Last Door",
+   "bossPortrait": "",
+   "bossHail": "There is no hail. There is a ring of slabs, each the size of a frigate, turning very slowly round something that gives back no light.\n\nIt was not built to keep anyone out.",
+   "trophy": "",
+   "winAhead": "",
+   "winBehind": "",
+   "then": "silence"
+  },
+  {
+   "id": "silence",
+   "name": "The Silence",
+   "tier": 3,
+   "sector": 4,
+   "scrap": 0,
+   "turnLimit": 50,
+   "intro": "It is not a ship. Its Echoes are your own ships at half hull, with your guns. Its Hands fire lances; its Eyes paint Silence fields; at a third of its hull the Mouth opens and unmakes your orders. Destroy the Mouth.",
+   "units": [],
+   "terrain": [],
+   "scatterAsteroids": 2,
+   "scatterDebris": 0,
+   "reinforcements": [],
+   "speaker": "The Silence",
+   "taunt": "Nothing. On every band, nothing at all.",
+   "boss": "silence",
+   "bossName": "The Silence",
+   "bossShip": "",
+   "bossPortrait": "",
+   "bossHail": "The broadcast stops.\n\nFor the first time in the whole voyage there is nothing on any band at all. Then the ships ahead turn, and they are yours.",
+   "trophy": "",
+   "winAhead": "The Mouth closes and does not open again. The stars come back one at a time, as if someone were lighting them. It was never a weapon. It was what killed the people who built the Door, and it had been calling for more. The fleet that reached it first is the fleet that ended it, and the broadcast has stopped.",
+   "winBehind": "The Mouth closes and does not open again. Another fleet reached it first, and most of that fleet is part of the dark now. The stars come back one at a time. The broadcast has stopped, and somebody will have to explain what it was."
   }
  ]
 }

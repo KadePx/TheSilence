@@ -53,7 +53,7 @@ namespace Silence.Core.Open
                 if (!w.Missile) continue;
                 OpenShip pick = null;
                 int bestDist = int.MaxValue;
-                foreach (var t in b.Ships)
+                foreach (var t in b.Ships.ToArray())
                 {
                     if (!t.Alive || t.Side == ship.Side || b.Check(ship, w, t) != Shot.Clear) continue;
                     int d = OpenMath.Dist(ship.Pos, t.Pos) - (t.Flagship ? 100000 : 0);
@@ -112,14 +112,14 @@ namespace Silence.Core.Open
             foreach (var w in ship.Weapons)
             {
                 if (w.Missile) continue;
-                foreach (var t in b.Ships)
+                foreach (var t in b.Ships.ToArray())
                     if (t.Alive && t.Side != ship.Side && !t.IsCraft && b.Check(at, heading, w, t, -OpenBattle.Jam(ship)) == Shot.Clear) { shots += 600 + w.Damage * 10; break; }
             }
             if (shots > 0) score += shots;
             else if (b.Clear(at, target.Pos)) score += 200;
             // a choir keeps round its Cantor when that costs it no gun
             if (ship.SynapseReach == 0)
-                foreach (var o in b.Ships)
+                foreach (var o in b.Ships.ToArray())
                     if (o.Alive && o.Side == ship.Side && o.SynapseReach > 0 && OpenMath.Dist(o.Pos, at) <= o.SynapseReach) { score += 150; break; }
             return score;
         }
@@ -195,7 +195,7 @@ namespace Silence.Core.Open
         {
             OpenShip prey = null;
             long near = long.MaxValue;
-            foreach (var t in b.Ships)
+            foreach (var t in b.Ships.ToArray())
             {
                 if (!t.Alive || t.Side == ship.Side) continue;
                 long d = OpenMath.Dist(ship.Pos, t.Pos);
@@ -213,7 +213,7 @@ namespace Silence.Core.Open
             OpenShip bestTarget = null;
             int bestScore = -1;
             foreach (var w in ship.Weapons)
-                foreach (var t in b.Ships)
+                foreach (var t in b.Ships.ToArray())
                 {
                     if (w.Missile || w.Disabled > 0 || !t.Alive || t.Side == ship.Side || (only >= 0 && t.Id != only) || b.Check(ship, w, t) != Shot.Clear) continue;
                     // by the rules' own sum (band, focus fire, armor), and what the shot would leave behind: a fire where
@@ -240,7 +240,7 @@ namespace Silence.Core.Open
         {
             OpenShip best = null;
             int bestDist = int.MaxValue;
-            foreach (var t in b.Ships)
+            foreach (var t in b.Ships.ToArray())
             {
                 if (!t.Alive || t.Side == ship.Side || t.IsCraft) continue;
                 int d = OpenMath.Dist(ship.Pos, t.Pos);
@@ -282,7 +282,7 @@ namespace Silence.Core.Open
     {
         public static void PlayTurn(OpenBattle b)
         {
-            foreach (var s in b.Ships)
+            foreach (var s in b.Ships.ToArray())
                 if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
             for (int guard = 0; guard < 10 && b.Outcome == OpenOutcome.Ongoing; guard++)
                 if (!PlayOrder(b)) break;
@@ -290,7 +290,7 @@ namespace Silence.Core.Open
                 for (int guard = 0; guard < 10 && s.Alive && s.Side == OpenSide.Player && b.Outcome == OpenOutcome.Ongoing; guard++)
                     if (!UseOne(b, s)) break;
             // A Burn leaves more to move, and a turn ability more to turn: move and face again from where they are now.
-            foreach (var s in b.Ships)
+            foreach (var s in b.Ships.ToArray())
                 if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft && b.Outcome == OpenOutcome.Ongoing) Steer(b, s);
             b.EndTurn();
         }
@@ -357,11 +357,11 @@ namespace Silence.Core.Open
                         // the enemy most of the fleet can hit this turn
                         OpenShip pick = null;
                         int most = 1;
-                        foreach (var t in b.Ships)
+                        foreach (var t in b.Ships.ToArray())
                         {
                             if (!t.Alive || t.Side != OpenSide.Enemy) continue;
                             int n = 0;
-                            foreach (var s in b.Ships)
+                            foreach (var s in b.Ships.ToArray())
                                 if (s.Alive && s.Side == OpenSide.Player && CanHit(b, s, t)) n++;
                             if (n <= most) continue;
                             most = n;
@@ -373,7 +373,7 @@ namespace Silence.Core.Open
                     case OpenKind.HoldLine:
                     {
                         int close = 0;
-                        foreach (var s in b.Ships)
+                        foreach (var s in b.Ships.ToArray())
                         {
                             if (!s.Alive || s.Side != OpenSide.Player) continue;
                             var near = OpenAi.Nearest(b, s);
@@ -387,16 +387,16 @@ namespace Silence.Core.Open
                         break;
                     case OpenKind.Rally:
                     case OpenKind.Overcharge:
-                        foreach (var s in b.Ships)
+                        foreach (var s in b.Ships.ToArray())
                         {
                             if (!s.Alive || s.Side != OpenSide.Player) continue;
-                            foreach (var t in b.Ships)
+                            foreach (var t in b.Ships.ToArray())
                                 if (t.Alive && t.Side == OpenSide.Enemy && CanHit(b, s, t))
                                     return b.Play(c.Id, OpenChoice.At(s.Id)) == null;
                         }
                         break;
                     case OpenKind.Burn:
-                        foreach (var s in b.Ships)
+                        foreach (var s in b.Ships.ToArray())
                         {
                             if (!s.Alive || s.Side != OpenSide.Player || s.Flagship) continue;
                             var near = OpenAi.Nearest(b, s);
@@ -434,7 +434,7 @@ namespace Silence.Core.Open
             {
                 if (a.Kind != OpenKind.Fire || b.WhyNot(s, a) != null || s.Heat + a.Heat > s.HeatCap) continue; // never past the heat cap
                 var only = s.Feral && a.Target == OpenTarget.Enemy ? b.FeralTarget(s, a) : null; // a Feral gun takes the nearest
-                foreach (var t in b.Ships)
+                foreach (var t in b.Ships.ToArray())
                 {
                     if (!t.Alive || t.Side == s.Side || b.CheckNow(s, a.Weapon, t) != Shot.Clear) continue;
                     if (s.Feral && t != only) continue;
@@ -463,13 +463,13 @@ namespace Silence.Core.Open
                         bool worth = false;
                         foreach (var m in b.Missiles)
                             if (m.Alive && m.Side != s.Side && OpenMath.Dist(m.Pos, s.Pos) <= a.Reach) worth = true;
-                        foreach (var o in b.Ships)
+                        foreach (var o in b.Ships.ToArray())
                             if (o.Alive && o.IsCraft && o.Side != s.Side && OpenMath.Dist(o.Pos, s.Pos) - o.Radius <= a.Reach) worth = true;
                         if (worth) return b.Use(s.Id, a, OpenChoice.None) == null;
                         break;
                     case OpenKind.Repair:
                         int hurt = 0;
-                        foreach (var o in b.Ships)
+                        foreach (var o in b.Ships.ToArray())
                             if (o.Alive && o.Side == s.Side && OpenMath.Dist(o.Pos, s.Pos) <= a.Reach) hurt += o.MaxHull - o.Hull;
                         if (hurt >= 6) return b.Use(s.Id, a, OpenChoice.None) == null;
                         break;
@@ -493,7 +493,7 @@ namespace Silence.Core.Open
             foreach (var c in src.Abilities)
             {
                 if (c.Kind != OpenKind.Fire || c.Weapon.Missile) continue; // missiles fly from any heading
-                foreach (var t in b.Ships)
+                foreach (var t in b.Ships.ToArray())
                     if (t.Alive && t.Side != src.Side && b.Check(at, heading, c.Weapon, t, -OpenBattle.Jam(src)) == Shot.Clear) { n++; break; }
             }
             return n;
