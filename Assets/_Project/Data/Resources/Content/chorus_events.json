@@ -471,6 +471,92 @@
    "speaker": "The Cantor",
    "portrait": "",
    "greeting": "A Chorister alone. Feral. Snapping at itself."
+  },
+  {
+   "id": "relic_site_crown",
+   "title": "Relic Site: The Blank Reach",
+   "art": "event_marker",
+   "body": "A place the charts leave blank. Nothing here reflects light, and two things are waiting in it that were not made by anyone.\n\nEach is strong. Each takes something back. You may take one, or neither.",
+   "choices": [
+    {
+     "label": "Take Hollow Crown.",
+     "tag": "Cursed relic",
+     "result": "It is aboard. Your flagship has 1 more action each turn. Each time you enter a new sector it loses 4 max hull for good.",
+     "outcomes": [
+      {
+       "kind": "GainRelic",
+       "amount": 0,
+       "id": "hollow_crown",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Take The Quiet Engine.",
+     "tag": "Cursed relic",
+     "result": "It is aboard. Your ships gain no Heat from their abilities. Your shields regenerate 1 less on every arc.",
+     "outcomes": [
+      {
+       "kind": "GainRelic",
+       "amount": 0,
+       "id": "quiet_engine",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Leave both where they are.",
+     "tag": "No effect",
+     "result": "The fleet goes round. Nobody looks back at it, and everybody wants to.",
+     "outcomes": []
+    }
+   ],
+   "speaker": "Sensors",
+   "portrait": "",
+   "greeting": "There is something here. The instruments agree on that and on nothing else."
+  },
+  {
+   "id": "relic_site_light",
+   "title": "Relic Site: The Unlit Shoal",
+   "art": "event_marker",
+   "body": "A place the charts leave blank. Nothing here reflects light, and two things are waiting in it that were not made by anyone.\n\nEach is strong. Each takes something back. You may take one, or neither.",
+   "choices": [
+    {
+     "label": "Take Unwritten Order.",
+     "tag": "Cursed relic",
+     "result": "It is aboard. 2 more command every turn. Each turn one of your orders, picked at random, cannot be given.",
+     "outcomes": [
+      {
+       "kind": "GainRelic",
+       "amount": 0,
+       "id": "unwritten_order",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Take Last Light.",
+     "tag": "Cursed relic",
+     "result": "It is aboard. Once per fight, a hit that would destroy your flagship leaves it at 1 hull. Every other ship of yours fights with 25% less max hull.",
+     "outcomes": [
+      {
+       "kind": "GainRelic",
+       "amount": 0,
+       "id": "last_light",
+       "ship": 0
+      }
+     ]
+    },
+    {
+     "label": "Leave both where they are.",
+     "tag": "No effect",
+     "result": "The fleet goes round. Nobody looks back at it, and everybody wants to.",
+     "outcomes": []
+    }
+   ],
+   "speaker": "Sensors",
+   "portrait": "",
+   "greeting": "There is something here. The instruments agree on that and on nothing else."
   }
  ]
 }

@@ -99,7 +99,7 @@ namespace Silence.Core.Run
                 if (i == RunRules.FlagshipIndex)
                 {
                     s.Flagship = true;
-                    s.MaxAP = 3;
+                    s.MaxAP = 3 + (perks.Has("hollow_crown") ? 1 : 0); // the Hollow Crown: an action more
                     s.HeatCap = cfg.FlagshipBaseHeatCap;
                     foreach (string id in r.Modules)
                     {
@@ -114,6 +114,12 @@ namespace Silence.Core.Run
                     s.MaxSpeed = Math.Max(2, s.MaxSpeed);
                     s.Shields = s.MaxShields;
                     s.SynapseReach = cfg.SynapseReach * OpenMath.Span;
+                }
+                // Last Light's cost: every ship but the flagship fights with a quarter less hull
+                if (i != RunRules.FlagshipIndex && perks.Has("last_light"))
+                {
+                    s.MaxHull = Math.Max(1, s.MaxHull * 75 / 100);
+                    s.Hull = Math.Min(s.Hull, s.MaxHull);
                 }
                 // a veteran's perks, and the repair relics
                 Veterancy.Apply(s, ship);
@@ -304,6 +310,26 @@ namespace Silence.Core.Run
                 if (order != null) Gain(order);
             }
             foreach (var o in orders) b.AddOrder(o);
+            if (perks.Has("second_shadow") && mine.Count > 0)
+            {
+                // Second Shadow: an Echo of your flagship fights on your side, with its guns and half its hull. It is not
+                // one of the run's ships (no slot), so nothing of it is carried home.
+                var flag = mine[0];
+                var shadow = new OpenShip
+                {
+                    Name = "Shadow of " + flag.Name, Art = flag.Art, Side = OpenSide.Player, Echo = true, Slot = -1, MaxAP = 2,
+                    Hull = Math.Max(1, flag.MaxHull / 2), MaxHull = Math.Max(1, flag.MaxHull / 2), MaxSpeed = flag.MaxSpeed, Agility = flag.Agility,
+                    Radius = flag.Radius, HeatCap = flag.HeatCap, Vent = flag.Vent,
+                };
+                var at = Place(b, shadow, flag.Pos.X - 3500, flag.Pos.Y + 4500);
+                b.Add(shadow, Math.Min(at.X, flag.Pos.X), at.Y, 0, 2);
+                foreach (var a in flag.Abilities)
+                {
+                    if (a.Kind != OpenKind.Fire || a.Weapon == null || a.CrewCost > 0) continue;
+                    b.Grant(shadow, new OpenCard { Art = a.Art, Name = a.Name, Text = a.Text, Kind = OpenKind.Fire, Type = a.Type, Cost = a.Cost, Heat = a.Heat, Target = a.Target, Cooldown = a.Cooldown, Weapon = a.Weapon.Clone() });
+                }
+                foreach (var a in new[] { OpenContent.Burn(), OpenContent.Brace(), OpenContent.Guard() }) b.Grant(shadow, a);
+            }
             return b;
         }
 

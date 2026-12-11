@@ -243,6 +243,13 @@ namespace Silence.Core.Run
             var pool = RelicPool(r, c);
             rng.Shuffle(pool);
             r.SectorRelics = pool.Take(3).Select(x => x.Id).ToList();
+            // past the first gate the Silence makes an offer of its own: the third relic is a cursed one
+            var cursed = c.Relics.Where(x => x.Cursed && !r.Relics.Contains(x.Id) && (r.Field || !x.FieldOnly)).ToList();
+            if (r.Sector >= 2 && cursed.Count > 0)
+            {
+                string offer = rng.Pick(cursed).Id;
+                if (r.SectorRelics.Count >= 3) r.SectorRelics[2] = offer; else r.SectorRelics.Add(offer);
+            }
             r.Reward.Active = false;
             r.Shop.Active = false;
             r.Phase = RunPhase.SectorClear;
@@ -277,6 +284,13 @@ namespace Silence.Core.Run
             r.ConcordProgress = Math.Max(0, rival);
             r.ChorusProgress = Math.Max(0, third);
             r.VennEnraged = false;
+            // Hollow Crown: the flagship pays for it at every gate
+            if (HasPerk(r, c, "hollow_crown") && r.Flagship.Alive)
+            {
+                r.Flagship.MaxHull = Math.Max(8, r.Flagship.MaxHull - HollowCrownCost);
+                r.Flagship.Hull = Math.Min(r.Flagship.Hull, r.Flagship.MaxHull);
+                r.Journal.Add($"The Hollow Crown took {HollowCrownCost} hull from the flagship for good.");
+            }
             r.RivalPassed = r.ThirdPassed = false;
             // A dead commander is replaced by another who has heard what happened; a live one is back on your trail.
             if (!r.Nemesis.Alive && c.Nemeses.Count > 1)
@@ -575,10 +589,13 @@ namespace Silence.Core.Run
         }
 
         /// <summary>Does the fleet hold a relic with this rule of its own?</summary>
+        /// <summary>Max hull the Hollow Crown takes from the flagship each time the fleet enters a new sector.</summary>
+        public const int HollowCrownCost = 4;
+
         public static bool HasPerk(RunState r, RunContent c, string key) => r.Relics.Any(id => c.Relic(id).Perk == key);
 
         public static List<RelicDef> RelicPool(RunState r, RunContent c) =>
-            c.Relics.Where(x => !x.Trophy && !r.Relics.Contains(x.Id) && (r.Field || !x.FieldOnly)).ToList();
+            c.Relics.Where(x => !x.Trophy && !x.Cursed && !r.Relics.Contains(x.Id) && (r.Field || !x.FieldOnly)).ToList();
 
         /// <summary>Add a relic and apply what it changes at once (hull, hangar space).</summary>
         public static void GainRelic(RunState r, RunContent c, string id)
@@ -1699,6 +1716,12 @@ namespace Silence.Core.Run
                         break;
                     case OutcomeKind.GainRelic:
                     {
+                        if (!string.IsNullOrEmpty(o.Id))
+                        {
+                            // a named relic (a Relic Site's): taken once
+                            if (!r.Relics.Contains(o.Id)) { GainRelic(r, c, o.Id); effects.Add($"relic: {c.Relic(o.Id).Name} ({c.Relic(o.Id).Text.TrimEnd('.')})"); }
+                            break;
+                        }
                         var pool = RelicPool(r, c);
                         if (pool.Count == 0) break;
                         var relic = pool[(int)(((ulong)r.Seed + (ulong)r.NodesVisited * 13UL + (ulong)r.Relics.Count * 5UL) % (ulong)pool.Count)];

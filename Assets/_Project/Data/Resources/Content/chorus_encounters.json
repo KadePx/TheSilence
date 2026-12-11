@@ -1389,7 +1389,7 @@
    "sector": 3,
    "scrap": 70,
    "turnLimit": 50,
-   "intro": "A mining machine older than any fleet, still cutting. Each of its two arms picks up a rock every round and throws it where its ring shows. Kill the arms, or keep out of the rings.",
+   "intro": "A mining machine older than any fleet, still cutting. Each of its two arms picks up a rock every round and throws it where its ring shows. Kill the arms, or keep out of the rings. It reaches rocks 20 spans away.",
    "units": [
     {
      "unit": "asc_cruiser",

@@ -665,6 +665,62 @@
    "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "smugglers_lane"
+  },
+  {
+   "id": "hollow_crown",
+   "name": "Hollow Crown",
+   "text": "Cursed. Your flagship has 1 more action each turn. Each time you enter a new sector it loses 4 max hull for good.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "cursed": true,
+   "perk": "hollow_crown"
+  },
+  {
+   "id": "quiet_engine",
+   "name": "The Quiet Engine",
+   "text": "Cursed. Your ships gain no Heat from their abilities. Your shields regenerate 1 less on every arc.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "cursed": true,
+   "perk": "quiet_engine"
+  },
+  {
+   "id": "unwritten_order",
+   "name": "Unwritten Order",
+   "text": "Cursed. 2 more command every turn. Each turn one of your orders, picked at random, cannot be given.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "cursed": true,
+   "perk": "unwritten_order"
+  },
+  {
+   "id": "second_shadow",
+   "name": "Second Shadow",
+   "text": "Cursed. Each fight starts with an Echo of your flagship on your side: its guns, half its hull. The Silence has a third more hull.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "cursed": true,
+   "perk": "second_shadow"
+  },
+  {
+   "id": "hungry_map",
+   "name": "Hungry Map",
+   "text": "Cursed. Every fight pays double scrap. The rival fleets move faster: about 1 node more each sector.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "cursed": true,
+   "perk": "hungry_map",
+   "scrapPercent": 100,
+   "rivalRate": 1
+  },
+  {
+   "id": "last_light",
+   "name": "Last Light",
+   "text": "Cursed. Once per fight, a hit that would destroy your flagship leaves it at 1 hull. Every other ship of yours fights with 25% less max hull.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "cursed": true,
+   "perk": "last_light"
   }
  ]
 }

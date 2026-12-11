@@ -58,6 +58,8 @@ namespace Silence.Core.Open
         public bool ColdOpticsUsed;
         /// <summary>The Ninth Voice's Seal and the Speaker's Gavel have each been used this fight.</summary>
         public bool SealUsed, GavelUsed;
+        /// <summary>Last Light has held the flagship at 1 hull once this fight.</summary>
+        public bool LastLightUsed;
         /// <summary>Crane's Tally has taken its one weapon this fight.</summary>
         public bool TallyUsed;
     }
@@ -1211,7 +1213,7 @@ namespace Silence.Core.Open
             OrdinalsExpended += ability.CrewCost;
             ship.AP -= ability.Kind == OpenKind.Guard ? ship.AP : ability.Cost;
             if (ability.Kind == OpenKind.Fire) ship.FiredThisTurn = true;
-            ship.Heat += ability.Heat;
+            if (!Perks.Has("quiet_engine")) ship.Heat += ability.Heat; // the Quiet Engine: your abilities make no heat
             if (ability.Cooldown > 0) ability.Wait = ability.Cooldown + 1;
             else if (ability.Kind == OpenKind.Fire || ability.Kind == OpenKind.Turn || (ability.Kind == OpenKind.Burn && ability.Cost == 0)) ability.Wait = 1; // each weapon fires, and each turn ability turns, once a turn
             Apply(ability, ship, choice);
@@ -1538,6 +1540,19 @@ namespace Silence.Core.Open
             Bosses.RoundStart(this);
             if (CheckOver()) return;
             Command = MaxCommand + (Turn == 1 ? FirstTurnCommand : 0);
+            if (Perks.Has("unwritten_order"))
+            {
+                // Unwritten Order: 2 more command every turn, and one order (by the battle's own dice) cannot be given this turn
+                Command += 2;
+                var ready = Orders.FindAll(o => o.Wait <= 1);
+                if (ready.Count > 0)
+                {
+                    var lost = ready[Rng.NextInt(ready.Count)];
+                    lost.Wait = Math.Max(lost.Wait, 2);
+                    var flagship = Flag();
+                    if (flagship != null) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = flagship.Id, TargetId = -1, Amount = 1, Text = $"UNWRITTEN  {lost.Name.ToUpperInvariant()}" });
+                }
+            }
             int mineShips = 0;
             foreach (var s in Live(OpenSide.Player)) if (!s.IsCraft) mineShips++;
             if (Turn == 1 && Perks.Has("quorum_bell")) Command += Math.Max(0, mineShips - 3);
@@ -1714,7 +1729,12 @@ namespace Silence.Core.Open
             {
                 int cap = s.MaxShields + s.ShieldOver;
                 if (s.ShieldArcs[i] > cap) s.ShieldArcs[i] = cap;
-                else if (!NoShieldRegen && s.Ionised == 0) s.ShieldArcs[i] = Math.Min(cap, s.ShieldArcs[i] + s.ShieldRegen);
+                else if (!NoShieldRegen && s.Ionised == 0)
+                {
+                    // the Quiet Engine's cost: your shields come back 1 slower on every arc
+                    int regen = s.Side == OpenSide.Player && Perks.Has("quiet_engine") ? Math.Max(0, s.ShieldRegen - 1) : s.ShieldRegen;
+                    s.ShieldArcs[i] = Math.Min(cap, s.ShieldArcs[i] + regen);
+                }
             }
         }
 

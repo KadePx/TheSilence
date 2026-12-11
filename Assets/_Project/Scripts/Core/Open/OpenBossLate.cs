@@ -15,7 +15,7 @@ namespace Silence.Core.Open
         public const int JudgeLance = 4, SpinalLance = 6, HeraldMute = 2;
         public const int VoteGun = 3, ShelterShields = 2, ShelterCap = 6, VoteCraft = 4;
         public const int AnthemSynapse = 14 * S, AnthemSynapseShed = 8 * S, SongEvery = 3, SongReach = 8 * S, ShedChoristers = 4, ShardReach = 6 * S;
-        public const int ThrowReach = 10 * S, ThrowDamage = 6, ThrowBurst = 2 * S;
+        public const int ThrowReach = 20 * S, ThrowDamage = 6, ThrowBurst = 2 * S;
         public const int DoorWakes = 3, SlabRing = 2700;
         public const int FieldRadius = 3 * S, SealMarks = 6, SundogDamage = 2;
 
@@ -183,7 +183,8 @@ namespace Silence.Core.Open
                 }
                 case "silence":
                 {
-                    var core = Core("The Silence", "asc_tithe", 60, 2000, 0, new[] { 2, 2, 2, 2 }, false);
+                    // Second Shadow's cost: a Silence that has seen your shadow is a third again as deep
+                    var core = Core("The Silence", "asc_tithe", b.Perks.Has("second_shadow") ? 80 : 60, 2000, 0, new[] { 2, 2, 2, 2 }, false);
                     for (int i = 0; i < 2; i++)
                     {
                         var hand = Part(b, core, "Hand", "asc_escort", -2600, i == 0 ? -2600 : 2600, Pct(20, hp), 800, "hand");
@@ -624,6 +625,13 @@ namespace Silence.Core.Open
             if (hull <= 0 || target.IsCraft) return hull;
             if (target.Side == OpenSide.Player)
             {
+                if (target.Flagship && hull >= target.Hull && !b.Perks.LastLightUsed && b.Perks.Has("last_light"))
+                {
+                    // Last Light: once a fight, the blow that would end the flagship leaves it at 1
+                    b.Perks.LastLightUsed = true;
+                    b.Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = 1, Text = "LAST LIGHT  HOLDS AT 1" });
+                    return target.Hull - 1;
+                }
                 if (!b.Perks.Has("anthem_shard")) return hull;
                 OpenShip flag = null;
                 foreach (var s in b.Ships.ToArray()) if (s.Alive && s.Side == OpenSide.Player && s.Flagship) flag = s;

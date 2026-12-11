@@ -185,6 +185,8 @@ namespace Silence.Core.Run
         public string Text = "";
         /// <summary>Taken from a named commander; never in the elite pool.</summary>
         public bool Trophy;
+        /// <summary>Silence-touched: strong, with a cost. Never in the ordinary pool: offered at a gate past the first, and at Relic Sites.</summary>
+        public bool Cursed;
         public int FirstTurnCommand, MaxDarts, FlagshipHull, HeatCap, Shields;
         /// <summary>Tenths of a node per jump added to both rivals' pace (negative slows them).</summary>
         public int RivalRate;

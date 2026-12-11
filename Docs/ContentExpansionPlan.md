@@ -650,8 +650,28 @@ Where these differ from section 10:
 - **Also built from the open lists:** Smuggler's Lane; an officer's craft bonus and a commander's point-defence
   refit now work on the field; the Breaker's Yard prototype no longer lists each order twice.
 
+Decision 2 is made (Dec 11): **cursed relics are in.** All six are built (`RelicDef.Cursed`, never in the ordinary
+pool):
+
+| Relic | Gain | Cost | As built |
+| --- | --- | --- | --- |
+| Hollow Crown | +1 action on the flagship | 4 max hull each new sector | Floor of 8 max hull |
+| The Quiet Engine | No Heat from abilities | Shields regenerate 1 less on every arc | Heat from enemy weapons and clouds still lands |
+| Unwritten Order | +2 command every turn | One ready order, at random, cannot be given that turn | |
+| Second Shadow | An Echo of your flagship fights for you (its guns, half its hull, 2 actions) | The Silence has a third more hull | The plan's "one more phase" became hull |
+| Hungry Map | Double scrap from fights | Rivals gain 1 tenth of a node more a jump | Data only (`scrapPercent`, `rivalRate`) |
+| Last Light | Once a fight the flagship is left at 1 hull | Every other ship has 25 percent less max hull in fights | |
+
+Where they come from: the third relic offered at every gate past the first is a cursed one, and two **Relic Site**
+events (`relic_site_crown`, `relic_site_light`) each name two with a way to leave. The Quarry Engine still gives its
+trophy, not a cursed choice.
+
+Play-tested on screen (Dec 11): every boss forced through its later phase with no errors, the cursed offer at a
+gate, a Relic Site, and Second Shadow on the table. One fix came of it: the Quarry Engine reaches rocks 20 spans
+away (at 10 it found none to throw in a real fight).
+
 Still not built, and why:
 
-- Cursed relics and Relic Sites (decision 2), Black Book (there is no Black Market), Rival's Dispatch and Grave Map
+- Black Book (there is no Black Market), Rival's Dispatch and Grave Map
   (map screens of their own), Ordinal Barracks and Wardroom (run-level items), Tug towing of friends and rocks.
 - A Chorus rival commander and Chorus rare variants; sector art, portraits and sprites for everything in this section.

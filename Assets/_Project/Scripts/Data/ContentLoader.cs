@@ -284,7 +284,7 @@ namespace Silence.Data
         class RelicDto
         {
             public string id, name, text, icon, perk;
-            public bool trophy, freeJumps, mineProof;
+            public bool trophy, freeJumps, mineProof, cursed;
             public int firstTurnCommand, maxDarts, flagshipHull, heatCap, shields, rivalRate, scrapPercent, ordinalsPerVictory, fieldRepair;
             public int patchPercent, yardRepairDiscount, mendPerTurn, lowHullArmor;
             public bool fieldOnly, lanceNoLong;
@@ -319,7 +319,7 @@ namespace Silence.Data
             foreach (var x in dto.relics ?? new RelicDto[0])
                 content.Relics.Add(new RelicDef
                 {
-                    Id = x.id, Name = x.name, Text = x.text ?? "", Trophy = x.trophy, FreeJumps = x.freeJumps, MineProof = x.mineProof,
+                    Id = x.id, Name = x.name, Text = x.text ?? "", Trophy = x.trophy, Cursed = x.cursed, FreeJumps = x.freeJumps, MineProof = x.mineProof,
                     Icon = string.IsNullOrEmpty(x.icon) ? "relic_" + x.id : x.icon, Perk = x.perk ?? "",
                     FirstTurnCommand = x.firstTurnCommand, MaxDarts = x.maxDarts, FlagshipHull = x.flagshipHull, HeatCap = x.heatCap, Shields = x.shields,
                     RivalRate = x.rivalRate, ScrapPercent = x.scrapPercent, OrdinalsPerVictory = x.ordinalsPerVictory, FieldRepair = x.fieldRepair,
