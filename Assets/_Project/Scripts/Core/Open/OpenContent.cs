@@ -323,7 +323,7 @@ namespace Silence.Core.Open
                 foreach (var a in new[] { Burn(), Brace(), Guard() }) b.Grant(s, a);
 
             // the Concord's fleet orders
-            foreach (var c in new[] { ConcentrateFire(), ConcentrateFire(), HoldTheLine(), HoldTheLine(), Rally(), Rally(), Overcharge(), Overcharge(), EmergencyBurn(), EmergencyBurn() })
+            foreach (var c in new[] { ConcentrateFire(), HoldTheLine(), Rally(), Overcharge(), EmergencyBurn() })
                 b.AddOrder(c);
             return b;
         }

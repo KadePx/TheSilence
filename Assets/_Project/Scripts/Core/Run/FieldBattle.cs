@@ -76,6 +76,8 @@ namespace Silence.Core.Run
             foreach (var w in b.EnemyCraft.Weapons) w.Damage = Math.Max(1, w.Damage * damagePercent / 100);
             // officers fit for duty, as the hex battle reads them
             var fit = r.Flagship.Alive ? r.Officers.Where(o => !o.Wounded).Select(o => c.Officer(o.Id)).ToList() : new List<OfficerDef>();
+            // an officer who drills the flight crews: your craft hit harder
+            foreach (var w in b.PlayerCraft.Weapons) w.Damage += fit.Sum(o => o.CraftBonus);
             // nothing is drawn on the field: the Navigator's first-turn card is a first-turn command point
             b.FirstTurnCommand += fit.Sum(o => o.FirstTurnDraw);
 
@@ -160,6 +162,7 @@ namespace Silence.Core.Run
                     // a commander below rank III breaks off when badly hurt, unless taunted; and comes back refitted against what hurt it most
                     if (nemesisFight && nem.Rank < 3 && r.PendingHail != "taunt") s.FleesAtHull = Math.Max(1, s.MaxHull * cfg.NemesisFleePercent / 100);
                     if (nem.Adaptation == "lance") s.LanceWard = 3;
+                    if (nem.Adaptation == "craft") s.CraftWard = 1;
                     if (nem.Adaptation == "guns") { s.Armor[(int)OpenArc.Port] += 2; s.Armor[(int)OpenArc.Starboard] += 2; }
                 }
                 else if (nemesisFight && r.PendingHail == "board") s.StunnedThroughTurn = cfg.HailBoardTurns;
@@ -170,7 +173,9 @@ namespace Silence.Core.Run
             // ---- a boss of its own joins its escorts; it takes the place of the lead ship's extras below
             if (enc.Boss != "" && Bosses.Known(enc.Boss))
             {
-                Bosses.Build(b, enc.Boss, hullPercent, damagePercent);
+                // the fleets that get this far are strong: a boss past the second sector is built to match
+                int late = Math.Max(0, r.Sector - 2);
+                Bosses.Build(b, enc.Boss, hullPercent * (100 + late * cfg.DeepBossHullPercent) / 100, damagePercent * (100 + late * cfg.DeepBossDamagePercent) / 100);
                 // reach the Silence first and it is still waking: its Eyes never open
                 b.Boss.Waking = enc.Boss == "silence" && !RunRules.ConcordAhead(r);
             }

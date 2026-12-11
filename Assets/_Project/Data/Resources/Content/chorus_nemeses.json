@@ -655,6 +655,14 @@
    "icon": "icon_relic",
    "trophy": true,
    "perk": "quarry_key"
+  },
+  {
+   "id": "smugglers_lane",
+   "name": "Smuggler's Lane",
+   "text": "The first jump lane you take in each sector costs no hull, and the rival fleets do not gain on you for it.",
+   "icon": "icon_relic",
+   "fieldOnly": true,
+   "perk": "smugglers_lane"
   }
  ]
 }

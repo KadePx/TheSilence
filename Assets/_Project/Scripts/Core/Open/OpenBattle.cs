@@ -334,6 +334,8 @@ namespace Silence.Core.Open
         public bool Escaped;
         /// <summary>Damage taken off every lance hit (a commander adapted to lances).</summary>
         public int LanceWard;
+        /// <summary>A commander refitted with point defence: craft do this much less to it.</summary>
+        public int CraftWard;
         /// <summary>Does nothing in its turns up to and including this one (its relay was boarded).</summary>
         public int StunnedThroughTurn;
 
@@ -2085,6 +2087,7 @@ namespace Silence.Core.Open
             if (mine && target.Ionised > 0) damage += Perks.IonisedBonus;
             if (shooter != null && shooter.Side == OpenSide.Enemy && shooter.Ionised > 0) damage -= 1;
             if (source == "lance") damage -= target.LanceWard;
+            if (source == "craft") damage -= target.CraftWard;
             if (target.Reactive > 0 && !target.ReactiveUsed[arc] && damage > 0 && (weapon == null || !weapon.NoDamage)) damage -= target.Reactive;
             damage = Math.Max(0, damage);
             if (weapon != null && weapon.NoDamage) { r.Band = 0; r.Focus = 0; return r; }

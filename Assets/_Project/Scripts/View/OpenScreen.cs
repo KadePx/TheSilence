@@ -1594,6 +1594,7 @@ namespace Silence.View
 
         void Refresh()
         {
+            EnsureShown(false); // a ship a boss has just made is on the roster before its arrival has played
             turnLabel.text = "TURN " + battle.Turn;
             for (int i = 0; i < pips.Count; i++)
             {
@@ -3573,7 +3574,7 @@ namespace Silence.View
                         sh.Pos = new Vector2(e.To.X, e.To.Y);
                         sh.Hull = battle.Ships[e.ShipId].MaxHull;
                         sh.Alive = true;
-                        Floater(P(sh.Pos) + new Vector2(0, -30), "LAUNCHED", battle.Ships[e.ShipId].Side == OpenSide.Player ? PlayerCol : Skin.Bad, 12);
+                        Floater(P(sh.Pos) + new Vector2(0, -30), battle.Ships[e.ShipId].IsCraft ? "LAUNCHED" : battle.Ships[e.ShipId].Echo ? "ECHO" : "ARRIVES", battle.Ships[e.ShipId].Side == OpenSide.Player ? PlayerCol : Skin.Bad, 12);
                         Redraw();
                         yield return new WaitForSeconds(0.12f);
                         break;

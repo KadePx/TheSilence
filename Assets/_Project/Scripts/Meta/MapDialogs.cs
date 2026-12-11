@@ -72,7 +72,16 @@ namespace Silence.Meta
                 Ui.Body(d, EdictVerdictLine(), 16, textX, y, textW, 40);
                 y += 48;
             }
-            if (boss)
+            // a boss that is the whole fight (the Last Door, the Silence) has no guard to reinforce and no fleet to list
+            bool alone = enc.Boss != "" && enc.Units.Count == 0;
+            if (boss && alone && enc.Boss == "silence")
+            {
+                Ui.Body(d, RunRules.ConcordAhead(run)
+                    ? $"<color=#d9573f>The {content.Faction.RivalName} fleet reached it first. It is fully awake.</color>"
+                    : "<color=#8cc47a>You are the first to reach it. It is still waking: its Eyes will not open.</color>", 18, textX, y, textW, 26);
+                y += 36;
+            }
+            else if (boss && !alone)
             {
                 string rivalName = content.Faction.RivalName;
                 string race = RunRules.ConcordAhead(run)
@@ -83,8 +92,11 @@ namespace Silence.Meta
                 y += 36;
             }
 
-            Ui.Stamp(d, "Enemy fleet", 12, textX, y, 300, 16, TextAlignmentOptions.Left, Skin.Brass);
-            y += 22;
+            if (!alone)
+            {
+                Ui.Stamp(d, "Enemy fleet", 12, textX, y, 300, 16, TextAlignmentOptions.Left, Skin.Brass);
+                y += 22;
+            }
             float end = FleetRows(d, units, textX, y, textW);
             if (boss) end = Mathf.Max(end, 116 + 272 + 52);
             if (CanSimulate && run.Field) Ui.PopFooter(d, end, ("Simulate", Simulate), ("Engage", Engage));

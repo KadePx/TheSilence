@@ -615,7 +615,15 @@ namespace Silence.Core.Run
             bool mined = !jump && LanesMined(r, c);
             int layers = r.Current == null ? 1 : Math.Max(1, node.Layer - r.Current.Layer);
             r.TravelNote = "";
-            if (jump)
+            // Smuggler's Lane: the first jump lane of each sector costs nothing and the rivals do not gain on it
+            bool smuggled = jump && HasPerk(r, c, "smugglers_lane") && r.SmugglerSector != r.Sector;
+            if (smuggled)
+            {
+                r.SmugglerSector = r.Sector;
+                r.TravelNote = "The smugglers' lane: no hull lost, and nobody saw the fleet go by";
+                r.Journal.Add("Took the smugglers' lane.");
+            }
+            else if (jump)
             {
                 int cost = JumpCost(r, c);
                 foreach (var s in r.Ships.Where(s => s.Alive)) ChangeHull(s, -cost);
@@ -632,8 +640,12 @@ namespace Silence.Core.Run
             r.NodesVisited++;
             r.PlayerProgress += 10 * layers;
             int pace = RelicSum(r, c, x => x.RivalRate);
-            r.ConcordProgress += Math.Max(0, cfg.ConcordRate + pace + rng.NextInt(cfg.RivalSpread + 1));
-            r.ChorusProgress += Math.Max(0, cfg.ChorusRate + pace + rng.NextInt(cfg.RivalSpread + 1));
+            int rivalStep = Math.Max(0, cfg.ConcordRate + pace + rng.NextInt(cfg.RivalSpread + 1)), thirdStep = Math.Max(0, cfg.ChorusRate + pace + rng.NextInt(cfg.RivalSpread + 1));
+            if (!smuggled)
+            {
+                r.ConcordProgress += rivalStep;
+                r.ChorusProgress += thirdStep;
+            }
 
             // Story beats, once each: the rival's fleet, then the third fleet, getting ahead of you.
             if (!r.RivalPassed && r.ConcordProgress > r.PlayerProgress && r.NodesVisited > 1)

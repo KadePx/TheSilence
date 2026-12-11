@@ -257,6 +257,8 @@ namespace Silence.Core.Run
         public bool BriefingSeen;
         /// <summary>Story beats that fire once: the rival's fleet and the third fleet overtaking you.</summary>
         public bool RivalPassed, ThirdPassed;
+        /// <summary>Smuggler's Lane: the sector in which its one free jump was last taken (0: never).</summary>
+        public int SmugglerSector;
 
         public RewardOffer Reward = new RewardOffer();
         public ShopState Shop = new ShopState();

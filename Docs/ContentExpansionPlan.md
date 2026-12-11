@@ -616,4 +616,42 @@ Decision 4 is made (Dec 10): **the Chorus is an enemy.** It is built, ahead of t
   behind); the Pickers' Tether is what holds you inside the ring. The crane takes a weapon every second round, not
   every round. It borrows the Quiet Ledger, an escort and a skiff sprite and has no portrait.
 
-Next: Parhelion.
+**Phases 8 and 9 are done in code** (Dec 10, commit `06ddc1d` and the one after): every boss in section 10 is
+built, on placeholder art, and the run is three sectors and the Approach. The later bosses are in
+`Core/Open/OpenBossLate.cs`.
+
+| Boss | Where | As built |
+| --- | --- | --- |
+| Parhelion | Sector 2 gate pool | Refract (a lance hit bounces half to the nearest other ship within 6 spans), Shards split into 2 Splinters (craft), a Shard built from the marked rock every 2 rounds (at most 4), full Refract for 2 rounds at a third of its hull. Trophy: Sundog Prism |
+| Lumen Tribunal | Sector 3 gate (Concord and Chorus runs) | Names a ship each round (your weakest); every Judge fires a lance down its fore arc at it. Herald Spire: no sentences for 2 rounds. No Judges left: the core gets a Spinal lance. Darts every turn. Trophy: the Ninth Voice's Seal |
+| The Assembly | Sector 3 gate (Ascendancy and Chorus runs) | Six sections and the Hall vote each round (count shown); Broadside, Shelter (+2 shields that stay, to 6) or Launch (4 craft). The vote is counted again when it is taken, so a section killed that turn swings it. Hall dead: the rest surrender. Trophy: Speaker's Gavel |
+| The Anthem | Sector 3 gate (Ascendancy and Concord runs) | One Body (half of a hit on a Chorus ship in its 14-span synapse goes to the Anthem), the Song every 3 rounds (Silenced within 8 spans), 4 Feral Choristers and an 8-span synapse at half hull. Trophy: Anthem Shard |
+| Quarry Engine | One of Sector 3's elite fights | Each arm throws a rock within 10 spans a round where its ring shows (6 damage within 2 spans, debris left). Trophy: Quarry Key |
+| The Last Door | The Approach's gate | Dormant until shot or round 3. Three slabs on four sides, turning a place a round; the core is hit only where no slab stands. One slab left: two places a round and a core beam. Winning opens the sector-clear screen (repair and a relic), then the Silence at once |
+| The Silence | After the Last Door | Echoes of your two smallest ships at the start (your guns, half hull); Hands with lances; at two thirds the Eyes paint Silence fields and an Echo of your strongest ship joins; at one third the Mouth unmakes an order a turn. Reached ahead of the rival it is waking: no Eyes phase, the Mouth opens at half |
+
+Where these differ from section 10:
+
+- **Trophies that needed a button are automatic:** the Seal marks the first enemy you hit (Marked 6), the Gavel
+  strikes out the first enemy shot at your flagship, Crane's Tally takes a gun on your first hit, Quarry Key clears
+  the 2 rocks nearest your flagship.
+- **The Tribunal, the Assembly, the Quarry Engine, the Door and the Silence do not move** (parts keep a fixed offset).
+  Parhelion and the Anthem do.
+- **Parhelion's ring of six mirrors** is not built; its last phase is the full-strength Refract only.
+- **The Song Silences** (move and fire only) instead of taking an action.
+- **The Last Door** has three slabs on four sides, not eight in a ring; all living slabs fire once awake.
+- **The Quarry Engine** gives its trophy and an elite's reward, not a cursed-relic choice (decision 2 is open).
+- **The Silence's third side** (the rival's fleet already fighting it when you arrive second) is not built, and it
+  has no shader: it borrows ship sprites like the rest.
+- **Run length:** `sectors` is 4 in each run file. Sector 3's ordinary fights are Sector 2's, tougher by
+  `deepHullPercent` and `deepDamage` a sector; bosses past Sector 2 are tougher by `deepBossHullPercent` and
+  `deepBossDamagePercent` (35 and 15), because without it the bot that reached Sector 3 never lost again. The hex
+  game still ends at the second gate. Bot wins over 20 full field runs: Ascendancy 9, Concord 5, Chorus 10.
+- **Also built from the open lists:** Smuggler's Lane; an officer's craft bonus and a commander's point-defence
+  refit now work on the field; the Breaker's Yard prototype no longer lists each order twice.
+
+Still not built, and why:
+
+- Cursed relics and Relic Sites (decision 2), Black Book (there is no Black Market), Rival's Dispatch and Grave Map
+  (map screens of their own), Ordinal Barracks and Wardroom (run-level items), Tug towing of friends and rocks.
+- A Chorus rival commander and Chorus rare variants; sector art, portraits and sprites for everything in this section.

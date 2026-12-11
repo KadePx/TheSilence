@@ -303,6 +303,8 @@ namespace Silence.Core.Run
         public int Sectors = 1, SectorHullPercent = 25, SectorDamage = 1;
         /// <summary>From the third sector on, fights borrowed from the second are this much tougher for each sector past it.</summary>
         public int DeepHullPercent, DeepDamage;
+        /// <summary>A boss met in the third sector or later has this much more hull and damage (percent) for each sector past the second.</summary>
+        public int DeepBossHullPercent, DeepBossDamagePercent;
         /// <summary>Runs on the open field (<see cref="FieldBattle"/>): enemy gun damage and hull, in percent of what the
         /// hex unit converts to.</summary>
         public int FieldEnemyDamagePercent = 100, FieldEnemyHullPercent = 100;
