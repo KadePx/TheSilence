@@ -679,6 +679,14 @@ namespace Silence.View
                     Ui.Place(sh.Ghost.rectTransform, Mathf.Round(ga.x - gw / 2f), Mathf.Round(ga.y - ghh / 2f), gw, ghh);
                 }
             }
+            // cargo scuttled or picked up since the last frame: draw the rocks afresh
+            if (rockImages.Count != battle.Rocks.Count)
+            {
+                foreach (var old in rockImages) if (old != null) Destroy(old.gameObject);
+                rockImages.Clear();
+                foreach (var r in battle.Rocks)
+                    rockImages.Add(Ui.Img(spriteRoot, r.Name, ArtLibrary.Instance.Sprite(r.Art), 0, 0, 10, 10, r.Scrap > 0 ? Skin.Alpha(Skin.Brass, 0.9f) : new Color(0.5f, 0.92f, 1f, 0.72f)));
+            }
             for (int i = 0; i < rockImages.Count; i++)
             {
                 var img = rockImages[i];
@@ -1568,6 +1576,7 @@ namespace Silence.View
             var list = Statuses(ship);
             var words = list.Select(s => s.words).ToList();
             if (ship.Feral) words.Insert(0, ship.Side == OpenSide.Enemy ? "Feral: it fires at your nearest ship" : "Feral: an action more, and its guns pick the nearest target");
+            else if (battle != null && battle.Boss != null && ship.Id == battle.Boss.CraneId) words.Insert(0, battle.Boss.Stolen.Count > 0 ? $"Destroy it to get back the {battle.Boss.Stolen.Count} it has taken" : "Destroy it and it takes nothing more");
             else if (ship.Side == OpenSide.Enemy && ship.SynapseReach > 0) words.Insert(0, $"Cantor: its synapse reaches {ship.SynapseReach / 1000} spans");
             else if (ship.Side == OpenSide.Enemy && !ship.IsCraft && battle != null && battle.InSynapse(ship)) words.Insert(0, "In synapse");
             return words.Count == 0 ? "" : string.Join(", ", words) + ".  ";
@@ -2381,6 +2390,30 @@ namespace Silence.View
                 Tint(e.ShipId, new Color(1f, 0.3f, 0.25f), 0.3f);
                 Jolt(0.2f);
                 Hear("sfx_crit", sh.Pos, 0.6f);
+                yield return new WaitForSeconds(0.3f);
+            }
+            else if (t.StartsWith("STRIPPED"))
+            {
+                // the crane takes a weapon: a line from the crane, a hard jolt, and it stays said in the hint line
+                if (e.TargetId >= 0 && e.TargetId < shown.Count) under.Dashed(P(shown[e.TargetId].Pos), P(sh.Pos), 3f, Skin.Hex(Gloss.Hazard), 6f, 4f);
+                Floater(at, t, danger, 24, true);
+                SparkBurst(sh.Pos, 14, Skin.Brass, 0.5f);
+                Tint(e.ShipId, new Color(1f, 0.3f, 0.25f), 0.4f);
+                Jolt(0.45f);
+                Hear("sfx_crit", sh.Pos);
+                Flash("<color=#d9573f>" + t.Substring(10) + ".</color> " + Bosses.Short(battle), 8f);
+                yield return new WaitForSeconds(0.6f);
+            }
+            else if (t.EndsWith(" RETURNED") || t.StartsWith("SALVAGE"))
+            {
+                Floater(at, t, t.StartsWith("SALVAGE") ? Skin.Brass : Skin.Good, t.StartsWith("SALVAGE") ? 12 : 24, !t.StartsWith("SALVAGE"));
+                RingBurst(sh.Pos, radius + 400f, t.StartsWith("SALVAGE") ? Skin.Brass : Skin.Good, 0.4f);
+                Hear("sfx_shield", sh.Pos);
+                yield return new WaitForSeconds(0.3f);
+            }
+            else if (t == "GRAPPLE FALLS SHORT")
+            {
+                Floater(at, t, Skin.Good, 12);
                 yield return new WaitForSeconds(0.3f);
             }
             else if (t == "CONTAGION" || t.StartsWith("COLD OPTICS") || t.StartsWith("DAMAGE CONTROL") || t == "HEAT SINK HOLDS")

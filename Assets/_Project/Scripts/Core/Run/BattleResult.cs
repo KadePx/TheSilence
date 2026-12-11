@@ -24,6 +24,8 @@ namespace Silence.Core.Run
         public int FlagshipCrits;
         /// <summary>Rare enemy variants destroyed (each pays a bounty on a win).</summary>
         public int RareKills;
+        /// <summary>Scrap picked up from the table during the fight (paid on a win).</summary>
+        public int Salvage;
         /// <summary>Junk card ids still in the deck at the end.</summary>
         public List<string> Junk = new List<string>();
 

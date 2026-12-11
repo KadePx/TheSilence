@@ -56,6 +56,8 @@ namespace Silence.Core.Open
         public bool Has(string key) => Keys.Contains(key);
         /// <summary>Cold Optics has been spent this fight.</summary>
         public bool ColdOpticsUsed;
+        /// <summary>Crane's Tally has taken its one weapon this fight.</summary>
+        public bool TallyUsed;
     }
 
     /// <summary>What one hit would do, worked out without changing anything: the rules and the view's forecast share it.</summary>
@@ -75,6 +77,9 @@ namespace Silence.Core.Open
     /// <summary>A gun: which arcs it bears on, how far it reaches (edge of the target's base), what it does.</summary>
     public sealed class OpenWeapon
     {
+        /// <summary>A copy of its own, for a weapon that changes hands.</summary>
+        public OpenWeapon Clone() => (OpenWeapon)MemberwiseClone();
+
         public OpenDamage Type;
         /// <summary>Plasma: the Burning it adds. Ion: the Ionised it adds.</summary>
         public int Stacks;
@@ -346,6 +351,8 @@ namespace Silence.Core.Open
         public string Art;
         public Vec Pos;
         public int Radius;
+        /// <summary>Scuttled cargo: scrap for the first of your ships to end a move beside it (0: plain rock or wreck).</summary>
+        public int Scrap;
     }
 
     /// <summary>
@@ -389,6 +396,8 @@ namespace Silence.Core.Open
     public sealed class OpenCard
     {
         public int Id;
+        /// <summary>Torn off by a Grapple Crane: it cannot be used until the crane is destroyed.</summary>
+        public bool Stolen;
         /// <summary>Id of the card in the main game whose picture this borrows (as the ability's icon).</summary>
         public string Art;
         public string Name, Text;
@@ -680,6 +689,23 @@ namespace Silence.Core.Open
 
         /// <summary>The boss of this fight, if it is one (<see cref="Bosses"/>), and what it has declared for its next turn.</summary>
         public OpenBoss Boss;
+        /// <summary>Scrap your ships have picked up from the table in this fight; it is yours if you win.</summary>
+        public int Salvage;
+        /// <summary>How close to a crate's edge a ship must end a move to take it.</summary>
+        public const int CrateReach = 2 * OpenMath.Span;
+
+        /// <summary>A ship of yours that has just moved takes any cargo crate it ended beside.</summary>
+        void Collect(OpenShip ship)
+        {
+            for (int i = Rocks.Count - 1; i >= 0; i--)
+            {
+                var r = Rocks[i];
+                if (r.Scrap <= 0 || OpenMath.Dist(r.Pos, ship.Pos) - r.Radius - ship.Radius > CrateReach) continue;
+                Salvage += r.Scrap;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = ship.Id, TargetId = -1, Amount = r.Scrap, Text = $"SALVAGE +{r.Scrap}" });
+                Rocks.RemoveAt(i);
+            }
+        }
         public readonly List<OpenTelegraph> Telegraphs = new List<OpenTelegraph>();
 
         /// <summary>Hull lost to something that is not a hit (the Well): straight through shields and armor.</summary>
@@ -958,6 +984,7 @@ namespace Silence.Core.Open
             Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = to, Path = new[] { from, to } });
             ship.StartHeading = OpenMath.Bearing(from, to);
             SetHeading(ship, ship.StartHeading);
+            Collect(ship);
             if (CheckMines(ship, from, to)) CheckOver();
             return null;
         }
@@ -1118,6 +1145,7 @@ namespace Silence.Core.Open
             if (Outcome != OpenOutcome.Ongoing) return "The battle is over.";
             if (ship == null || !ship.Alive || ship.Side != OpenSide.Player || !ship.Abilities.Contains(ability)) return "Not that ship's.";
             if (ability.Kind == OpenKind.Passive) return $"{ability.Name} is always on.";
+            if (ability.Stolen) return $"The Grapple Crane has taken {ability.Name}. Destroy the crane to get it back.";
             if (ability.CrewCost > 0 && ability.CrewCost > Ordinals) return $"Needs {ability.CrewCost} {CrewName}.";
             if (ship.Silenced > 0 && ability.Kind != OpenKind.Fire) return $"{ship.Name} is Silenced: it can only move and fire this turn.";
             if (ability.Wait > 0)
@@ -1951,6 +1979,19 @@ namespace Silence.Core.Open
             bool bare = !t.IsCraft && t.ShieldArcs[arc] == 0;
             int hull = Hit(origin, from.Id, damage, w.Name, t, false, w.Source, pastShields, w);
             if (!t.Alive || t.IsCraft) return hull;
+            if (from.Side == OpenSide.Player && !from.IsCraft && !w.NoDamage && Perks.Has("cranes_tally") && !Perks.TallyUsed)
+            {
+                // Crane's Tally: the first of your hits to land on a ship with a gun takes its hardest one for 2 turns
+                OpenWeapon gun = null;
+                foreach (var g in t.Weapons)
+                    if (!g.Missile && g.Disabled == 0 && (gun == null || g.Damage > gun.Damage)) gun = g;
+                if (gun != null)
+                {
+                    Perks.TallyUsed = true;
+                    gun.Disabled = 2;
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = 2, Text = $"BOARDED  {gun.Name.ToUpperInvariant()} HELD 2 TURNS" });
+                }
+            }
             int ward = t.Side == OpenSide.Player ? Perks.StatusWard : 0;
             if (w.StripAll > 0)
                 for (int a = 0; a < 4; a++)

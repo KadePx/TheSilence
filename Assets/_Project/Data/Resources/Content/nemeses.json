@@ -609,6 +609,14 @@
    "icon": "icon_relic",
    "trophy": true,
    "perk": "anchor_stone"
+  },
+  {
+   "id": "cranes_tally",
+   "name": "Crane's Tally",
+   "text": "Taken from Gallows Reach. Once per fight, the first hit you land on an enemy ship takes its hardest-hitting gun for 2 turns.",
+   "icon": "icon_relic",
+   "trophy": true,
+   "perk": "cranes_tally"
   }
  ]
 }

@@ -1084,6 +1084,11 @@ namespace Silence.Core.Run
             if (enc.Tier == 3)
             {
                 r.Journal.Add($"{enc.Name}: the gate is open after {b.Turns} turns.");
+                if (b.Salvage > 0)
+                {
+                    r.Scrap += b.Salvage;
+                    r.Journal.Add($"{enc.Name}: {b.Salvage} scrap picked out of the wreckage during the fight.");
+                }
                 if (enc.Trophy != "" && !r.Relics.Contains(enc.Trophy))
                 {
                     GainRelic(r, c, enc.Trophy);
@@ -1107,6 +1112,11 @@ namespace Silence.Core.Run
             {
                 scrap += bounty;
                 r.Journal.Add($"{enc.Name}: a bounty of {bounty} scrap for the rare {(b.RareKills == 1 ? "ship" : "ships")} destroyed.");
+            }
+            if (b.Salvage > 0)
+            {
+                scrap += b.Salvage;
+                r.Journal.Add($"{enc.Name}: {b.Salvage} scrap picked out of the wreckage during the fight.");
             }
             r.Scrap += scrap;
             r.Ordinals += Math.Max(0, ordinals);

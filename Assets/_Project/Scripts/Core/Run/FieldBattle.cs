@@ -296,6 +296,7 @@ namespace Silence.Core.Run
                 // craft a Hangar Extension added are the first lost and never go home
                 Darts = b.Hangar >= 0 ? (b.HangarBonus > 0 ? Math.Min(r.Darts, b.Hangar + b.CraftOut(OpenSide.Player)) : b.Hangar + b.CraftOut(OpenSide.Player)) : -1,
                 OrdinalsExpended = b.OrdinalsExpended,
+                Salvage = b.Salvage,
                 Hull = Enumerable.Repeat(-1, r.Ships.Count).ToArray(),
             };
             foreach (var s in b.Ships)

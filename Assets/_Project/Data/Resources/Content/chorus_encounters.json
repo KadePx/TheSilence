@@ -1202,6 +1202,61 @@
    "trophy": "anchor_stone",
    "winAhead": "The lens went dark, and for the first time in a hundred years nothing in the Drift was falling. The monks who lived asked only that someone keep the count. Beyond the gate the broadcast is waiting, and you are the first to hear it.",
    "winBehind": "The lens went dark, and nothing in the Drift was falling any more. But the gate was already open when you reached it: another fleet went through while the Well held you."
+  },
+  {
+   "id": "gallows_reach",
+   "name": "Gallows Reach",
+   "tier": 3,
+   "sector": 2,
+   "scrap": 0,
+   "turnLimit": 45,
+   "intro": "A moored hulk welded from the dead of three fleets, with two Pickers. Every second round its crane names a weapon and takes it from a ship inside its ring. Leave the ring, or destroy the crane to get everything back.",
+   "units": [
+    {
+     "unit": "asc_cruiser",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [
+    {
+     "col": 3,
+     "row": 1,
+     "asteroid": false
+    },
+    {
+     "col": 4,
+     "row": 5,
+     "asteroid": false
+    },
+    {
+     "col": 5,
+     "row": 2,
+     "asteroid": true
+    }
+   ],
+   "scatterAsteroids": 1,
+   "scatterDebris": 3,
+   "reinforcements": [],
+   "speaker": "Matron Ysolde Crane, the Magpie Moot",
+   "taunt": "Do not scratch the paint. I have a buyer for that hull.",
+   "boss": "gallows",
+   "bossName": "Matron Ysolde Crane",
+   "bossShip": "The Magpie Moot - Gallows Reach",
+   "bossPortrait": "",
+   "bossHail": "\"Lance array, good condition: four hundred. Broadside battery, used: two-fifty. I am pricing you, Captain. Hold still.\"\n\n\"Matron Ysolde Crane, the Magpie Moot. Everything that dies in the Drift comes to Gallows Reach in the end. You are only early.\"",
+   "trophy": "cranes_tally",
+   "winAhead": "Gallows Reach came apart into the dead things it was made of, and we took back what was ours. The gate is open. None of the others has passed it.",
+   "winBehind": "Gallows Reach came apart into the dead things it was made of. But the gate was open when we reached it: something went through while she counted us."
   }
  ]
 }

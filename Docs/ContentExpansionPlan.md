@@ -602,4 +602,18 @@ Decision 4 is made (Dec 10): **the Chorus is an enemy.** It is built, ahead of t
   the other fights of its kind for the bot; 40-run sims: Ascendancy 24, Concord 23, Chorus 24 wins.
 - **Not built:** the Anthem itself (Sector 3), Chorus rare variants, a Chorus rival commander, hex-board AI of its own.
 
-Next: Gallows Reach (it needs the parts and a stolen-weapon rule), then Parhelion.
+**Gallows Reach is built** (phase 8, first of two): the third Sector 2 gate fight, `gallows` in `OpenBoss.cs`.
+
+- **Shape:** a moored keel (40 hull before tuning, the core) with two parts that die with it, a Prow battery (16) and
+  the Grapple crane (14), and the encounter's two escorts as Pickers, whose Grapple arms Tether for a turn.
+- **Strip:** every second round the crane names a weapon and the ship it is on, with its 12-span reach drawn as a
+  ring. If that ship is still inside on the enemy's turn it takes 3 and loses the weapon; the keel mounts a copy
+  (at most 6 damage) and may fire it. Destroy the crane and every weapon comes home. It never takes the fleet's last gun.
+- **Half hull:** 4 cargo crates appear round it. They block fire like wrecks; a ship of yours that ends a move within
+  2 spans of one takes it for 5 scrap, paid on a win (`OpenBattle.Salvage`).
+- **Trophy:** Crane's Tally. Once per fight, your first hit on an enemy ship takes its hardest gun for 2 turns.
+- **Differs from the plan:** it is moored, not moving (parts keep a fixed offset, so a turning core would leave them
+  behind); the Pickers' Tether is what holds you inside the ring. The crane takes a weapon every second round, not
+  every round. It borrows the Quiet Ledger, an escort and a skiff sprite and has no portrait.
+
+Next: Parhelion.

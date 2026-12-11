@@ -1151,6 +1151,61 @@
    "aftermath": "Whatever it was mourning had been here longer than the wrecks. We are closer to the gate now, and we are not the only ones.",
    "speaker": "The Chorus",
    "taunt": "We sing for what you will be. It is not a long song."
+  },
+  {
+   "id": "gallows_reach",
+   "name": "Gallows Reach",
+   "tier": 3,
+   "sector": 2,
+   "scrap": 0,
+   "turnLimit": 45,
+   "intro": "A moored hulk welded from the dead of three fleets, with two Pickers. Every second round its crane names a weapon and takes it from a ship inside its ring. Leave the ring, or destroy the crane to get everything back.",
+   "units": [
+    {
+     "unit": "asc_cruiser",
+     "col": 7,
+     "row": 1,
+     "speed": 2,
+     "facing": "W"
+    },
+    {
+     "unit": "asc_blade",
+     "col": 7,
+     "row": 5,
+     "speed": 2,
+     "facing": "W"
+    }
+   ],
+   "terrain": [
+    {
+     "col": 3,
+     "row": 1,
+     "asteroid": false
+    },
+    {
+     "col": 4,
+     "row": 5,
+     "asteroid": false
+    },
+    {
+     "col": 5,
+     "row": 2,
+     "asteroid": true
+    }
+   ],
+   "scatterAsteroids": 1,
+   "scatterDebris": 3,
+   "reinforcements": [],
+   "speaker": "Matron Ysolde Crane, the Magpie Moot",
+   "taunt": "Do not scratch the paint. I have a buyer for that hull.",
+   "boss": "gallows",
+   "bossName": "Matron Ysolde Crane",
+   "bossShip": "The Magpie Moot - Gallows Reach",
+   "bossPortrait": "",
+   "bossHail": "\"Lance array, good condition: four hundred. Broadside battery, used: two-fifty. I am pricing you, Captain. Hold still.\"\n\n\"Matron Ysolde Crane, the Magpie Moot. Everything that dies in the Drift comes to Gallows Reach in the end. You are only early.\"",
+   "trophy": "cranes_tally",
+   "winAhead": "Gallows Reach broke along its welds into the ships it was made of, some of them ours once. The gate is open, and we are the first through it.",
+   "winBehind": "Gallows Reach broke along its welds into the ships it was made of. But the gate stood open when we reached it: another fleet went through while the Matron was pricing us."
   }
  ]
 }

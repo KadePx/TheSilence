@@ -28,6 +28,21 @@ namespace Silence.Core.Open
         public string Intent = "";
         /// <summary>The Undertow: how far the Well drags every ship each round, in plane units.</summary>
         public int Pull;
+        /// <summary>Gallows Reach: its crane and prow sections (ship ids; -1 for none).</summary>
+        public int CraneId = -1, ProwId = -1;
+        /// <summary>Gallows Reach: the ship and the weapon its crane has declared it will take.</summary>
+        public int GrappleShip = -1;
+        public OpenCard GrappleCard;
+        /// <summary>Gallows Reach: what the crane has taken, and the copy the hulk fires back.</summary>
+        public List<OpenStolen> Stolen = new List<OpenStolen>();
+    }
+
+    /// <summary>A weapon torn off one of your ships: whose it was, the ability it was, and the gun the thief mounted.</summary>
+    public sealed class OpenStolen
+    {
+        public int ShipId;
+        public OpenCard Card;
+        public OpenWeapon Mounted;
     }
 
     /// <summary>
@@ -46,8 +61,13 @@ namespace Silence.Core.Open
         /// <summary>Rocks stop being dragged in this close to the lens, so the well does not wall itself up.</summary>
         public const int RockShelf = 7 * S;
 
+        // ---- Gallows Reach: numbers
+        /// <summary>The crane's reach and hit, how often it grapples (every this many rounds), and the most a stolen gun does in its hands.</summary>
+        public const int CraneReach = 12 * S, CraneDamage = 3, GrappleEvery = 2, StolenDamageCap = 6;
+        public const int Crates = 4, CrateScrap = 5, CrateRing = 5 * S;
+
         /// <summary>Is there a boss of this kind in code?</summary>
-        public static bool Known(string kind) => kind == "undertow";
+        public static bool Known(string kind) => kind == "undertow" || kind == "gallows";
 
         /// <summary>
         /// Put a boss on the table: its core (and parts), scaled by the run's tuning for enemy hull and damage
@@ -83,6 +103,43 @@ namespace Silence.Core.Open
                     break;
                 }
             }
+            if (kind == "gallows")
+            {
+                boss.Name = "Gallows Reach";
+                // moored among the wrecks it is stripping: the keel is the core, with a prow of guns and the crane along its spine
+                var keel = new OpenShip
+                {
+                    Name = "Gallows Reach", Art = "con_ledger", Side = OpenSide.Enemy, Anchored = true,
+                    MaxSpeed = 0, Agility = 0, Radius = 1800, Hull = 40 * hullPercent / 100, MaxHull = 40 * hullPercent / 100,
+                    Shields = 3, MaxShields = 3, Armor = new[] { 2, 2, 2, 1 }, HeatCap = 12,
+                };
+                keel.Weapons.Add(new OpenWeapon { Name = "Keel guns", Sides = true, Aft = true, Range = 12 * S, Damage = Math.Max(1, 3 * damagePercent / 100), Source = "other" });
+                b.Add(keel, 12000, 0, 180, 0);
+                boss.CoreId = keel.Id;
+                var prow = new OpenShip
+                {
+                    Name = "Prow battery", Art = "asc_escort", Side = OpenSide.Enemy, Anchored = true, CoreId = keel.Id, PartOffset = new Vec(-3200, 0),
+                    MaxSpeed = 0, Agility = 0, Radius = 800, Hull = 16 * hullPercent / 100, MaxHull = 16 * hullPercent / 100, Armor = new[] { 2, 1, 1, 0 }, HeatCap = 8,
+                };
+                prow.Weapons.Add(new OpenWeapon { Name = "Prow guns", Fore = true, Sides = true, Range = 13 * S, Damage = Math.Max(1, 4 * damagePercent / 100), Source = "other" });
+                b.Add(prow, keel.Pos.X + prow.PartOffset.X, keel.Pos.Y + prow.PartOffset.Y, 180, 0);
+                boss.ProwId = prow.Id;
+                var crane = new OpenShip
+                {
+                    Name = "Grapple crane", Art = "con_skiff", Side = OpenSide.Enemy, Anchored = true, CoreId = keel.Id, PartOffset = new Vec(600, -3000),
+                    MaxSpeed = 0, Agility = 0, Radius = 800, Hull = 14 * hullPercent / 100, MaxHull = 14 * hullPercent / 100, HeatCap = 8,
+                };
+                b.Add(crane, keel.Pos.X + crane.PartOffset.X, keel.Pos.Y + crane.PartOffset.Y, 180, 0);
+                boss.CraneId = crane.Id;
+                // its escorts are Pickers: their grapple arms hold a ship where the crane can reach it
+                foreach (var s in b.Ships)
+                    if (s.Side == OpenSide.Enemy && !s.IsCraft && s.CoreId < 0 && s != keel)
+                    {
+                        s.Name = "Picker";
+                        s.Weapons.Add(new OpenWeapon { Name = "Grapple arm", Family = "graviton", Fore = true, Sides = true, Range = 8 * S, Damage = 2, Tether = 1, Source = "other" });
+                    }
+                Renumber(b, "Picker");
+            }
             b.Boss = boss;
             return boss;
         }
@@ -112,6 +169,104 @@ namespace Silence.Core.Open
                     // in the deep phase the lens can only be hit through the gap in its ring, which moves a side a round
                     if (boss.Phase >= 1) core.GapArc = (core.GapArc + 1) % 4;
                     break;
+            }
+        }
+
+        // ---- Gallows Reach
+
+        /// <summary>Your guns the crane has not taken, across the fleet: it never takes the last one.</summary>
+        static int GunsLeft(OpenBattle b)
+        {
+            int n = 0;
+            foreach (var s in b.Ships)
+                if (s.Alive && s.Side == OpenSide.Player && !s.IsCraft)
+                    foreach (var a in s.Abilities)
+                        if (a.Kind == OpenKind.Fire && a.Weapon != null && !a.Stolen) n++;
+            return n;
+        }
+
+        /// <summary>What the crane would take now: from the nearest of your ships with a gun left, its hardest-hitting one.</summary>
+        static void PickGrapple(OpenBattle b, OpenBoss boss, OpenShip crane)
+        {
+            boss.GrappleShip = -1;
+            boss.GrappleCard = null;
+            if (GunsLeft(b) < 2) return;
+            OpenShip prey = null;
+            foreach (var s in b.Ships)
+            {
+                if (!s.Alive || s.Side != OpenSide.Player || s.IsCraft || !s.Abilities.Exists(a => a.Kind == OpenKind.Fire && a.Weapon != null && !a.Stolen)) continue;
+                if (prey == null || OpenMath.Dist(s.Pos, crane.Pos) < OpenMath.Dist(prey.Pos, crane.Pos)) prey = s;
+            }
+            if (prey == null) return;
+            OpenCard take = null;
+            foreach (var a in prey.Abilities)
+                if (a.Kind == OpenKind.Fire && a.Weapon != null && !a.Stolen && (take == null || a.Weapon.Damage > take.Weapon.Damage)) take = a;
+            boss.GrappleShip = prey.Id;
+            boss.GrappleCard = take;
+        }
+
+        /// <summary>The crane's throw: 3 damage and the weapon it named, if that ship is still inside its reach.</summary>
+        static void Grapple(OpenBattle b, OpenBoss boss, OpenShip core)
+        {
+            var crane = b.Get(boss.CraneId);
+            var prey = b.Get(boss.GrappleShip);
+            var card = boss.GrappleCard;
+            boss.GrappleShip = -1;
+            boss.GrappleCard = null;
+            if (crane == null || !crane.Alive || prey == null || !prey.Alive || card == null || card.Stolen) return;
+            if (OpenMath.Dist(prey.Pos, crane.Pos) - prey.Radius - crane.Radius > CraneReach)
+            {
+                b.Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = crane.Id, TargetId = -1, Text = "GRAPPLE FALLS SHORT" });
+                return;
+            }
+            b.Hit(crane, new OpenWeapon { Name = "Grapple crane", Fore = true, Sides = true, Aft = true, Range = CraneReach + prey.Radius + crane.Radius, Damage = CraneDamage, Source = "other" }, prey);
+            if (!prey.Alive) return;
+            card.Stolen = true;
+            var gun = card.Weapon.Clone();
+            gun.Name = "Stolen " + card.Name;
+            gun.Fore = gun.Sides = gun.Aft = true;
+            gun.Damage = Math.Min(gun.Damage, StolenDamageCap);
+            gun.Source = "other";
+            core.Weapons.Add(gun);
+            boss.Stolen.Add(new OpenStolen { ShipId = prey.Id, Card = card, Mounted = gun });
+            b.Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = prey.Id, TargetId = crane.Id, Amount = 1, Text = $"STRIPPED  {card.Name.ToUpperInvariant()} TAKEN" });
+        }
+
+        /// <summary>The crane is gone (or the hulk with it): every weapon it took goes home.</summary>
+        static void GiveBack(OpenBattle b, OpenBoss boss)
+        {
+            var core = Core(b);
+            foreach (var st in boss.Stolen)
+            {
+                st.Card.Stolen = false;
+                core?.Weapons.Remove(st.Mounted);
+                var owner = b.Get(st.ShipId);
+                if (owner != null && owner.Alive) b.Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = owner.Id, TargetId = -1, Amount = 1, Text = $"{st.Card.Name.ToUpperInvariant()} RETURNED" });
+            }
+            boss.Stolen.Clear();
+            boss.GrappleShip = -1;
+            boss.GrappleCard = null;
+            b.Telegraphs.Clear();
+        }
+
+        /// <summary>Half hull: it scuttles its cargo. Crates round it block fire, and each is scrap for the ship of yours that reaches it.</summary>
+        static void ScuttleCargo(OpenBattle b, OpenShip core)
+        {
+            b.Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = core.Id, TargetId = -1, Amount = 1, Text = "BOSS  SCUTTLES ITS CARGO" });
+            int placed = 0;
+            for (int a = 135; placed < Crates && a < 135 + 360; a += 30)
+            {
+                // toward your side of the table first, clear of every ship and rock
+                var at = OpenMath.Step(core.Pos, a + 90, core.Radius + CrateRing);
+                if (Math.Abs(at.X) > b.HalfWidth - 1500 || Math.Abs(at.Y) > b.HalfHeight - 1500) continue;
+                bool clear = true;
+                foreach (var s in b.Ships)
+                    if (s.Alive && !s.IsCraft && OpenMath.Dist(at, s.Pos) < s.Radius + 600 + 800) clear = false;
+                foreach (var r in b.Rocks)
+                    if (OpenMath.Dist(at, r.Pos) < r.Radius + 600 + 400) clear = false;
+                if (!clear) continue;
+                b.Rocks.Add(new OpenRock { Name = "Cargo crate", Art = "iso_wreck", Pos = at, Radius = 600, Scrap = CrateScrap });
+                placed++;
             }
         }
 
@@ -157,6 +312,16 @@ namespace Silence.Core.Open
                         b.Telegraphs.Add(new OpenTelegraph { Pos = core.Pos, Radius = PulseReach + core.Radius, Text = $"LENS PULSE: PUSHES {PulsePush / S} SPANS" });
                     }
                     break;
+                case "gallows":
+                {
+                    var crane = b.Get(boss.CraneId);
+                    if (crane == null || !crane.Alive || boss.Clock % GrappleEvery != 0) break;
+                    PickGrapple(b, boss, crane);
+                    if (boss.GrappleCard == null) break;
+                    boss.Intent = "grapple";
+                    b.Telegraphs.Add(new OpenTelegraph { Pos = crane.Pos, Radius = CraneReach + crane.Radius, Text = $"GRAPPLE: TAKES {boss.GrappleCard.Name.ToUpperInvariant()} FROM {b.Get(boss.GrappleShip).Name.ToUpperInvariant()}" });
+                    break;
+                }
             }
         }
 
@@ -172,6 +337,9 @@ namespace Silence.Core.Open
                     b.Log.Add(new OpenEvent { Kind = OpenEventKind.Blast, ShipId = core.Id, TargetId = -1, Amount = PulseReach + core.Radius, From = core.Pos, To = core.Pos, Text = "Lens Pulse", Style = "pulse" });
                     foreach (var s in b.Ships.ToArray())
                         if (s.Alive && !s.IsCraft && s != core && OpenMath.Dist(s.Pos, core.Pos) - s.Radius - core.Radius <= PulseReach) b.Shove(core.Pos, s, PulsePush);
+                    break;
+                case "grapple":
+                    Grapple(b, boss, core);
                     break;
             }
             boss.Intent = "";
@@ -195,13 +363,22 @@ namespace Silence.Core.Open
                         b.Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = core.Id, TargetId = -1, Amount = 1, Text = "BOSS  THE WELL DEEPENS" });
                     }
                     break;
+                case "gallows":
+                    if (boss.Phase == 0 && core.Hull * 2 <= core.MaxHull)
+                    {
+                        boss.Phase = 1;
+                        ScuttleCargo(b, core);
+                    }
+                    break;
             }
         }
 
         /// <summary>A ship has been destroyed: a core takes its parts with it.</summary>
         public static void Destroyed(OpenBattle b, OpenShip ship)
         {
-            if (b.Boss == null || ship.Id != b.Boss.CoreId) return;
+            if (b.Boss == null) return;
+            if (ship.Id == b.Boss.CraneId || ship.Id == b.Boss.CoreId) GiveBack(b, b.Boss);
+            if (ship.Id != b.Boss.CoreId) return;
             b.Telegraphs.Clear();
             foreach (var p in b.Ships.ToArray())
                 if (p.Alive && p.CoreId == ship.Id) b.Scuttle(p);
@@ -218,6 +395,10 @@ namespace Silence.Core.Open
                     return boss.Phase >= 1
                         ? $"The Well pulls {boss.Pull / S} spans a round now. Only hits through the open side of its ring hurt it."
                         : $"The Well pulls every ship {boss.Pull / S} spans toward the lens each round. Stay more than {WellReach / S} spans out.";
+                case "gallows":
+                    return boss.Phase >= 1
+                        ? $"It has scuttled its cargo: end a move beside a crate for {CrateScrap} scrap."
+                        : $"Its crane takes a weapon every {GrappleEvery} rounds. Leave the ring it shows, or destroy the crane.";
             }
             return "";
         }
@@ -233,6 +414,10 @@ namespace Silence.Core.Open
                     return $"The Well: as each round begins every ship slides {boss.Pull / S} spans toward it, rocks too; a ship that ends within {WellReach / S} spans takes {WellDamage}, past shields and armor. "
                          + $"Every third turn its Lens Pulse throws everything within {PulseReach / S} spans out {PulsePush / S}. "
                          + (boss.Phase >= 1 ? "Its ring is closed but for one side, which moves round a side each round: only hits through the open side hurt it." : "At half hull the pull deepens and its shield ring closes but for one moving gap.");
+                case "gallows":
+                    return $"Moored. Every {GrappleEvery} rounds its crane names a weapon and takes it from a ship within {CraneReach / S} spans; the hulk fires it back. "
+                         + $"Destroy the crane and every weapon comes home ({boss.Stolen.Count} taken). "
+                         + (boss.Phase >= 1 ? $"Its crates are worth {CrateScrap} scrap each to a ship that ends a move beside one." : "At half hull it scuttles cargo you can pick up.");
             }
             return "";
         }
