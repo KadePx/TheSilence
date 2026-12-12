@@ -426,7 +426,7 @@ namespace Silence.Meta
             });
 
             var ship = ArtLibrary.Instance.Sprite(EndShipArt(run.Faction, 0) + "_north_east");
-            var shipAt = new Vector2(74, 178);
+            var shipAt = new Vector2(80, 164);
             var mine = EndPut(st.Front, ship, -70, 250);
             EndGlide(st, mine, new Vector2(-70, 250), shipAt, 2.2f);
             EndSound(st, "sfx_engine", 0.6f);
@@ -620,8 +620,8 @@ namespace Silence.Meta
 
             // you, too far back
             var ship = ArtLibrary.Instance.Sprite(EndShipArt(run.Faction, 0) + "_east_north_east") ?? ArtLibrary.Instance.Sprite(EndShipArt(run.Faction, 0) + "_north_east");
-            var mine = EndPut(st.Front, ship, -80, 196);
-            EndGlide(st, mine, new Vector2(-80, 196), new Vector2(52, 184), 3.5f);
+            var mine = EndPut(st.Front, ship, -80, 180);
+            EndGlide(st, mine, new Vector2(-80, 180), new Vector2(72, 160), 3.5f);
             EndSound(st, "sfx_engine", 0.5f);
             yield return EndHold(st, 1.6f);
 
