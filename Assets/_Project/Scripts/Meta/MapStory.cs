@@ -17,14 +17,14 @@ namespace Silence.Meta
         {
             var f = content.Faction;
             const float w = 1500, h = 720;
-            var d = OpenDialog(w, h, 0.86f);
+            var d = OpenDialog(w, h, 0.86f, doc: true);
             // Laid out like an event: the picture on the left, the words beside it.
             var well = Ui.Well(d, "ArtWell", 34, 34, 700, 396);
             var art = ArtLibrary.Instance.Sprite("event_marker");
             if (art != null) Ui.Img(well.transform, "Art", art, 6, 6, art.rect.width * 2f, art.rect.height * 2f);
             Ui.Stamp(d, f.Name + " - " + f.SectorName, 12, 760, 34, 700, 14, TextAlignmentOptions.Left, Skin.Brass);
             Ui.Label(d, "The Silence", Skin.Logo, 64, Skin.Hex("eef1f6"), 756, 50, 700, 76, TextAlignmentOptions.Left);
-            var text = Ui.Label(d, f.Briefing, Skin.Body, 16, Skin.Text, 760, 140, 700, 300, TextAlignmentOptions.TopLeft);
+            var text = Ui.Label(d, f.Briefing, Skin.Body, 16, Skin.Text, 760, 140, 580, 300, TextAlignmentOptions.TopLeft);
             text.lineSpacing = 20f;
 
             text.ForceMeshUpdate();
@@ -39,18 +39,14 @@ namespace Silence.Meta
                 ("Race", $"Every jump moves the {f.RivalName} and the {f.ThirdName} along the track at the top. Fall a full node behind the {f.RivalName} and it mines the lanes: {content.Config.MineDamage} hull a ship per jump."),
                 ("Hunted", $"The red crosshair is a commander waiting for you. Their ship breaks off at {content.Config.NemesisFleePercent}% hull and comes back a rank higher, refitted against you."),
             };
-            const float gap = 16f;
-            float cw = Mathf.Floor((w - 80 - gap * (tips.Length - 1)) / tips.Length), tallest = 0;
-            var cards = new List<Image>();
+            // three plain lines, the word and what it means: not three boxes
+            float tallest = 0;
             for (int i = 0; i < tips.Length; i++)
             {
-                var card = Ui.Well(d, "Rule", 40 + i * (cw + gap), y, cw, 100);
-                Ui.Heading(card.transform, tips[i].Item1, 16, 20, 14, cw - 40, 36, TextAlignmentOptions.Left, Skin.BrassLight);
-                var line = Ui.Body(card.transform, tips[i].Item2, 16, 22, 54, cw - 44, 40, TextAlignmentOptions.TopLeft, Skin.Text);
-                tallest = Mathf.Max(tallest, 54 + Ui.TextHeight(line) + 18);
-                cards.Add(card);
+                Ui.Heading(d, tips[i].Item1, 16, 40, y + tallest, 150, 24, TextAlignmentOptions.Left, Skin.BrassLight);
+                var line = Ui.Body(d, tips[i].Item2, 16, 200, y + tallest + 2, 1000, 40, TextAlignmentOptions.TopLeft, Skin.Text);
+                tallest += Mathf.Max(24, Ui.TextHeight(line)) + 12;
             }
-            foreach (var card in cards) card.rectTransform.sizeDelta = new Vector2(cw, tallest);
             Ui.PopFooter(d, y + tallest, ("Set course", CloseBriefing));
         }
 
@@ -67,7 +63,7 @@ namespace Silence.Meta
             var offer = run.Reward;
             const float w = 1040, h = 470;
             var d = OpenDialog(w, h);
-            Ui.PopHeader(d, "After action", "From their hold");
+            Ui.PopHeader(d, "", "From their hold");
             Ui.Body(d, "Two things worth carrying, and room for one. A relic changes a rule for the rest of the run.", 16, 40, 100, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             for (int i = 0; i < offer.RelicChoices.Count; i++)
             {
@@ -90,7 +86,7 @@ namespace Silence.Meta
         {
             var next = content.Faction.SectorInfo(run.Sector + 1);
             const float w = 1500, h = 810;
-            var d = OpenDialog(w, h, 0.86f);
+            var d = OpenDialog(w, h, 0.86f, doc: true);
             var well = Ui.Well(d, "ArtWell", 34, 34, 700, 396);
             var art = ArtLibrary.Instance.Sprite(next.MapArt) ?? ArtLibrary.Instance.Sprite("event_wrecks");
             if (art != null)
@@ -100,13 +96,13 @@ namespace Silence.Meta
                 mask.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
                 Ui.Img(mask, "Art", art, 0, 0, art.rect.width, art.rect.height);
             }
-            Ui.PopHeader(d, "The gate is yours", next.Name, null, 760);
-            var text = Ui.Label(d, next.Arrival, Skin.Body, 16, Skin.Text, 760, 112, 700, 240, TextAlignmentOptions.TopLeft);
+            Ui.PopHeader(d, "The gate is yours", next.Name, null, 760, named: true);
+            var text = Ui.Label(d, next.Arrival, Skin.Body, 16, Skin.Text, 760, 112, 580, 240, TextAlignmentOptions.TopLeft);
             text.lineSpacing = 20f;
             float ty = 112 + Ui.TextHeight(text) + 16;
             // One colour: this is a single piece of good news, not six rules words.
             var yards = Ui.Label(d, $"In the gate's yards: every hull mended, a lost escort replaced, the wounded back on duty, {content.Faction.CraftName} and {content.Faction.CrewName.ToLowerInvariant()} made up.",
-                Skin.Body, 16, Skin.Good, 760, ty, 700, 60, TextAlignmentOptions.TopLeft);
+                Skin.Body, 16, Skin.Good, 760, ty, 580, 60, TextAlignmentOptions.TopLeft);
             float y = Mathf.Max(34 + 396, ty + Ui.TextHeight(yards)) + 28;
 
             if (run.SectorRelics.Count > 0) Ui.Stamp(d, "From the wreck of the gate fleet - take one", 12, 40, y, 800, 14, TextAlignmentOptions.Left, Skin.Brass);
@@ -148,7 +144,7 @@ namespace Silence.Meta
             var offer = ship.PerkChoices;
             const float w = 1040;
             var d = OpenDialog(w, 470);
-            Ui.PopHeader(d, $"Veteran {Veterancy.Numeral(rank)}", $"The {ship.Name}");
+            Ui.PopHeader(d, $"Veteran {Veterancy.Numeral(rank)}", $"The {ship.Name}", named: true);
             Ui.Body(d, $"{ship.Fights} won fights behind her: +{cfg.RankHull} max hull, +{cfg.RankDamage} damage on each of her weapons. Her crew has learned one more thing. Pick a perk.",
                 16, 40, 100, w - 80, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
             float pw = (w - 80 - (offer.Count - 1) * 20) / offer.Count;

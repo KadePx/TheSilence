@@ -24,6 +24,7 @@ namespace Silence.Meta
         {
             var cam = Camera.main;
             if (cam != null) cam.backgroundColor = Skin.Ink;
+            Ui.SetTone("");
             var canvas = Ui.Canvas("Menu");
             canvas.transform.SetParent(transform, false);
             root = Ui.Root(canvas);
@@ -40,24 +41,31 @@ namespace Silence.Meta
             Ui.Stamp(root, "It was broadcast to everyone at once", 24, 0, 300, Ui.RefW, 28, TextAlignmentOptions.Center, Skin.Brass);
 
             Music.Play("music_menu");
-            var panel = Ui.Plate(root, "Panel", 710, 386, 500, 480);
-            float y = 34;
-            var cont = Ui.Btn(panel.transform, "Continue run", 50, y, 400, 70, OnContinue, 34);
+            // No box: the gate in the key art has the middle of the screen. The two ways into a run are large, bottom
+            // left, with the one the player most likely wants filled; the rest is a row of small buttons under them.
+            const float mx = 120f;
+            float y = 716;
+            var cont = Ui.Btn(root, "Continue run", mx, y, 380, 64, OnContinue, 34);
             cont.interactable = Game.HasSave;
-            y += 86;
-            Ui.Btn(panel.transform, "New run", 50, y, 400, 70, OnNewRun, 34);
-            y += 86;
-            Ui.Btn(panel.transform, "Practice battle", 50, y, 400, 54, () => { BattleLauncher.Clear(); BattleLauncher.OpenPrototype = true; SceneManager.LoadScene(Game.BattleScene); }, 30);
-            y += 62;
-            Ui.Btn(panel.transform, "Fleet Log", 50, y, 400, 54, ShowFleetLog, 30);
-            y += 62;
-            Ui.Btn(panel.transform, "Settings", 50, y, 400, 54, ShowSettings, 30);
-            y += 62;
-            Ui.Btn(panel.transform, "Quit", 50, y, 400, 54, Quit, 30);
-            message = Ui.Body(root, "", 15, 760, 386 + 480 + 12, 400, 40, TextAlignmentOptions.Top, Skin.Dim);
+            y += 76;
+            var fresh = Ui.Btn(root, "New run", mx, y, 380, 64, OnNewRun, 34);
+            Ui.Primary(Game.HasSave ? cont : fresh);
+            y += 84;
+            float lx = mx;
+            foreach (var (label, act) in new (string, System.Action)[]
+            {
+                ("Practice battle", () => { BattleLauncher.Clear(); BattleLauncher.OpenPrototype = true; SceneManager.LoadScene(Game.BattleScene); }),
+                ("Fleet log", ShowFleetLog), ("Settings", ShowSettings), ("Quit", Quit),
+            })
+            {
+                float bw = 44 + label.Length * 19;
+                Ui.Btn(root, label, lx, y, bw, 44, act, 16);
+                lx += bw + 12;
+            }
+            message = Ui.Body(root, "", 16, mx, y + 52, 700, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
 
-            // the seed: one quiet line under the panel; the details are on hover
-            var seedRow = Ui.Box(root, "Seed", 760, 930, 400, 34);
+            // the seed sits beside New run, which is what it changes; the details are on hover
+            var seedRow = Ui.Box(root, "Seed", mx + 400, 792 + 15, 400, 34);
             Ui.Stamp(seedRow, "Seed", 12, 0, 10, 60, 14, TextAlignmentOptions.Left, Skin.Faint);
             seedWell = Ui.Well(seedRow, "SeedWell", 60, 0, 190, 34);
             seedWell.raycastTarget = true;
@@ -143,7 +151,10 @@ namespace Silence.Meta
                 bool locked = id == ContentLoader.Chorus && Game.Profile.Wins == 0;
                 var b = Ui.Btn(d, "", x, 120, 570, 640, () => ShowStarterPicker(seedValue, faction, 0, shade.gameObject));
                 b.interactable = !locked;
-                if (locked) Ui.Stamp(b.transform, "Locked - win a run to hear it", 12, 26, 26, 520, 14, TextAlignmentOptions.Left, Skin.Bad).raycastTarget = false;
+                // each fleet's card is framed in its own colour, the one its whole run will wear
+                var tone = locked ? Skin.Faint : Ui.ToneOf(id);
+                var rim = b.transform.Find("Edge")?.GetComponent<Image>();
+                if (rim != null) rim.color = Skin.Alpha(tone, 0.8f);
                 var flag = Silence.Core.Battle.UnitLibrary.Get(f.FlagshipUnit);
                 var escort = Silence.Core.Battle.UnitLibrary.Get(f.EscortUnit);
                 // The flagship at twice size, on the same kind of well the battle screen puts ships in.
@@ -157,15 +168,18 @@ namespace Silence.Meta
                     float sw = sprite.rect.width * 2f, sh = sprite.rect.height * 2f;
                     var img = Ui.Img(well.transform, "Art", sprite, Mathf.Round((522 - sw) / 2f), Mathf.Round((290 - sh) / 2f), sw, sh);
                     img.raycastTarget = false;
+                    if (locked) img.color = new Color(0.2f, 0.22f, 0.26f, 1f);
                 }
-                Ui.Heading(b.transform, f.Name, 32, 24, 330, 522, 36);
+                Ui.Label(b.transform, f.Name, Skin.Logo, 32, tone, 24, 326, 522, 44, TextAlignmentOptions.Left);
                 Ui.Stamp(b.transform, $"{flag.Name} - hull {flag.Hull}, speed {flag.MaxSpeed}   /   {escort.Name} - hull {escort.Hull}", 12, 26, 374, 520, 14, TextAlignmentOptions.Left, Skin.Brass);
                 Ui.Body(b.transform, f.Blurb, 16, 26, 402, 518, 120, TextAlignmentOptions.TopLeft, Skin.Text);
                 var cfg = content.Config;
                 string fit = string.Join(", ", cfg.StarterModules.ConvertAll(m => content.Module(m).Name));
-                Ui.Stamp(b.transform, "Fitted", 12, 26, 530, 100, 14, TextAlignmentOptions.Left, Skin.BrassDark);
-                Ui.Body(b.transform, fit, 16, 26, 548, 518, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
-                Ui.Stamp(b.transform, $"{cfg.StartOrdinals} {f.CrewName}   /   {cfg.StartDarts} {f.CraftName}   /   {content.Rewards.Count} abilities to find" + (f.HasCouncil ? "   /   Council" : ""), 12, 26, 600, 518, 14, TextAlignmentOptions.Left, Skin.Brass);
+                Ui.Body(b.transform, "Fitted: " + fit, 16, 26, 500, 518, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
+                Ui.Stamp(b.transform, $"{cfg.StartOrdinals} {f.CrewName}   /   {cfg.StartDarts} {f.CraftName}   /   {content.Rewards.Count} abilities to find" + (f.HasCouncil ? "   /   Council" : ""), 12, 26, 548, 518, 14, TextAlignmentOptions.Left, Skin.Brass);
+                // the way in, said out loud: the whole card is the button
+                Ui.Fill(b.transform, "Rule", 24, 584, 522, 1, Skin.Alpha(tone, 0.35f));
+                Ui.Heading(b.transform, locked ? "Locked - win a run to hear it" : "Take command", 16, 24, 596, 522, 24, TextAlignmentOptions.Center, locked ? Skin.Bad : tone);
                 x += 590;
             }
         }
@@ -222,7 +236,7 @@ namespace Silence.Meta
                 var lockedText = Ui.Body(d, string.Join("   /   ", locked.Select(x => $"{x.Name}: {x.Unlock}")), 16, 40, end + 42, w - 80, 60, TextAlignmentOptions.TopLeft, Skin.Faint);
                 end += 42 + Ui.TextHeight(lockedText);
             }
-            var again = Ui.PopFooter(d, end, (reroll == 0 ? "Deal again" : "Dealt again", () =>
+            var again = Ui.PopFooterPlain(d, end, (reroll == 0 ? "Deal again" : "Dealt again", () =>
             {
                 Destroy(shade.gameObject);
                 ShowStarterPicker(seedValue, faction, reroll + 1, under);
@@ -253,12 +267,11 @@ namespace Silence.Meta
             {
                 string tab = f;
                 var all = FleetLog.Entries.Where(e => e.Faction == f).ToList();
-                var t = Ui.Btn(d, $"{f} {all.Count(e => profile.Seen.Contains(e.Art))}/{all.Count}", tx, 36, 330, 48, () =>
+                Ui.Tab(d, $"{f} {all.Count(e => profile.Seen.Contains(e.Art))}/{all.Count}", tx, 36, 330, 48, f == faction, () =>
                 {
                     Destroy(shade.gameObject);
                     ShowFleetLog(tab);
-                }, 16);
-                t.interactable = f != faction;
+                });
                 tx += 342;
             }
             // the field art of every hull a player can take out as a starter, any fleet
@@ -297,7 +310,8 @@ namespace Silence.Meta
                         Ui.Img(cell.transform, "Ship", sprite, Mathf.Round((cw - sw) / 2f), Mathf.Round(8 + (140 - sh) / 2f), sw, sh,
                             seen ? Color.white : new Color(0f, 0f, 0f, 0.9f)).raycastTarget = false;
                     }
-                    var name = Ui.Heading(cell.transform, seen ? e.Name : "Not yet met", 16, 10, 150, cw - 20, 40, TextAlignmentOptions.TopLeft, seen ? Skin.Text : Skin.Faint);
+                    // a ship not met is its dark shape and its class, nothing louder than the ships that have been met
+                    var name = Ui.Heading(cell.transform, seen ? e.Name : "", 16, 10, 150, cw - 20, 40, TextAlignmentOptions.TopLeft, Skin.Text);
                     name.raycastTarget = false;
                     Ui.FitHeading(name, cw - 20); // a long class name steps down a size rather than running into the line under it
                     string kind = e.Rare ? $"Rare {e.Class}" : e.Role != "" ? $"{e.Role} - {e.Class}" : e.Class;
@@ -314,40 +328,8 @@ namespace Silence.Meta
             Ui.PopFooter(d, y);
         }
 
-        /// <summary>Music and effects volume, in ten steps each. Applied at once and remembered.</summary>
-        void ShowSettings()
-        {
-            var shade = Ui.Fill(root, "SettingsShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.8f));
-            shade.raycastTarget = true;
-            const float w = 760, h = 460;
-            var d = Ui.Plate(shade.transform, "Settings", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
-            Ui.PopHeader(d, "", "Settings", closable: true);
-            Ui.PopClose(d, "Done", () => { PlayerPrefs.Save(); Destroy(shade.gameObject); });
-            var rows = Ui.Box(d, "Rows", 0, 0, w, h);
-            void Draw()
-            {
-                Ui.Clear(rows);
-                Row(rows, "Music", 120, Music.Volume, v => Music.Volume = v, Draw);
-                Row(rows, "Effects", 200, Sfx.Volume, v => { Sfx.Volume = v; Sfx.Play("sfx_click"); }, Draw);
-                Ui.Heading(rows, "Scale", 16, 40, 294, 160, 20);
-                var scale = Ui.Btn(rows, Ui.FitScale ? "Fill screen" : "Pixel-perfect", 210, 280, 300, 48, () => { Ui.FitScale = !Ui.FitScale; Draw(); }, 16);
-                Tip.On(scale.GetComponent<Image>(), "Scale", "Fill screen: as large as the screen allows, pixels slightly uneven. Pixel-perfect: every pixel even, everything may be smaller.");
-                Ui.Body(rows, "The music and effects are synthesized placeholders.", 16, 40, 380, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
-            }
-            Draw();
-            Ui.PopFooter(d, 400);
-        }
-
-        static void Row(Transform parent, string label, float y, float value, System.Action<float> set, System.Action redraw)
-        {
-            int step = Mathf.RoundToInt(value * 10f);
-            Ui.Heading(parent, label, 16, 40, y + 14, 160, 20);
-            Ui.Btn(parent, "-", 210, y, 56, 48, () => { set(Mathf.Max(0, step - 1) / 10f); redraw(); }, 16);
-            for (int i = 0; i < 10; i++)
-                Ui.Fill(parent, "Pip", 282 + i * 30, y + 12, 24, 24, i < step ? Skin.Brass : Skin.Faint);
-            Ui.Btn(parent, "+", 594, y, 56, 48, () => { set(Mathf.Min(10, step + 1) / 10f); redraw(); }, 16);
-            Ui.Number(parent, (step * 10).ToString(), 24, 664, y + 12, 70, 24, TextAlignmentOptions.Left, Skin.Text);
-        }
+        /// <summary>The one settings popup, shared with the map and the battle.</summary>
+        void ShowSettings() => SettingsPanel.Show(root);
 
         static void Quit()
         {

@@ -23,9 +23,9 @@ namespace Silence.Meta
             int rows = roster.Select(u => u.Unit).Distinct().Count();
             float w = boss ? 1180 : 980;
             float h = 116 + (boss ? Mathf.Max((run.VennEnraged ? 150 : 110) + 36 + 52 + 22 + rows * 48 + (EdictVerdictLine() != "" ? 48 : 0), 340) : 52 + 22 + rows * 48 + (enc.Tier == 5 ? 44 : 0) + (run.PendingHazard != "" && enc.Tier <= 2 ? 48 : 0)) + 130;
-            var d = OpenDialog(w, h);
+            var d = OpenDialog(w, h, doc: boss);
             string tier = boss ? "Sector boss" : enc.Tier == 5 ? "Nemesis" : enc.Tier == 2 ? "Elite battle" : enc.Tier == 4 ? "Ambush" : "Battle";
-            Ui.PopHeader(d, tier, enc.Name, enc.Tier >= 2 ? Skin.Bad : Skin.Brass);
+            Ui.PopHeader(d, tier, enc.Name, enc.Tier >= 2 ? Skin.Bad : Skin.Brass, named: boss);
 
             float textX = 40, textW = w - 80, y = 116;
             if (boss)
@@ -132,7 +132,7 @@ namespace Silence.Meta
             float patchH = hasPatch ? 30 : 0;
             float top = (hasRelic ? 56 : 0) + patchH;
             var d = OpenDialog(1040, 690 + top);
-            Ui.PopHeader(d, "After action", "Salvage");
+            Ui.PopHeader(d, "", "Salvage");
             string note = simReport != "" ? $"<color=#f0a040>{simReport}</color> {offer.Note}" : offer.Note;
             Ui.Body(d, note, 16, 40, 104, 960, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
             if (hasPatch) Ui.Body(d, offer.Patch, 16, 40, 146, 960, 22, TextAlignmentOptions.TopLeft, Skin.Text);
@@ -161,7 +161,8 @@ namespace Silence.Meta
                     int index = i;
                     var p = offer.Picks[i];
                     var (title, where, text) = RunRules.Describe(run, content, p);
-                    var b = Ui.Btn(d, "", px + i * (pw + gap), 190 + top, pw, 380, () => PickReward(index));
+                    var b = Ui.Btn(d, "", px + i * (pw + gap), 190 + top, pw, 426, () => PickReward(index));
+                    Ui.CardAction(b.transform, pw, 380, "Take this");
                     Color tone = p.Kind == "module" ? Skin.Brass : p.Kind == "upgrade" ? Skin.Good : p.Kind == "ship" ? Skin.BrassLight : Skin.Cyan;
                     Ui.Stamp(b.transform, p.Kind == "module" ? "Refit" : p.Kind == "upgrade" ? "Upgrade" : p.Kind == "ship" ? "Prize ship" : "New", 12, 18, 18, pw - 36, 14, TextAlignmentOptions.Left, tone).raycastTarget = false;
                     var icon = PickIcon(p);
@@ -199,7 +200,7 @@ namespace Silence.Meta
                 card.Unhovered = v => v.SetSelected(false);
             }
             bool hurt = run.Ships.Any(s => s.Alive && s.Hull < s.MaxHull);
-            var foot = Ui.PopFooter(d, 570 + top, ("Take nothing", () => PickReward(-1)), ($"Patch up: +{RunRules.FieldRepairAmount(run, content)} hull", FieldRepair));
+            var foot = Ui.PopFooterPlain(d, (run.Field ? 616 : 570) + top, ("Take nothing", () => PickReward(-1)), ($"Patch up: +{RunRules.FieldRepairAmount(run, content)} hull", FieldRepair));
             foot[1].interactable = hurt;
         }
 
@@ -208,11 +209,11 @@ namespace Silence.Meta
         void ShowEvent()
         {
             var ev = content.Event(run.EventId);
-            var d = OpenDialog(1500, 600);
+            var d = OpenDialog(1500, 600, doc: true);
             EventArt(d, ev);
             // the picture on the left; the words and then the choices in a column beside it
             const float cx = 760, cw = 700;
-            Ui.PopHeader(d, "Event", ev.Title, null, cx);
+            Ui.PopHeader(d, "", ev.Title, null, cx, named: true);
             var body = Ui.Body(d, ev.Body, 21, cx, 112, cw, 300, TextAlignmentOptions.TopLeft);
             float y = 112 + Ui.TextHeight(body) + 24;
             if (!string.IsNullOrEmpty(notice))
@@ -292,9 +293,9 @@ namespace Silence.Meta
         void ShowEventResult()
         {
             var ev = content.Event(run.EventId);
-            var d = OpenDialog(1500, 640);
+            var d = OpenDialog(1500, 640, doc: true);
             EventArt(d, ev);
-            Ui.PopHeader(d, "Event", ev.Title, null, 760);
+            Ui.PopHeader(d, "", ev.Title, null, 760, named: true);
             string text = run.EventResult;
             int split = text.LastIndexOf("\n\n", System.StringComparison.Ordinal);
             if (split > 0) text = text.Substring(0, split) + "\n\n<color=#c9a24a>" + text.Substring(split + 2) + "</color>";
@@ -362,7 +363,7 @@ namespace Silence.Meta
         {
             var cfg = content.Config;
             var d = OpenDialog(1880, 1040, 0.85f);
-            Ui.PopHeader(d, "Shipyard", "Strike a card", closable: true);
+            Ui.PopHeader(d, "", "Strike a card", closable: true);
             Ui.Body(d, $"Click a card to remove it from the deck for good. {cfg.RemoveCardCost} {Scrap}; you have {run.Scrap}.", 16, 1000, 56, 620, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             Ui.PopClose(d, "Cancel", Refresh);
             var entries = Enumerable.Range(0, run.Deck.Count).Where(i => run.Deck[i].Ship >= 0)
@@ -390,43 +391,56 @@ namespace Silence.Meta
 
         void ShowRunOver()
         {
+            if (endScenePlaying) return;
             var opened = Game.RecordRun();
             if (opened.Count > 0) unlockedNow = opened;
-            var d = OpenDialog(1100, 760, 0.82f);
             bool won = run.Result == RunResult.Victory;
-            string title = won ? "The Gate Is Yours" : run.Result == RunResult.Outpaced ? "Outpaced" : "The Fleet Is Lost";
+            var lastGate = content.Encounters.Find(e => e.Id == run.LastGate);
+            bool silenced = won && lastGate != null && lastGate.Boss == "silence";
+            string title = silenced ? "The Silence Ends" : won ? "The Gate Is Yours" : run.Result == RunResult.Outpaced ? "Outpaced" : "The Fleet Is Lost";
             var color = won ? Skin.Brass : run.Result == RunResult.Outpaced ? Skin.Warn : Skin.Bad;
-            Ui.Label(d, title, Skin.Logo, 64, color, 0, 44, 1100, 80, TextAlignmentOptions.Center);
-
             var fx = content.Faction;
             string story;
             if (won)
             {
                 var last = fx.SectorInfo(run.Sector);
                 story = RunRules.ConcordAhead(run) ? (last.WinBehind != "" ? last.WinBehind : fx.WinBehind) : (last.WinAhead != "" ? last.WinAhead : fx.WinAhead);
-                var gate = content.Encounters.Find(e => e.Id == run.LastGate);
+                var gate = lastGate;
                 if (gate != null && gate.Boss != "" && gate.WinAhead != "") story = RunRules.ConcordAhead(run) && gate.WinBehind != "" ? gate.WinBehind : gate.WinAhead;
                 if (run.Nemesis.LastOutcome == NemesisOutcome.Killed && run.Nemesis.Id != "") story += $" {content.Nemesis(run.Nemesis.Id).Name} did not live to see it.";
                 if (RunRules.ChorusAhead(run)) story += " " + fx.WinThirdAhead;
             }
             else if (run.Result == RunResult.Outpaced) story = fx.SectorInfo(run.Sector).Outpaced != "" ? fx.SectorInfo(run.Sector).Outpaced : fx.Outpaced;
             else story = RunRules.ConcordAhead(run) ? fx.LostAhead : fx.LostBehind;
-            Ui.Body(d, story, 22, 80, 156, 940, 130, TextAlignmentOptions.Top);
+
+            // the ending's scene comes first, on its own, with the story under it; the score sheet follows
+            if (!endSceneSeen && EndingFor(run, silenced, out var ending))
+            {
+                ShowEndScene(ending, title, color, story);
+                return;
+            }
+
+            var d = OpenDialog(1100, 760, 0.82f, doc: true);
+            Ui.Label(d, title, Skin.Logo, 64, color, 0, 44, 1100, 80, TextAlignmentOptions.Center);
+            Ui.Body(d, story, 22, 220, 156, 660, 130, TextAlignmentOptions.Top);
 
             var stats = new[]
             {
                 ("Sector reached", run.Sector.ToString()), ("Battles won", run.BattlesWon.ToString()), ("Turns fought", run.TurnsFought.ToString()),
                 (Cap(Scrap), run.Scrap.ToString()), (content.Faction.CrewName + " left", run.Ordinals.ToString()), ("Score", RunRules.Score(run).ToString()),
             };
+            // filed like a report: one ruled line to an entry, the score last and largest
             for (int i = 0; i < stats.Length; i++)
             {
-                float x = 110 + (i % 3) * 300, y = 250 + (i / 3) * 86;
-                Ui.Stamp(d, stats[i].Item1, 13, x, y, 280, 18);
-                Ui.Number(d, stats[i].Item2, 36, x, y + 22, 280, 40, TextAlignmentOptions.Left, i == stats.Length - 1 ? Skin.Brass : Skin.Text);
+                bool score = i == stats.Length - 1;
+                float y = 262 + i * 32 + (score ? 10 : 0);
+                Ui.Body(d, stats[i].Item1, 16, 250, y + (score ? 8 : 0), 380, 20, TextAlignmentOptions.TopLeft, score ? Skin.BrassLight : Skin.Dim);
+                Ui.Number(d, stats[i].Item2, score ? 32 : 16, 630, y, 220, score ? 36 : 20, TextAlignmentOptions.Right, score ? Skin.BrassLight : Skin.Text);
+                Ui.Fill(d, "Rule", 250, y + (score ? 40 : 24), 600, 1, Skin.Alpha(Skin.Brass, score ? 0.6f : 0.2f));
             }
             Ui.Stamp(d, $"Seed {run.Seed}", 12, 880, 24, 180, 14, TextAlignmentOptions.Right, Skin.Faint);
 
-            float ry = 430;
+            float ry = 496;
             string fate = CommanderFate();
             if (fate != "")
             {

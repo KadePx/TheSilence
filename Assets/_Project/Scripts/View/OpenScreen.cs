@@ -37,7 +37,7 @@ namespace Silence.View
         float U = BaseU;
         /// <summary>How high above its point on the table a ship's model floats, in layout pixels.</summary>
         float Hover => 18f * scale;
-        static readonly Color Holo = new Color(0.36f, 0.86f, 1f);
+        static Color Holo => Ui.Tone; // the frame colour of the fleet being played
         int scale = 1;
         Vector2 camF;
         Vector2 Cam => new Vector2(Mathf.Round(camF.x), Mathf.Round(camF.y));
@@ -96,9 +96,9 @@ namespace Silence.View
         /// <summary>The Burn question is on screen: the table waits for it.</summary>
         bool asking;
         /// <summary>The steered ship's gun arcs drawn from where a planned move would leave it (key R).</summary>
-        const string RangesKey = "silence_move_ranges", BurnAskKey = "silence_burn_ask";
+        const string RangesKey = "silence_move_ranges";
         static bool RangesOn => PlayerPrefs.GetInt(RangesKey, 1) == 1;
-        static bool BurnAsk => PlayerPrefs.GetInt(BurnAskKey, 1) == 1;
+        static bool BurnAsk => SettingsPanel.BurnAsk;
         Button rangesBtn;
         /// <summary>Aiming at a hovered enemy: the blink of what the shot would take off its hull and shields.</summary>
         bool previewBlink;
@@ -253,8 +253,8 @@ namespace Silence.View
             endTurn = HoloBtn(bottom, "End turn", 1640, 68, 250, 64, OnEndTurn, 32);
             endStatus = Ui.Label(bottom, "", Skin.Stencil, 12, Skin.Warn, 1636, 142, 258, 14, TextAlignmentOptions.Center);
             endStatus.textWrappingMode = TextWrappingModes.NoWrap;
-            var keys = Ui.Label(bottom, "ENTER ENDS THE TURN", Skin.Stencil, 12, Skin.Dim, 1620, 160, 290, 14, TextAlignmentOptions.Center);
-            keys.textWrappingMode = TextWrappingModes.NoWrap;
+            // the key is on hover, like every other key: nothing permanent on screen that is not needed each turn
+            Tip.On(endTurn.targetGraphic, "End turn", "The enemy fires and moves, then a new turn starts. Key Enter.");
             overlayRoot = Ui.Box(root, "Overlay", 0, 0, Ui.RefW, Ui.RefH);
 
             Frame();
@@ -1858,7 +1858,8 @@ namespace Silence.View
                     float width = members.Count * SlotStep - (SlotStep - SlotSize);
                     if (twoRows && row == 0 && x > AbilityX && x + width > AbilityX + Room) { row = 1; x = AbilityX; }
                     float headY = ConsoleY + (twoRows ? 4f + row * 86f : 6f), y = twoRows ? headY + 14f : SlotY;
-                    var col = GroupCols[g];
+                    // one colour for every group: red, cyan and orange already mean damage, shields and heat on this screen
+                    var col = Holo;
                     // the heading: for weapons, how many have not fired yet, so what is left to shoot with reads at a glance
                     string head = GroupNames[g];
                     if (g == 0)
@@ -1936,9 +1937,8 @@ namespace Silence.View
             DrawDescription();
         }
 
-        // The ability bar's groups, in the order they are shown and numbered. Each has the colour its rules words have.
+        // The ability bar's groups, in the order they are shown and numbered.
         static readonly string[] GroupNames = { "WEAPONS", "MOVEMENT", "DEFENCE", "SYSTEMS" };
-        static readonly Color[] GroupCols = { Skin.Bad, Skin.Hex("7fb2ff"), Skin.Cyan, Skin.Warn };
         /// <summary>The steered ship's abilities in the order the bar shows them; the number keys follow it.</summary>
         readonly List<OpenCard> barOrder = new List<OpenCard>();
 
@@ -2275,9 +2275,8 @@ namespace Silence.View
         /// <summary>Ships tinted by a hit: until when, how long, and in what colour.</summary>
         readonly Dictionary<int, (float Until, float Life, Color Col)> flashed = new Dictionary<int, (float, float, Color)>();
 
-        const string ShakeKey = "silence_shake", FlashKey = "silence_flash";
-        static bool ShakeOn => PlayerPrefs.GetInt(ShakeKey, 1) == 1;
-        static bool FlashOn => PlayerPrefs.GetInt(FlashKey, 1) == 1;
+        static bool ShakeOn => SettingsPanel.Shake;
+        static bool FlashOn => SettingsPanel.Flash;
 
         /// <summary>Shake the table: hits add to it, it dies away by itself, and big hits shake far more than small ones.</summary>
         void Jolt(float amount) => trauma = Mathf.Clamp01(trauma + amount);
@@ -3011,7 +3010,7 @@ namespace Silence.View
             HoloBtn(d, "Burn and move", 30, 120, 210, 44, () => { Close(); go(); }, 16, Skin.Cyan);
             HoloBtn(d, "Cancel", 260, 120, 210, 44, () => { Close(); Refresh(); }, 16);
             Button never = null;
-            never = HoloBtn(d, "Don't ask again", 130, 176, 240, 28, () => { PlayerPrefs.SetInt(BurnAskKey, 0); Close(); go(); }, 12);
+            never = HoloBtn(d, "Don't ask again", 130, 176, 240, 28, () => { PlayerPrefs.SetInt(SettingsPanel.BurnAskKey, 0); Close(); go(); }, 12);
             Tip.On(never.targetGraphic, "Don't ask again", "Burn without asking whenever a move needs it. Shift-click does the same for one move. Turn the question back on in Help.");
         }
 
@@ -3959,39 +3958,52 @@ namespace Silence.View
             Sfx.Play("sfx_click", 0.5f);
         }
 
-        void ShowHelp()
+        /// <summary>The battle rules, one topic to a page: the list on the left, the page in a column narrow enough to read.</summary>
+        static readonly (string title, string text)[] HelpTopics =
+        {
+            ("Basics", "Ships stand on round bases anywhere on the field and face one of eight headings."),
+            ("Actions", "Each ship has its own abilities, from its modules and hull, and 2 actions a turn (the flagship 3). Abilities cost actions and heat; each weapon fires once a turn and some abilities must rest. Actions left at the end can go on Guard: the ship fires at the first enemy that moves into its arc, or shoots down a salvo aimed at it."),
+            ("Fleet orders", "Paid with command, 3 a turn. Every order the fleet has is on the bar each turn and rests after use. Every fleet has Concentrate Fire, Hold the Line, Rally and Emergency Burn; others are won."),
+            ("Moving", "The ring round each ship is how far it can still move this turn: its speed in spans. Click inside it and the ship goes there in a straight line, as many times as the ring allows. Wrecks, enemy ships and the edge block it; it passes your own ships but cannot stop on them. Amber rings: how far each Burn would take it. Click out there to burn (Shift-click: no question). Tab or click a ship to switch."),
+            ("Facing", "A ship ends a move facing the way it went. Press on the spot and drag to move and face in one go; or click, then pick from the fan, up to its agility either side, or press A and D. Turning is free and takes effect at once, so move, face, then fire. With Ranges on (key R) a planned move shows where the ship's guns would reach from there. Hard About and Come About let the ship turn 90 or 45 further this turn. Nothing of yours drifts when the turn ends."),
+            ("Missiles", "A salvo can be launched at anything in range, whatever the arc, and flies its speed, 8 to 12 spans, each time your turn ends until it hits (the card says how far). Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks."),
+            ("Guns", "Guns need the target in arc, in range and in sight. Pick a weapon and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it."),
+            ("Flanking", "A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none."),
+            ("The enemy", "When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do (unless Hushed or Snared), then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck."),
+            ("Range and focus", "A gun inside a third of its range is point blank, +2; past two thirds it is at long range, -1. Every hit on a ship after the first in a turn does +1. A ship that has not moved reaches a span further; one that moved its whole ring is evading, +1 armor until its next turn."),
+            ("Breaches, marks and flak", "A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there. In an elite, gate or nemesis fight the enemy has both: its lead ship marks the ship it aims at every third turn, and its smallest ship is a picket whose flak takes one of your salvoes a turn and hits your craft within 4 spans."),
+            ("Ordnance", "A salvo flies a set distance each turn and homes in; a wreck or rock in its path stops it. A Seeker steers round them, and takes the nearest enemy if its target is gone. A cluster torpedo Bursts where it lands: every other ship within 3 spans is hit, yours too. A Mine is laid astern and waits: it goes off when an enemy ship's move passes within 2 spans, and does its damage to every ship within 3 spans, yours too. Craft do not set mines off. At a gate, or against a commander, the enemy brings its own: seeker and cluster torpedoes, and a picket that lays mines astern. A move that would set one off is drawn in orange. Flak and a ship on guard stop salvoes."),
+            ("Fire and ion", "Plasma past the shields leaves a ship Burning: it loses that much hull as each of its turns begins, 1 less each time; Vent Plasma or repairs put it out. Ion takes shields, not hull, and leaves a ship Ionised: no shields come back while it lasts, and a ship of yours has an action fewer. Only an elite's lead ship, a gate's or a nemesis uses either on you. A lance ignores armor."),
+            ("Controls", "Drag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering. Tab goes to the next ship that can still act, F is done with this ship, Enter ends the turn."),
+        };
+
+        void ShowHelp() => ShowHelp(0);
+
+        void ShowHelp(int topic)
         {
             var shade = Shade("HelpShade", 0.7f);
-            var d = Glass(shade, "Help", 460, 30, 1000, 1010, HoloA(0.8f), 0.95f).transform;
+            var d = Glass(shade, "Help", 410, 150, 1100, 780, HoloA(0.8f), 0.95f).transform;
             Ui.Heading(d, "Battle rules", 32, 40, 34, 400, 40);
-            HoloBtn(d, "Close", 810, 30, 150, 40, () => Destroy(shade.gameObject), 16);
-            // comfort: the shake and the flashes can each be turned off, and stay off
-            Button shakeBtn = null, flashBtn = null;
-            shakeBtn = HoloBtn(d, ShakeOn ? "Shake: on" : "Shake: off", 470, 30, 160, 40, () => { PlayerPrefs.SetInt(ShakeKey, ShakeOn ? 0 : 1); Ui.SetButtonLabel(shakeBtn, ShakeOn ? "Shake: on" : "Shake: off"); }, 16);
-            flashBtn = HoloBtn(d, FlashOn ? "Flashes: on" : "Flashes: off", 640, 30, 160, 40, () => { PlayerPrefs.SetInt(FlashKey, FlashOn ? 0 : 1); Ui.SetButtonLabel(flashBtn, FlashOn ? "Flashes: on" : "Flashes: off"); }, 16);
-            Tip.On(shakeBtn.targetGraphic, "Screen shake", "The table shakes and ships rock back when a shot lands, and the table jumps when a ship is lost. Turn it off if it bothers you.");
-            Tip.On(flashBtn.targetGraphic, "Flashes", "Ships flash when they are hit and flicker as they break up. Turn it off to keep the picture steady.");
-            string text =
-                "Ships stand on round bases anywhere on the field and face one of eight headings.\n\n" +
-                "Actions. Each ship has its own abilities, from its modules and hull, and 2 actions a turn (the flagship 3). Abilities cost actions and heat; each weapon fires once a turn and some abilities must rest. Actions left at the end can go on Guard: the ship fires at the first enemy that moves into its arc, or shoots down a salvo aimed at it.\n\n" +
-                "Fleet orders. Paid with command, 3 a turn. Every order the fleet has is on the bar each turn and rests after use. Every fleet has Concentrate Fire, Hold the Line, Rally and Emergency Burn; others are won.\n\n" +
-                "Moving. The ring round each ship is how far it can still move this turn: its speed in spans. Click inside it and the ship goes there in a straight line, as many times as the ring allows. Wrecks, enemy ships and the edge block it; it passes your own ships but cannot stop on them. Amber rings: how far each Burn would take it. Click out there to burn (Shift-click: no question). Tab or click a ship to switch.\n\n" +
-                "Facing. A ship ends a move facing the way it went. Press on the spot and drag to move and face in one go; or click, then pick from the fan, up to its agility either side, or press A and D. Turning is free and takes effect at once, so move, face, then fire. With Ranges on (key R) a planned move shows where the ship's guns would reach from there. Hard About and Come About let the ship turn 90 or 45 further this turn. Nothing of yours drifts when the turn ends.\n\n" +
-                "Missiles. A salvo can be launched at anything in range, whatever the arc, and flies its speed, 8 to 12 spans, each time your turn ends until it hits (the card says how far). Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks.\n\n" +
-                "Guns need the target in arc, in range and in sight. Pick a weapon and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it.\n\n" +
-                "Flanking. A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none.\n\n" +
-                "The enemy. When you end the turn each enemy fires once from where it sits, then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do (unless Hushed or Snared), then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck.\n\n" +
-                "Range and focus. A gun inside a third of its range is point blank, +2; past two thirds it is at long range, -1. Every hit on a ship after the first in a turn does +1. A ship that has not moved reaches a span further; one that moved its whole ring is evading, +1 armor until its next turn.\n\n" +
-                "Breaches, marks and flak. A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there. In an elite, gate or nemesis fight the enemy has both: its lead ship marks the ship it aims at every third turn, and its smallest ship is a picket whose flak takes one of your salvoes a turn and hits your craft within 4 spans.\n\n" +
-                "Ordnance. A salvo flies a set distance each turn and homes in; a wreck or rock in its path stops it. A Seeker steers round them, and takes the nearest enemy if its target is gone. A cluster torpedo Bursts where it lands: every other ship within 3 spans is hit, yours too. A Mine is laid astern and waits: it goes off when an enemy ship's move passes within 2 spans, and does its damage to every ship within 3 spans, yours too. Craft do not set mines off. At a gate, or against a commander, the enemy brings its own: seeker and cluster torpedoes, and a picket that lays mines astern. A move that would set one off is drawn in orange. Flak and a ship on guard stop salvoes.\n\n" +
-                "Fire and ion. Plasma past the shields leaves a ship Burning: it loses that much hull as each of its turns begins, 1 less each time; Vent Plasma or repairs put it out. Ion takes shields, not hull, and leaves a ship Ionised: no shields come back while it lasts, and a ship of yours has an action fewer. Only an elite's lead ship, a gate's or a nemesis uses either on you. A lance ignores armor.";
-            Ui.Label(d, text + "\n\nDrag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering.", Skin.Body, 16, Skin.Text, 40, 100, 920, 840);
-            var again = HoloBtn(d, "Tutorial", 40, 950, 160, 40, () => { Destroy(shade.gameObject); StartCoach(); }, 16);
+            HoloBtn(d, "Close", 910, 30, 150, 40, () => Destroy(shade.gameObject), 16);
+            var page = Ui.Box(d, "Page", 330, 106, 730, 570);
+            var mark = Ui.Fill(d, "Mark", 32, 0, 4, 36, Holo);
+            void Open(int i)
+            {
+                Ui.Clear(page);
+                Ui.Place(mark.rectTransform, 32, 106 + i * 42, 4, 36);
+                Ui.Heading(page, HelpTopics[i].title, 32, 0, 0, 700, 40, TextAlignmentOptions.Left, Skin.BrassLight);
+                Ui.Body(page, HelpTopics[i].text, 16, 2, 56, 580, 500);
+            }
+            for (int i = 0; i < HelpTopics.Length; i++)
+            {
+                int k = i;
+                HoloBtn(d, HelpTopics[i].title, 44, 106 + i * 42, 250, 36, () => Open(k), 16);
+            }
+            Open(Mathf.Clamp(topic, 0, HelpTopics.Length - 1));
+            var again = HoloBtn(d, "Tutorial", 630, 710, 200, 40, () => { Destroy(shade.gameObject); StartCoach(); }, 16);
             Tip.On(again.targetGraphic, "Tutorial", "Walk through one turn again: move, face, fire, end the turn.");
-            Button askBtn = null;
-            askBtn = HoloBtn(d, BurnAsk ? "Ask before burns: on" : "Ask before burns: off", 220, 950, 260, 40,
-                () => { PlayerPrefs.SetInt(BurnAskKey, BurnAsk ? 0 : 1); Ui.SetButtonLabel(askBtn, BurnAsk ? "Ask before burns: on" : "Ask before burns: off"); }, 16);
-            Tip.On(askBtn.targetGraphic, "Ask before burns", "A move past the ring needs a Burn first. On: you are asked each time. Off: it burns without asking. Shift-click always burns without asking.");
+            // shake, flashes and the burn question are settings, and live with the rest of them
+            HoloBtn(d, "Settings", 850, 710, 210, 40, () => SettingsPanel.Show(shade), 16);
         }
     }
 

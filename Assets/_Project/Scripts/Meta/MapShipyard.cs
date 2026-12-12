@@ -41,7 +41,7 @@ namespace Silence.Meta
             var cfg = content.Config;
             var shop = run.Shop;
             var d = OpenDialog(YardW, YardH, 0.6f, "shipyard_bg");
-            Ui.PopHeader(d, content.Faction.YardName, content.Faction.YardTitle, closable: true);
+            Ui.PopHeader(d, "", content.Faction.YardTitle, closable: true);
             Ui.PopClose(d, content.Faction.LeaveYard, LeaveShipyard);
             // scrap is what everything here costs: big enough to read at a glance
             var coin = Ui.Art(d, ScrapIcon, YardFleetX, 30, 1f);
@@ -70,8 +70,7 @@ namespace Silence.Meta
 
         void YardTabButton(RectTransform d, int at, YardTab tab, string label)
         {
-            var b = Ui.Btn(d, label, YardListX + at * 232, 136, 220, 48, () => { yardTab = tab; GlowOff(); ShowShipyard(); }, 16);
-            if (yardTab == tab) Ui.Accent(b.image, Skin.BrassLight);
+            Ui.Tab(d, label, YardListX + at * 232, 136, 220, 48, yardTab == tab, () => { yardTab = tab; GlowOff(); ShowShipyard(); });
         }
 
         // ---------------------------------------------------------------- the fleet, once, on the right
@@ -208,8 +207,9 @@ namespace Silence.Meta
             }
             if (textAt > 0) textX = textAt;
             bool narrow = w < 700;
-            float btnW = narrow ? 96 : 120, numW = narrow ? 52 : 72;
-            float btnX = w - 16 - btnW, numX = btnX - 12 - numW, coinX = numX - 4 - 48;
+            float btnW = narrow ? 96 : 120, numW = 84;
+            // the price is a brass number: the one scrap icon is at the top of the yard, beside what you have
+            float btnX = w - 16 - btnW, numX = btnX - 16 - numW, coinX = numX;
             float room = textRoom > 0 ? textRoom : coinX - 12 - textX;
             bool dead = blocked != null && !blocked.StartsWith("needs");
             var head = Ui.Label(t, title.ToUpperInvariant(), Skin.Stencil, 12, dead ? Skin.Dim : Skin.Text, textX, 14, room, 18);
@@ -223,12 +223,13 @@ namespace Silence.Meta
             }
             if (price > 0)
             {
-                Ui.Art(t, ScrapIcon, coinX, Mathf.Round((h - 48) / 2f), 1f);
-                Ui.Number(t, price.ToString(), 24, numX, Mathf.Round((h - 26) / 2f), numW, 26, TextAlignmentOptions.Right,
+                Ui.Number(t, price.ToString(), 32, numX, Mathf.Round((h - 36) / 2f), numW, 36, TextAlignmentOptions.Right,
                     blocked == null ? Skin.BrassLight : run.Scrap < price ? Skin.Bad : Skin.Faint);
             }
             var b = Ui.Btn(t, verb, btnX, Mathf.Round((h - 48) / 2f), btnW, 48, buy, 16);
             b.interactable = blocked == null;
+            // what cannot be bought goes dim as a whole row, not only its button
+            if (blocked != null) row.color = new Color(row.color.r, row.color.g, row.color.b, row.color.a * 0.45f);
             if (blocked != null) Tip.On(b.image, "Not now", Cap(blocked) + ".", Gloss.Danger);
             if (tip != null) Tip.On(row, title, tip);
             row.raycastTarget = true;

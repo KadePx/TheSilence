@@ -33,6 +33,7 @@ namespace Silence.Meta
         {
             run = Game.Run ?? Game.EnsureRun();
             content = Game.Content; // after the run: the save says which faction's content
+            Ui.SetTone(run.Faction);
             Music.Play("music_map");
             Gloss.Rival = content.Faction.RivalName;
             Gloss.Crew = content.Faction.CrewName;
@@ -108,7 +109,7 @@ namespace Silence.Meta
             RefreshTrack();
             RefreshMap();
             SetInfo(DefaultInfo());
-            if (arrivalPlaying) return; // the arrival scene owns the overlay until it hands over to the dialog
+            if (arrivalPlaying || endScenePlaying) return; // the arrival scene, or the ending, owns the overlay until it hands over to the dialog
             Ui.Clear(overlay);
             overlay.gameObject.SetActive(false);
             switch (run.Phase)
@@ -161,16 +162,18 @@ namespace Silence.Meta
             if (f.HasCouncil) Resource(x, ArtOr("res_approval", "icon_relic"), "Approval", $"{run.Approval}/{f.MaxApproval}", Skin.Brass);
             else Ui.Stamp(topRoot, $"Seed {run.Seed}", 12, 1440, 20, 170, 14, TextAlignmentOptions.Right, Skin.Faint);
             Ui.Btn(topRoot, run.Field ? "Fleet" : "Deck", 1630, 8, 130, 37, ShowDeck, 16);
-            Ui.Btn(topRoot, "Menu", 1768, 8, 134, 37, () => { Game.Save(); Game.ToMenu(); }, 16);
+            Ui.Btn(topRoot, "Menu", 1768, 8, 134, 37, ShowPause, 16);
         }
 
         float Resource(float x, string icon, string label, string value, Color color)
         {
             var art = Ui.Art(topRoot, icon, x, 2, 1f);
             float w = art.rectTransform.sizeDelta.x;
-            Ui.Stamp(topRoot, label, 12, x + w + 8, 8, 120, 14);
-            Ui.Number(topRoot, value, 24, x + w + 8, 22, 120, 24, TextAlignmentOptions.Left, color);
-            return x + 210;
+            // what the run is spent in is read at a glance: the number at heading size, its name small beside it
+            var n = Ui.Number(topRoot, value, 32, x + w + 8, 8, 130, 36, TextAlignmentOptions.Left, color);
+            n.ForceMeshUpdate();
+            Ui.Stamp(topRoot, label, 12, x + w + 16 + Mathf.Ceil(n.preferredWidth), 22, 120, 14);
+            return x + 270;
         }
 
         void RefreshFleet()
@@ -250,7 +253,7 @@ namespace Silence.Meta
             raceTip.transform.SetAsFirstSibling();
             // one line: are you ahead or behind; the numbers are on hover
             int worst = Math.Max(run.ConcordProgress, run.ChorusProgress) - run.PlayerProgress;
-            Ui.Label(t, worst > 0 ? "<color=#d9573f>Behind</color>" : worst == 0 ? "<color=#f0a040>Level</color>" : "<color=#8cc47a>Ahead</color>", Skin.Heading, 16, Skin.Text, 18, 36, 140, 20, TextAlignmentOptions.Left);
+            Ui.Label(t, worst > 0 ? "<color=#d9573f>BEHIND</color>" : worst == 0 ? "<color=#f0a040>LEVEL</color>" : "<color=#8cc47a>AHEAD</color>", Skin.Heading, 16, Skin.Text, 18, 36, 140, 20, TextAlignmentOptions.Left);
             if (run.Nemesis.Hunting)
                 Ui.Stamp(t, $"Hunted by {content.Nemesis(run.Nemesis.Id).Name.Split(' ').Last()}", 12, 130, 40, 180, 14, TextAlignmentOptions.Left, Skin.Bad);
         }
@@ -519,20 +522,40 @@ namespace Silence.Meta
 
         public void LeaveShipyard() => Commit(RunRules.LeaveShipyard(run, content));
 
+        /// <summary>The map's menu: settings, or save and leave. It sits over whatever dialog is open and leaves it as it was.</summary>
+        void ShowPause()
+        {
+            var shade = Ui.Fill(root, "PauseShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.8f));
+            shade.raycastTarget = true;
+            const float w = 520;
+            var d = Ui.Plate(shade.transform, "Pause", (Ui.RefW - w) / 2f, 380, w, 320).rectTransform;
+            Ui.PopHeader(d, "", "Menu", closable: true);
+            Ui.PopClose(d, "Back", () => Destroy(shade.gameObject));
+            Ui.Btn(d, "Settings", 40, 116, w - 80, 56, () => SettingsPanel.Show(root), 16);
+            Ui.Btn(d, "Save and quit to title", 40, 184, w - 80, 56, () => { Game.Save(); Game.ToMenu(); }, 16);
+            Ui.PopFooter(d, 240);
+        }
+
         // ---------------------------------------------------------------- shared dialog helpers
 
-        RectTransform OpenDialog(float w, float h, float dim = 0.74f, string backdrop = null)
+        /// <summary>
+        /// Clear the overlay and open a dialog on it. The map behind is dimmed until it is out of the way: a dialog is the
+        /// only thing to read while it is up. <paramref name="doc"/>: words from someone (see <see cref="Ui.Document"/>).
+        /// </summary>
+        RectTransform OpenDialog(float w, float h, float dim = 0.74f, string backdrop = null, bool doc = false)
         {
             Ui.Clear(overlay);
             overlay.gameObject.SetActive(true);
-            var shade = Ui.Fill(overlay, "Dim", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, dim));
+            var shade = Ui.Fill(overlay, "Dim", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, Mathf.Max(dim, 0.9f)));
             shade.raycastTarget = true;
             if (backdrop != null && ArtLibrary.Instance.Sprite(backdrop) != null)
             {
                 Ui.Backdrop(overlay, backdrop, new Color(0.55f, 0.55f, 0.6f));
                 Ui.Fill(overlay, "Dim2", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.35f));
             }
-            return Ui.Plate(overlay, "Dialog", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
+            var plate = Ui.Plate(overlay, "Dialog", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h);
+            if (doc) Ui.Document(plate);
+            return plate.rectTransform;
         }
 
         /// <summary>The first of these sprites that exists (a hull with no card picture of its own borrows the flagship's).</summary>

@@ -114,7 +114,8 @@ namespace Silence.View
             if (GlassMode && sliced && sprite != null && (sprite == Skin.Slot || sprite == Skin.Header))
             {
                 bool header = sprite == Skin.Header;
-                var g = GlassPane(parent, name, x, y, w, h, header ? 0.9f : 0.6f, header ? 0.5f : 0.3f);
+                // a row that only shows something has no outline: an outline is for what can be pressed or holds a choice
+                var g = GlassPane(parent, name, x, y, w, h, header ? 0.9f : 0.6f, header ? 0.5f : 0f);
                 g.raycastTarget = false;
                 return g;
             }
@@ -133,7 +134,20 @@ namespace Silence.View
         /// </summary>
         public static bool GlassMode = true;
 
-        public static readonly Color GlassEdge = new Color(0.36f, 0.86f, 1f, 0.55f), GlassText = new Color(0.36f, 0.86f, 1f);
+        /// <summary>
+        /// The colour of every frame and button label. It belongs to the fleet being played (<see cref="SetTone"/>), so
+        /// cyan is left to mean shields: ivory for the Ascendancy, steel blue for the Concord, sea green for the Chorus.
+        /// </summary>
+        public static Color Tone = ToneOf("");
+
+        public static Color GlassEdge => new Color(Tone.r, Tone.g, Tone.b, 0.55f);
+        public static Color GlassText => Tone;
+
+        public static Color ToneOf(string faction) =>
+            faction == "concord" ? Skin.Hex("8fb4f4") : faction == "chorus" ? Skin.Hex("6adcb8") : Skin.Hex("ece2c4");
+
+        /// <summary>Set the frame colour for a faction ("" before a fleet is chosen). Call before a screen is built.</summary>
+        public static void SetTone(string faction) => Tone = ToneOf(faction);
 
         static Image GlassPane(Transform parent, string name, float x, float y, float w, float h, float fill, float edge)
         {
@@ -379,13 +393,37 @@ namespace Silence.View
         public const float PopPad = 40f, PopBtnW = 300f, PopBtnH = 64f, PopGap = 16f, PopCloseW = 180f, PopCloseH = 48f;
 
         /// <summary>The kicker and the title, top left (<paramref name="closable"/>: leave room for <see cref="PopClose"/>). Returns the y where the popup's content starts.</summary>
-        public static float PopHeader(RectTransform d, string kicker, string title, Color? kickerColor = null, float x = PopPad, bool closable = false)
+        public static float PopHeader(RectTransform d, string kicker, string title, Color? kickerColor = null, float x = PopPad, bool closable = false, bool named = false)
         {
             float room = d.rect.width - x - PopPad - (closable ? PopCloseW + PopGap : 0f);
             if (!string.IsNullOrEmpty(kicker)) Stamp(d, kicker, 12, x, 30, room, 14, TextAlignmentOptions.Left, kickerColor ?? Skin.Brass);
+            if (named)
+            {
+                // a proper name (a place, an edict, a commander) is set in the title's own blackletter
+                var n = Label(d, title, Skin.Logo, 32, Skin.Hex("f2ead6"), x - 2, 46, room, 48, TextAlignmentOptions.Left);
+                n.textWrappingMode = TextWrappingModes.NoWrap;
+                return 106f;
+            }
             var t = Heading(d, title, 32, x - 2, 50, room, 40);
             FitHeading(t, room);
             return 106f;
+        }
+
+        /// <summary>
+        /// Turn a dialog's plate into a document: something issued by someone (an edict, a hail, a report), not a
+        /// readout. Opaque and warm where the instruments are cold glass, with a double brass frame.
+        /// </summary>
+        public static void Document(Image plate)
+        {
+            if (plate == null) return;
+            plate.color = Skin.Hex("14110d");
+            var edge = plate.transform.Find("Edge")?.GetComponent<Image>();
+            if (edge != null) edge.color = Skin.Alpha(Skin.Brass, 0.95f);
+            var inner = Img(plate.transform, "Inner", Skin.Frame, 0, 0, 10, 10, Skin.Alpha(Skin.BrassDark, 0.9f), true);
+            inner.rectTransform.anchorMin = Vector2.zero;
+            inner.rectTransform.anchorMax = Vector2.one;
+            inner.rectTransform.offsetMin = new Vector2(6, 6);
+            inner.rectTransform.offsetMax = new Vector2(-6, -6);
         }
 
         /// <summary>The way out without acting (Back, Close, Cancel, Done): top right, the same size on every popup.</summary>
@@ -397,6 +435,13 @@ namespace Silence.View
         /// actions in a row at the bottom right, the last one the main one. Returns the buttons in the order given.
         /// </summary>
         public static Button[] PopFooter(RectTransform d, float contentBottom, params (string label, Action onClick)[] actions)
+            => PopFooter(d, contentBottom, true, actions);
+
+        /// <summary>The same footer with no button filled: for a popup whose real choice is in its body (cards to pick) and whose buttons are the lesser ways out.</summary>
+        public static Button[] PopFooterPlain(RectTransform d, float contentBottom, params (string label, Action onClick)[] actions)
+            => PopFooter(d, contentBottom, false, actions);
+
+        static Button[] PopFooter(RectTransform d, float contentBottom, bool primary, (string label, Action onClick)[] actions)
         {
             float w = d.rect.width;
             float h = Mathf.Round(contentBottom + (actions.Length > 0 ? 28f + PopBtnH : 0f) + PopPad);
@@ -410,6 +455,7 @@ namespace Silence.View
                 buttons[i] = Btn(d, actions[i].label, x, h - PopPad - PopBtnH, PopBtnW, PopBtnH, actions[i].onClick, 26);
                 x -= PopGap;
             }
+            if (primary && buttons.Length > 0) Primary(buttons[buttons.Length - 1]);
             return buttons;
         }
 
@@ -427,8 +473,8 @@ namespace Silence.View
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
             var colors = btn.colors;
-            colors.normalColor = new Color(0.85f, 0.85f, 0.85f, 1f);
-            colors.highlightedColor = Color.white;
+            colors.normalColor = new Color(0.8f, 0.8f, 0.8f, 1f);
+            colors.highlightedColor = new Color(1.6f, 1.6f, 1.6f, 1f); // glass lights up under the pointer
             colors.pressedColor = new Color(0.55f, 0.55f, 0.55f, 1f);
             colors.selectedColor = colors.normalColor;
             colors.disabledColor = new Color(0.35f, 0.35f, 0.35f, 0.5f);
@@ -449,12 +495,64 @@ namespace Silence.View
             return btn;
         }
 
+        /// <summary>
+        /// The one main action on a screen: filled in the frame colour with dark text. Every other button stays an
+        /// outline. <see cref="PopFooter"/> does this to its last button.
+        /// </summary>
+        public static Button Primary(Button b)
+        {
+            if (b == null || !GlassMode) return b;
+            var pane = b.targetGraphic as Image;
+            if (pane != null) pane.color = new Color(Tone.r, Tone.g, Tone.b, 1f);
+            var dim = b.GetComponent<GlassLabelDim>();
+            if (dim != null) dim.Fill();
+            return b;
+        }
+
+        /// <summary>
+        /// One tab of a row. The open tab is lit in the frame colour with a bar under it; the others are plain buttons.
+        /// The same on every screen that has tabs.
+        /// </summary>
+        public static Button Tab(Transform parent, string label, float x, float y, float w, float h, bool open, Action onClick)
+        {
+            var b = Btn(parent, label, x, y, w, h, open ? null : onClick, 16);
+            if (open)
+            {
+                var pane = b.targetGraphic as Image;
+                if (pane != null) Accent(pane, Tone);
+                Fill(b.transform, "Open", 8, h - 5, w - 16, 3, Tone);
+            }
+            else
+            {
+                var t = b.GetComponentInChildren<TextMeshProUGUI>();
+                if (t != null) t.color = new Color(Tone.r, Tone.g, Tone.b, 0.6f);
+            }
+            return b;
+        }
+
+        /// <summary>
+        /// The foot of a card that is itself the button (a fleet, an edict, a reward): a rule and what clicking it does,
+        /// so the choice is said out loud on the thing chosen.
+        /// </summary>
+        public static void CardAction(Transform card, float w, float y, string label, Color? color = null)
+        {
+            var c = color ?? Tone;
+            Fill(card, "Rule", 18, y, w - 36, 1, Skin.Alpha(c, 0.35f));
+            Heading(card, label, 16, 18, y + 10, w - 36, 24, TextAlignmentOptions.Center, c).raycastTarget = false;
+        }
+
         /// <summary>Dims a glass button's label while the button cannot be pressed.</summary>
         sealed class GlassLabelDim : MonoBehaviour
         {
             Button button;
             TextMeshProUGUI label;
-            bool was = true;
+            bool was = true, filled;
+
+            public void Fill()
+            {
+                filled = true;
+                if (label != null) label.color = Skin.Ink;
+            }
 
             public void Init(Button b, TextMeshProUGUI t)
             {
@@ -466,7 +564,8 @@ namespace Silence.View
             {
                 if (button == null || label == null || button.interactable == was) return;
                 was = button.interactable;
-                label.color = was ? GlassText : new Color(GlassText.r, GlassText.g, GlassText.b, 0.3f);
+                if (filled) label.color = was ? Skin.Ink : new Color(Skin.Ink.r, Skin.Ink.g, Skin.Ink.b, 0.6f);
+                else label.color = was ? GlassText : new Color(GlassText.r, GlassText.g, GlassText.b, 0.3f);
             }
         }
 

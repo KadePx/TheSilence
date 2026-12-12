@@ -66,7 +66,7 @@ namespace Silence.Meta
 
         void ShowFleet()
         {
-            if (fleetList) { ShowFleetList(); return; }
+            fleetList = false; // the list view is folded into this screen (what the ship can do is on the right)
             var d = OpenDialog(FleetDialogW, FleetDialogH, 0.8f);
             bayDialog = d;
             bayTargets.Clear();
@@ -86,7 +86,6 @@ namespace Silence.Meta
             Ui.Heading(d, "Fleet", 32, 36, 24, 600, 36);
             bayHint = Ui.Body(d, BayHintText(picked), 16, 38, 66, 1300, 24, TextAlignmentOptions.TopLeft, picked != null ? Skin.BrassLight : Skin.Dim);
             if (!string.IsNullOrEmpty(notice)) Ui.Body(d, notice, 16, 38, 90, 1300, 20, TextAlignmentOptions.TopLeft, Skin.Bad);
-            Ui.Btn(d, "List view", 1514, 26, 160, 48, () => { fleetList = true; ShowFleet(); }, 16);
             Ui.Btn(d, "Close", 1690, 26, 150, 48, () => { fleetPick = -1; Refresh(); }, 16);
 
             // the floor, then the ship over it, then whatever sits on top
@@ -462,6 +461,24 @@ namespace Silence.Meta
                 Ui.Number(well.transform, $"{o.Cost} COMMAND", 12, BayHoldW - 110, 13, 96, 16, TextAlignmentOptions.Right, Skin.Brass);
                 Tip.On(well, o.Name, o.Text);
                 y += 46;
+            }
+
+            // what the ship in the bay can do, in full: the list view's job, done here so there is one fleet screen
+            var ship = run.Ships[fleetShip];
+            if (!ship.Alive) return;
+            y += 14;
+            Ui.Stamp(d, $"{ship.Name} in battle", 12, BayHoldX, y, BayHoldW, 16, TextAlignmentOptions.Left, Skin.Brass);
+            y += 24;
+            foreach (int id in ship.Fit)
+            {
+                var item = id >= 0 ? Fleet.Item(run, id) : null;
+                var a = item != null ? Fleet.Ability(item) : null;
+                if (a == null) continue;
+                var name = Ui.Label(d, a.Name.ToUpperInvariant() + $"  <color=#{ColorUtility.ToHtmlStringRGB(Skin.Dim)}>{Fleet.Mark(item)}</color>", Skin.Stencil, 12, item.Id == fleetPick ? Skin.BrassLight : Skin.Text, BayHoldX, y, BayHoldW, 16);
+                var text = Ui.Rules(d, a.Text, 16, BayHoldX, y + 20, BayHoldW, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
+                float th = Ui.TextHeight(text);
+                if (y + 20 + th > BerthY - 34) { Destroy(name.gameObject); Destroy(text.gameObject); break; }
+                y += 20 + th + 12;
             }
         }
 

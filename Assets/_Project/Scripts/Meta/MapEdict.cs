@@ -20,8 +20,8 @@ namespace Silence.Meta
         void ShowEdictChoice()
         {
             const float w = 1240, h = 640;
-            var d = OpenDialog(w, h, 0.86f);
-            Ui.PopHeader(d, "From Lumen - by the hand of the Prime", "Edict of the Prime");
+            var d = OpenDialog(w, h, 0.86f, doc: true);
+            Ui.PopHeader(d, "From Lumen - by the hand of the Prime", "Edict of the Prime", named: true);
             Ui.Body(d, "An Edict is obeyed or it is failed. It is not declined. Take one; it is judged when you reach the gate.", 16, 40, 100, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             float tallest = 0;
             var cards = new List<RectTransform>();
@@ -52,7 +52,12 @@ namespace Silence.Meta
                 cards.Add(b.GetComponent<RectTransform>());
                 Tip.On(b.targetGraphic, e.Name, () => e.Text + "\n\n" + EdictPenalty, "fff0b8");
             }
-            foreach (var c in cards) c.sizeDelta = new Vector2(570, tallest);
+            foreach (var c in cards)
+            {
+                Ui.CardAction(c, 570, tallest, "Take this edict", PrimeGold);
+                c.sizeDelta = new Vector2(570, tallest + 46);
+            }
+            tallest += 46;
             var note = Ui.Body(d, "Leaving without choosing takes the first.", 16, 40, 140 + tallest + 16, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Faint);
             Ui.PopFooter(d, 140 + tallest + 16 + Ui.TextHeight(note));
         }

@@ -99,8 +99,8 @@ namespace Silence.Meta
             var def = content.Nemesis(n.Id);
             var units = RunRules.Roster(run, content, RunRules.NemesisEncounter(run, content));
             const float w = 1400, top = 106, wellS = 272, cx = 336, cw = w - cx - 40;
-            var d = OpenDialog(w, 700, 0.8f);
-            Ui.PopHeader(d, "Incoming hail", def.Name, Skin.Bad);
+            var d = OpenDialog(w, 700, 0.8f, doc: true);
+            Ui.PopHeader(d, "Incoming hail", def.Name, Skin.Bad, named: true);
 
             // the comms well: the face, centred, behind scan lines, with the dossier on hover
             var well = Ui.Well(d, "Comms", 40, top, wellS, wellS);
