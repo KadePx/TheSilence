@@ -107,7 +107,7 @@ namespace Silence.View
 
             endTurnButton = Ui.Btn(bottom.transform, "End turn", 1660, 112, 232, 84, OnEndTurn, 32);
             Tip.On(endTurnButton.targetGraphic, "End turn", () => "In order: every ship drifts ahead by its Speed, the enemy carries out the orders shown top right, shields come back and heat drains, and your hand is discarded. Then you draw 5 and get 3 command.\n\nAn enemy order misses if you have left its arc or range by then.");
-            endGlow = Ui.Img(endTurnButton.transform, "Glow", Skin.Frame, -4, -4, 240, 92, Skin.BrassLight, true);
+            endGlow = Ui.Img(endTurnButton.transform, "Glow", Skin.Select, -4, -4, 240, 92, Skin.BrassLight, true);
             endGlow.gameObject.AddComponent<Blink>();
             endGlow.enabled = false;
             endHint = Ui.Stamp(bottom.transform, "", 12, 1620, 206, 312, 30, TextAlignmentOptions.Top, Skin.Dim);
@@ -399,7 +399,7 @@ namespace Silence.View
         {
             var card = Ui.Panel(unitPanel, "Ship " + u.Name, 0, y, FleetW, 140);
             var t = card.transform;
-            if (focused) Ui.Img(t, "Focus", Skin.Frame, 0, 0, FleetW, 140, Skin.Brass, true);
+            if (focused) Ui.Img(t, "Focus", Skin.Select, 0, 0, FleetW, 140, Skin.Brass, true);
             Ui.Heading(t, u.Name, 16, 16, 12, 200, 20, TextAlignmentOptions.Left, u.Alive ? Skin.Text : Skin.Faint);
             Ui.Stamp(t, u.IsFlagship ? "Flagship" : "Escort", 12, 190, 16, 94, 14, TextAlignmentOptions.Right, Skin.BrassDark);
             if (!u.Alive)

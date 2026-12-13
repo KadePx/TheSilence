@@ -139,7 +139,7 @@ namespace Silence.Meta
         /// <summary>A lit frame over a slot or ship, off until something for sale is hovered.</summary>
         static Image YardGlow(Transform parent, float w, float h)
         {
-            var g = Ui.Img(parent, "Glow", Skin.Frame, 0, 0, w, h, Skin.Cyan, true);
+            var g = Ui.Img(parent, "Glow", Skin.Select, 0, 0, w, h, Skin.Cyan, true);
             g.raycastTarget = false;
             g.gameObject.SetActive(false);
             return g;

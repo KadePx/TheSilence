@@ -245,7 +245,7 @@ namespace Silence.View
         /// <summary>A blinking brass frame that says "this is the thing".</summary>
         static void Pointer(Transform parent, float x, float y, float w, float h)
         {
-            var img = Ui.Img(parent, "Pointer", Skin.Frame, x, y, w, h, Skin.BrassLight, true);
+            var img = Ui.Img(parent, "Pointer", Skin.Select, x, y, w, h, Skin.BrassLight, true);
             img.gameObject.AddComponent<Blink>();
         }
     }

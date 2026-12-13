@@ -248,7 +248,7 @@ namespace Silence.View
             // the next ship that still has something to do, then the end of the turn
             nextShip = HoloBtn(bottom, "Next ship  -  Tab", 1640, 14, 250, 44, NextHelm, 16);
             Tip.On(nextShip.targetGraphic, "Next ship", "Select the next ship that still has something to do. Key Tab.");
-            endGlow = Ui.Img(bottom, "Ready", Skin.Frame, 1636, 64, 258, 72, Skin.Good, true);
+            endGlow = Ui.Img(bottom, "Ready", Skin.Select, 1636, 64, 258, 72, Skin.Good, true);
             endGlow.gameObject.AddComponent<Blink>().Speed = 2.5f;
             endTurn = HoloBtn(bottom, "End turn", 1640, 68, 250, 64, OnEndTurn, 32);
             endStatus = Ui.Label(bottom, "", Skin.Stencil, 12, Skin.Warn, 1636, 142, 258, 14, TextAlignmentOptions.Center);
@@ -392,6 +392,7 @@ namespace Silence.View
             // the plate: the ship on the left, who speaks above, what they say below
             const float W = 980f, H = 150f, X = (Ui.RefW - W) / 2f, Y = ConsoleY - H - 70f;
             var plate = Glass(shade, "Plate", X, Y, W, H, WithA(EnemyCol, 0.8f), 0.9f);
+            Ui.Tint(plate, EnemyCol, 0.5f);
             plate.raycastTarget = false;
             var group = plate.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
@@ -1620,9 +1621,11 @@ namespace Silence.View
         static Color HoloA(float a) => new Color(Holo.r, Holo.g, Holo.b, a);
         static Color WithA(Color c, float a) => new Color(c.r, c.g, c.b, a);
 
-        /// <summary>A pane of projected glass: a dark see-through fill with a thin lit edge. The holo deck's only panel.</summary>
+        /// <summary>The battle's only panel: a drawn plate with its strip lit in the edge colour, or without the drawn kit a pane of glass with a thin lit edge.</summary>
         static Image Glass(Transform parent, string name, float x, float y, float w, float h, Color edge, float fill = 0.78f)
         {
+            var kit = Ui.KitPane(parent, name, x, y, w, h, edge, false);
+            if (kit != null) return kit;
             var g = Ui.Fill(parent, name, x, y, w, h, new Color(0.02f, 0.06f, 0.09f, fill));
             Ui.Img(g.transform, "Edge", Skin.Frame, 0, 0, w, h, edge, true);
             return g;
@@ -1632,7 +1635,7 @@ namespace Silence.View
         static Button HoloBtn(Transform parent, string label, float x, float y, float w, float h, System.Action onClick, float size = 12, Color? colour = null)
         {
             var c = colour ?? Holo;
-            var img = Glass(parent, "Button " + label, x, y, w, h, WithA(c, 0.75f), 0.85f);
+            var img = Ui.KitPane(parent, "Button " + label, x, y, w, h, WithA(c, 1f), true) ?? Glass(parent, "Button " + label, x, y, w, h, WithA(c, 0.75f), 0.85f);
             img.raycastTarget = true;
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
@@ -1674,23 +1677,34 @@ namespace Silence.View
             {
                 bool sel = s.Id == helm;
                 var sh = shown[s.Id];
-                float h = sel && sh.Alive ? 116f : 64f, w = sel ? 340f : 280f;
+                // a drawn plate has a frame the bottom row of text must clear
+                float h = (sel && sh.Alive ? 116f : 64f) + (Ui.KitOn ? 8f : 0f), w = sel ? 340f : 280f;
                 var tag = Glass(panelRoot, s.Name, 20f - exX, y, w, h, sel ? HoloA(0.9f) : HoloA(0.25f), sel ? 0.86f : 0.62f);
+                if (sel) Ui.Tint(tag, Holo, 0.45f);
                 tag.raycastTarget = true;
                 var p = tag.transform;
                 int id = s.Id;
                 tag.gameObject.AddComponent<PointerRelay>().Click = _ => { if (shown[id].Alive && mode == Mode.Idle) { helm = id; Refresh(); } };
                 bool waiting = Waiting(s);
-                if (sh.Alive) Ui.Fill(p, "Status", 0, 0, sel ? 4 : 3, h, waiting ? Skin.Warn : s.Guarding ? ActionCol : sel ? Holo : Skin.Good);
+                if (sh.Alive)
+                {
+                    // what the ship is doing, as the colour of the plate's own strip (on glass, a bar down its left edge)
+                    var state = waiting ? Skin.Warn : s.Guarding ? ActionCol : sel ? Holo : Skin.Good;
+                    var strip = Ui.KitOn ? p.Find("Edge")?.GetComponent<Image>() : null;
+                    if (strip != null) strip.color = state;
+                    else Ui.Fill(p, "Status", 0, 0, sel ? 4 : 3, h, state);
+                }
                 // the selected ship shows its model, and its numbers move over to make room
                 float x0 = 12f;
                 if (sel && sh.Alive)
                 {
-                    var clip = Ui.Box(p, "Clip", 6, 4, 92, h - 8);
+                    // inside the plate's frame, so the hull does not ride over the metal
+                    float inset = Ui.KitOn ? 10f : 4f;
+                    var clip = Ui.Box(p, "Clip", Ui.KitOn ? 12 : 6, inset, Ui.KitOn ? 86 : 92, h - inset * 2f);
                     clip.gameObject.AddComponent<RectMask2D>();
                     var model = ShipSprite(s.Art, sh.Heading);
                     if (model != null)
-                        Ui.Img(clip, "Model", model, Mathf.Round((92 - model.rect.width) / 2f), Mathf.Round((h - 8 - model.rect.height) / 2f), model.rect.width, model.rect.height);
+                        Ui.Img(clip, "Model", model, Mathf.Round(((Ui.KitOn ? 86 : 92) - model.rect.width) / 2f), Mathf.Round((h - inset * 2f - model.rect.height) / 2f), model.rect.width, model.rect.height);
                     x0 = 104f;
                 }
                 float tw = w - x0 - 12f, row = sel && sh.Alive ? 40f : 0f;
@@ -1734,6 +1748,7 @@ namespace Silence.View
                 var sh = shown[s.Id];
                 bool aiming = sh.Alive && s.IntentTargetId >= 0 && battle.Get(s.IntentTargetId).Alive;
                 var box = Glass(panelRoot, s.Name, ex, 54, EW, EH, sh.Alive ? WithA(EnemyCol, s.Id == hoverShip ? 1f : 0.55f) : WithA(Muted, 0.25f), sh.Alive ? 0.72f : 0.45f);
+                if (sh.Alive) Ui.Tint(box, EnemyCol, s.Id == hoverShip ? 0.75f : 0.5f);
                 box.raycastTarget = true;
                 var b = box.transform;
                 var clip = Ui.Box(b, "Clip", 2, 2, EW - 4, 58);
@@ -1965,7 +1980,7 @@ namespace Silence.View
             var icon = ArtLibrary.Instance.Sprite(Skin.CardArt(c.Art));
             if (icon != null)
                 Ui.Img(well.transform, "Icon", icon, Mathf.Round((SlotSize - icon.rect.width) / 2f), Mathf.Round((SlotSize - icon.rect.height) / 2f), icon.rect.width, icon.rect.height, usable ? Color.white : new Color(0.45f, 0.45f, 0.5f));
-            if (c == selected) Ui.Img(handRoot, "Selected", Skin.Frame, x - 3, y - 3, SlotSize + 6, SlotSize + 6, Skin.BrassLight, true);
+            if (c == selected) Ui.Img(handRoot, "Selected", Skin.Select, x - 3, y - 3, SlotSize + 6, SlotSize + 6, Skin.BrassLight, true);
             var relay = well.gameObject.AddComponent<PointerRelay>();
             relay.Click = _ => OnCard(c);
             relay.Enter = () => { focus = c; DrawDescription(); MarkFocus(x, y, size); };
@@ -2021,7 +2036,7 @@ namespace Silence.View
         /// <summary>A light frame round the hovered slot, without rebuilding the bar.</summary>
         void MarkFocus(float x, float y, float size = 88f)
         {
-            if (focusFrame == null) focusFrame = Ui.Img(descRoot, "Hover", Skin.Frame, 0, 0, SlotSize + 6, SlotSize + 6, new Color(1f, 1f, 1f, 0.55f), true);
+            if (focusFrame == null) focusFrame = Ui.Img(descRoot, "Hover", Skin.Select, 0, 0, SlotSize + 6, SlotSize + 6, new Color(1f, 1f, 1f, 0.55f), true);
             focusFrame.gameObject.SetActive(x >= 0);
             if (x >= 0) Ui.Place(focusFrame.rectTransform, x - 3, y - 3, size + 6, size + 6);
         }

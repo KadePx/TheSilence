@@ -27,19 +27,23 @@ namespace Silence.Meta
             string tier = boss ? "Sector boss" : enc.Tier == 5 ? "Nemesis" : enc.Tier == 2 ? "Elite battle" : enc.Tier == 4 ? "Ambush" : "Battle";
             Ui.PopHeader(d, tier, enc.Name, enc.Tier >= 2 ? Skin.Bad : Skin.Brass, named: boss);
 
-            float textX = 40, textW = w - 80, y = 116;
+            float textX = 40, textW = w - 80, y = 116, bossFoot = 0;
             if (boss)
             {
-                var well = Ui.Well(d, "Comms", 40, 116, 272, 272);
+                // the well is the portrait (118 x 116 at 2x) and an 8 px margin, so the picture fills it
+                var well = Ui.Well(d, "Comms", 40, 116, 252, 248);
                 var fac = content.Faction.SectorInfo(run.Sector);
                 // a boss of its own speaks for itself, not as the sector's gate-holder
                 if (enc.Boss != "") fac = new SectorDef { BossName = enc.BossName, BossShip = enc.BossShip, BossPortrait = enc.BossPortrait, BossHail = enc.BossHail, BossHailEnraged = "" };
                 var portrait = Ui.Art(well.transform, fac.BossPortrait, 8, 8, 2f);
-                if (!portrait.enabled) Ui.Body(well.transform, "NO SIGNAL", 20, 0, 120, 272, 30, TextAlignmentOptions.Center, Skin.Faint);
-                Ui.Stamp(d, fac.BossName, 14, 20, 394, 312, 18, TextAlignmentOptions.Center, Skin.Hex("ffc46a"));
-                Ui.Stamp(d, fac.BossShip, 11, 20, 414, 312, 16, TextAlignmentOptions.Center, Skin.Dim);
-                textX = 340;
-                textW = w - 380;
+                if (!portrait.enabled) Ui.Body(well.transform, "NO SIGNAL", 20, 0, 108, 252, 30, TextAlignmentOptions.Center, Skin.Faint);
+                textX = 320;
+                textW = w - 360;
+                // who is speaking, on one line over what they say: the column under the portrait is too narrow for a full name
+                Ui.Stamp(d, fac.BossName, 14, textX, y, textW, 24, TextAlignmentOptions.Left, Skin.Hex("ffc46a")).textWrappingMode = TextWrappingModes.NoWrap;
+                Ui.Stamp(d, fac.BossShip, 11, textX, y + 6, textW, 16, TextAlignmentOptions.Right, Skin.Dim);
+                y += 36;
+                bossFoot = 116 + 248 + 12;
                 string hail = fac.BossHail;
                 if (run.VennEnraged && fac.BossHailEnraged != "") hail += "\n\n" + fac.BossHailEnraged;
                 // The same comms well the commanders speak from.
@@ -98,7 +102,7 @@ namespace Silence.Meta
                 y += 22;
             }
             float end = FleetRows(d, units, textX, y, textW);
-            if (boss) end = Mathf.Max(end, 116 + 272 + 52);
+            if (boss) end = Mathf.Max(end, bossFoot);
             if (CanSimulate && run.Field) Ui.PopFooter(d, end, ("Simulate", Simulate), ("Engage", Engage));
             else Ui.PopFooter(d, end, ("Engage", Engage));
         }

@@ -149,9 +149,71 @@ namespace Silence.View
         /// <summary>Set the frame colour for a faction ("" before a fleet is chosen). Call before a screen is built.</summary>
         public static void SetTone(string faction) => Tone = ToneOf(faction);
 
+        /// <summary>
+        /// Plates, trays and keys are the drawn kit (riveted gunmetal, a lit strip in the faction colour) instead of
+        /// glass with a line round it. Off, or with the art missing, everything is glass as before.
+        /// </summary>
+        public static bool DrawnKit = true;
+
+        static bool Drawn => DrawnKit && Skin.HasDrawnKit;
+
+        /// <summary>Are panes drawn plates (true) or glass with a line (false)? For screens that lay out round the frame.</summary>
+        public static bool KitOn => Drawn;
+
+        /// <summary>The colour a lit strip burns in: the given colour, a little whiter.</summary>
+        static Color Lit(Color c) => new Color(c.r * 0.7f + 0.3f, c.g * 0.7f + 0.3f, c.b * 0.7f + 0.3f, 1f);
+
+        static bool InWindow(Transform t)
+        {
+            for (; t != null; t = t.parent)
+            {
+                var img = t.GetComponent<Image>();
+                if (img != null && img.sprite == Skin.DrawnWindow) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A drawn plate and, over it as "Edge", its lit strip.</summary>
+        static Image DrawnPane(Transform parent, string name, float x, float y, float w, float h, Sprite body, Sprite lit)
+        {
+            var g = Img(parent, name, body, x, y, w, h, Color.white, true);
+            g.raycastTarget = true;
+            var e = Img(g.transform, "Edge", lit, 0, 0, w, h, Lit(Tone), true);
+            e.raycastTarget = false;
+            e.rectTransform.anchorMin = Vector2.zero;
+            e.rectTransform.anchorMax = Vector2.one;
+            e.rectTransform.offsetMin = e.rectTransform.offsetMax = Vector2.zero;
+            return g;
+        }
+
+        /// <summary>
+        /// A drawn plate for a screen with panes of its own (the battle): a key, a slab, or for anything short a chip, with
+        /// its strip lit in <paramref name="strip"/> (its alpha is how brightly). Null when the drawn kit is off.
+        /// </summary>
+        public static Image KitPane(Transform parent, string name, float x, float y, float w, float h, Color strip, bool key)
+        {
+            if (!Drawn) return null;
+            bool small = h < 40, big = !key && w >= 220 && h >= 180 && !InWindow(parent);
+            var g = DrawnPane(parent, name, x, y, w, h, small ? Skin.DrawnChip : key ? Skin.DrawnKey : big ? Skin.DrawnWindow : Skin.DrawnPanel,
+                small ? Skin.DrawnChipLit : key ? Skin.DrawnKeyLit : big ? Skin.DrawnWindowLit : Skin.DrawnPanelLit);
+            g.raycastTarget = false;
+            float b = 0.3f + 0.7f * Mathf.Clamp01(strip.a);
+            g.transform.Find("Edge").GetComponent<Image>().color = new Color(strip.r * b, strip.g * b, strip.b * b, 1f);
+            return g;
+        }
+
+        /// <summary>Gives a drawn plate's metal a cast of <paramref name="c"/> (an enemy's red, the picked ship's light). Nothing on glass.</summary>
+        public static void Tint(Image pane, Color c, float amount)
+        {
+            if (pane == null || !Drawn || pane.sprite == null || pane.sprite == Skin.FrameFill || pane.sprite == Skin.Pixel) return;
+            float k = 1f - amount;
+            pane.color = new Color(k + c.r * amount, k + c.g * amount, k + c.b * amount, pane.color.a);
+        }
+
         static Image GlassPane(Transform parent, string name, float x, float y, float w, float h, float fill, float edge)
         {
-            var g = Img(parent, name, Skin.Pixel, x, y, w, h, new Color(0.02f, 0.06f, 0.09f, fill));
+            // filled in the frame's own shape, so the fill does not show outside the cut corners
+            var g = Img(parent, name, Skin.FrameFill, x, y, w, h, new Color(0.02f, 0.06f, 0.09f, fill), true);
             g.raycastTarget = true;
             var e = Img(g.transform, "Edge", Skin.Frame, 0, 0, w, h, new Color(GlassEdge.r, GlassEdge.g, GlassEdge.b, edge), true);
             e.raycastTarget = false;
@@ -174,6 +236,13 @@ namespace Silence.View
                 pane.color = c;
                 return;
             }
+            if (Drawn && pane.sprite != Skin.FrameFill)
+            {
+                // the strip burns in the colour and the metal takes its cast, so a picked plate reads at a glance
+                edge.color = Lit(c);
+                pane.color = new Color(0.45f + c.r * 0.55f, 0.45f + c.g * 0.55f, 0.45f + c.b * 0.55f, 1f);
+                return;
+            }
             edge.color = new Color(c.r, c.g, c.b, 1f);
             var f = pane.color;
             pane.color = new Color(f.r + c.r * 0.12f, f.g + c.g * 0.12f, f.b + c.b * 0.12f, f.a);
@@ -182,6 +251,13 @@ namespace Silence.View
         public static Image Plate(Transform parent, string name, float x, float y, float w, float h)
         {
             // opaque: the project blends in linear colour, so even 4% of a bright label behind shows through clearly
+            if (GlassMode && Drawn)
+            {
+                // the window frame needs room for its corners; anything smaller (bars, small popups) is a slab
+                // and a plate inside a window is part of it, not a second window
+                bool big = w >= 220 && h >= 180 && !InWindow(parent);
+                return DrawnPane(parent, name, x, y, w, h, big ? Skin.DrawnWindow : Skin.DrawnPanel, big ? Skin.DrawnWindowLit : Skin.DrawnPanelLit);
+            }
             if (GlassMode) return GlassPane(parent, name, x, y, w, h, 1f, 0.7f);
             var img = Img(parent, name, Skin.Plate, x, y, w, h, Color.white, true);
             img.type = Image.Type.Tiled; // tile the centre so the grime stays 1:1 instead of stretching
@@ -193,7 +269,7 @@ namespace Silence.View
         {
             if (GlassMode)
             {
-                var g = GlassPane(parent, name, x, y, w, h, 0.55f, 0.22f);
+                var g = Drawn ? DrawnPane(parent, name, x, y, w, h, Skin.DrawnWell, Skin.DrawnWellLit) : GlassPane(parent, name, x, y, w, h, 0.55f, 0.22f);
                 g.raycastTarget = false;
                 return g;
             }
@@ -205,7 +281,7 @@ namespace Silence.View
         /// <summary>A small floating plate (tooltips, fleet cards, chips with content).</summary>
         public static Image Panel(Transform parent, string name, float x, float y, float w, float h)
         {
-            if (GlassMode) return GlassPane(parent, name, x, y, w, h, 0.85f, 0.5f);
+            if (GlassMode) return Drawn ? DrawnPane(parent, name, x, y, w, h, Skin.DrawnPanel, Skin.DrawnPanelLit) : GlassPane(parent, name, x, y, w, h, 0.85f, 0.5f);
             var img = Img(parent, name, Skin.Panel, x, y, w, h, Color.white, true);
             img.raycastTarget = true;
             return img;
@@ -416,6 +492,14 @@ namespace Silence.View
         public static void Document(Image plate)
         {
             if (plate == null) return;
+            if (Drawn && plate.sprite != Skin.FrameFill)
+            {
+                // a document is the same window in brass
+                plate.color = new Color(1f, 0.72f, 0.4f, 1f);
+                var strip = plate.transform.Find("Edge")?.GetComponent<Image>();
+                if (strip != null) strip.color = Lit(Skin.Brass);
+                return;
+            }
             plate.color = Skin.Hex("14110d");
             var edge = plate.transform.Find("Edge")?.GetComponent<Image>();
             if (edge != null) edge.color = Skin.Alpha(Skin.Brass, 0.95f);
@@ -469,7 +553,7 @@ namespace Silence.View
         /// <summary>A key of light, as on the battle screen: glass with a lit edge and the label in cyan.</summary>
         static Button GlassBtn(Transform parent, string label, float x, float y, float w, float h, Action onClick, float fontSize)
         {
-            var img = GlassPane(parent, "Button " + label, x, y, w, h, 0.85f, 0.75f);
+            var img = Drawn ? DrawnPane(parent, "Button " + label, x, y, w, h, h < 40 ? Skin.DrawnChip : Skin.DrawnKey, h < 40 ? Skin.DrawnChipLit : Skin.DrawnKeyLit) : GlassPane(parent, "Button " + label, x, y, w, h, 0.85f, 0.75f);
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
             var colors = btn.colors;
@@ -503,7 +587,19 @@ namespace Silence.View
         {
             if (b == null || !GlassMode) return b;
             var pane = b.targetGraphic as Image;
-            if (pane != null) pane.color = new Color(Tone.r, Tone.g, Tone.b, 1f);
+            if (pane != null && Drawn && (pane.sprite == Skin.DrawnKey || pane.sprite == Skin.DrawnChip))
+            {
+                // the main key: its face lit in the faction colour inside the same metal frame
+                var face = Fill(pane.transform, "Face", 0, 0, 10, 10, new Color(Tone.r, Tone.g, Tone.b, 1f));
+                face.rectTransform.anchorMin = Vector2.zero;
+                face.rectTransform.anchorMax = Vector2.one;
+                bool chip = pane.sprite == Skin.DrawnChip;
+                face.rectTransform.offsetMin = chip ? new Vector2(8, 7) : new Vector2(11, 10);
+                face.rectTransform.offsetMax = chip ? new Vector2(-7, -7) : new Vector2(-10, -10);
+                face.transform.SetAsFirstSibling();
+                face.raycastTarget = false;
+            }
+            else if (pane != null) pane.color = new Color(Tone.r, Tone.g, Tone.b, 1f);
             var dim = b.GetComponent<GlassLabelDim>();
             if (dim != null) dim.Fill();
             return b;
@@ -566,6 +662,15 @@ namespace Silence.View
                 was = button.interactable;
                 if (filled) label.color = was ? Skin.Ink : new Color(Skin.Ink.r, Skin.Ink.g, Skin.Ink.b, 0.6f);
                 else label.color = was ? GlassText : new Color(GlassText.r, GlassText.g, GlassText.b, 0.3f);
+                // a key that cannot be pressed goes dark all over: its strip and its lit face with it
+                Dim("Edge", was ? 1f : 0.25f);
+                Dim("Face", was ? 1f : 0.45f);
+            }
+
+            void Dim(string child, float a)
+            {
+                var img = transform.Find(child)?.GetComponent<Image>();
+                if (img != null) img.color = new Color(img.color.r, img.color.g, img.color.b, a);
             }
         }
 

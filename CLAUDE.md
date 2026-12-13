@@ -88,7 +88,14 @@ the sprint plan.
   `Skin.AltFont = false` switches back to the older PixelLab fonts. `Ui.Label` snaps any requested size to a whole
   multiple of the native size (`Skin.Snap`; the heading font draws one step up, so 16 and 24 come out at 32).
   Pixel Operator covers printable ASCII plus the degree sign and a few typographic marks.
-- Plates, wells, buttons, bars and chips come from the kit in `Assets/_Project/Art/UI/Kit`, 9-sliced in `Skin`.
+- Windows, boxes and buttons are the drawn kit (`Ui.DrawnKit`, on): riveted gunmetal plates from PixelLab
+  (`Assets/_Project/Art/UI/Kit/ui2_*.png`, cut from the sheets in `ArtSource/UiKit` by `cut_kit.py`), 9-sliced in `Skin`.
+  Each plate has a lit strip drawn apart from it, in the faction colour (`Ui.Tone`). Build panes with `Ui.Plate` (a window;
+  inside a window or when small, a slab), `Ui.Well`, `Ui.Panel`, `Ui.Btn`, or on the battle screen `Ui.KitPane`; never draw an
+  outline by hand. `Ui.Accent` marks a pane as picked (strip and metal take the colour), `Ui.Tint` gives the metal a cast
+  (enemy red), `Skin.Select` is the frame for picked, hovered and ready things. Keep text 8 px clear of a pane's left edge.
+  Rows that only show something stay flat, with no frame. With the art missing everything falls back to glass with a line.
+- Bars, chips and sockets still come from the older kit in the same folder.
   Cards use `Art/UI/Cards/card_frame.png` (220x298) at 1:1.
 - Every rules word has one colour and one explanation, in `Gloss` (`View/Tips.cs`). `Ui.Body` and `Ui.Stamp` colour
   those words and make them hoverable on their own; a label whose text is set later uses `Ui.Glossed` and

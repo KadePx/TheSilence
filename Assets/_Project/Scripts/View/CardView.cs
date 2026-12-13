@@ -88,7 +88,7 @@ namespace Silence.View
             var type = Ui.Stamp(rt, def.Type.ToString(), 12, 120, 276, 82, 12, TextAlignmentOptions.Right, junk ? Skin.Rust : TypeColor(def.Type));
             type.textWrappingMode = TextWrappingModes.NoWrap;
 
-            view.frame = Ui.Img(rt, "Frame", Skin.Frame, -2, -2, W + 4, H + 4, Skin.BrassLight, true);
+            view.frame = Ui.Img(rt, "Frame", Skin.Select, -2, -2, W + 4, H + 4, Skin.BrassLight, true);
             view.frame.enabled = false;
             view.dim = Ui.Img(rt, "Dim", frameSprite != null ? frameSprite : Skin.Plate, 0, 0, W, H, new Color(0, 0, 0, 0.55f), frameSprite == null);
             view.dim.enabled = false;

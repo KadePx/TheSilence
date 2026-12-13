@@ -157,6 +157,43 @@ namespace Silence.View
         /// <summary>Empty hexagonal socket for a command pip.</summary>
         public static Sprite PipSocket => Get("pipSocket", () => ArtLibrary.Instance.Sprite("ui_pip") ?? PipOutline);
 
+        // The drawn kit (PixelLab, ArtSource/UiKit/cut_kit.py): riveted gunmetal plates. Each comes in two pieces,
+        // the body and its lit strip alone in white, so the strip takes the faction colour or a selection colour.
+
+        /// <summary>Is the drawn kit in the art library?</summary>
+        public static bool HasDrawnKit => DrawnKey != null && DrawnChip != null && DrawnPanel != null && DrawnWell != null && DrawnWindow != null;
+
+        /// <summary>A window: heavy frame with two lit strips in its top edge. Needs about 200 x 170 to sit right.</summary>
+        public static Sprite DrawnWindow => Get("d_window", () => Slice("ui2_window", 96, 80, 96, 80));
+        public static Sprite DrawnWindowLit => Get("d_window_lit", () => Slice("ui2_window_lit", 96, 80, 96, 80));
+
+        /// <summary>A raised slab with a lit bar down its left end and a notch bottom right: cards, rows, bars, small popups.</summary>
+        public static Sprite DrawnPanel => Get("d_panel", () => Slice("ui2_panel", 12, 18, 30, 18));
+        public static Sprite DrawnPanelLit => Get("d_panel_lit", () => Slice("ui2_panel_lit", 12, 18, 30, 18));
+
+        /// <summary>A sunk tray with a lit bar set into its left end: text, lists, pictures.</summary>
+        public static Sprite DrawnWell => Get("d_well", () => Slice("ui2_well", 12, 16, 12, 16));
+        public static Sprite DrawnWellLit => Get("d_well_lit", () => Slice("ui2_well_lit", 12, 16, 12, 16));
+
+        /// <summary>A riveted key with a lit strip on its left end: every button.</summary>
+        public static Sprite DrawnKey => Get("d_key", () => Slice("ui2_key", 17, 17, 17, 17));
+        public static Sprite DrawnKeyLit => Get("d_key_lit", () => Slice("ui2_key_lit", 17, 17, 17, 17));
+
+        /// <summary>A small plate for short keys, hints and tags (under 40 px tall).</summary>
+        public static Sprite DrawnChip => Get("d_chip", () => Slice("ui2_chip", 12, 12, 12, 12));
+        public static Sprite DrawnChipLit => Get("d_chip_lit", () => Slice("ui2_chip_lit", 12, 12, 12, 12));
+
+        /// <summary>The frame that marks what is picked, hovered or ready: a bevelled band in grey, coloured by whoever draws it.</summary>
+        public static Sprite Select => Get("select", () => Slice("ui2_select", 12, 12, 12, 12) ?? Frame);
+
+        static Sprite Slice(string name, int left, int bottom, int right, int top)
+        {
+            var s = ArtLibrary.Instance.Sprite(name);
+            if (s == null) return null;
+            return Sprite.Create(s.texture, s.rect, new Vector2(0.5f, 0.5f), 32f, 0, SpriteMeshType.FullRect,
+                new Vector4(left, bottom, right, top));
+        }
+
         /// <summary>A 9-sliced copy of a library sprite (the import keeps no border).</summary>
         static Sprite Slice(string name, int border)
         {
@@ -168,6 +205,9 @@ namespace Silence.View
 
         /// <summary>Thin chamfered outline, for selection frames. 9-sliced.</summary>
         public static Sprite Frame => Get("frame", () => MakeFrame(40, 8, 2));
+
+        /// <summary>The frame's shape filled in: what sits behind a frame, so nothing shows outside its cut corners.</summary>
+        public static Sprite FrameFill => Get("frameFill", () => MakeFrame(40, 8, 40));
 
         public static Sprite Circle => Get("circle", () => Make(32, 32, 0, (x, y) =>
         {

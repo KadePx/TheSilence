@@ -279,7 +279,7 @@ namespace Silence.Meta
 
         static Image Frame(Transform parent, float w, float h, Color c)
         {
-            var f = Ui.Img(parent, "Frame", Skin.Frame, 0, 0, w, h, new Color(c.r, c.g, c.b, 1f), true);
+            var f = Ui.Img(parent, "Frame", Skin.Select, 0, 0, w, h, new Color(c.r, c.g, c.b, 1f), true);
             f.enabled = false;
             return f;
         }
