@@ -157,18 +157,38 @@ namespace Silence.Meta
                 if (rim != null) rim.color = Skin.Alpha(tone, 0.8f);
                 var flag = Silence.Core.Battle.UnitLibrary.Get(f.FlagshipUnit);
                 var escort = Silence.Core.Battle.UnitLibrary.Get(f.EscortUnit);
-                // The flagship at twice size, on the same kind of well the battle screen puts ships in.
-                var well = Ui.Well(b.transform, "Ship", 24, 24, 522, 290);
-                well.raycastTarget = false;
-                // the Chorus's old hex sprite reads as an insect; its field organism is the one to show
+                // The fleet's picture fills the top of the card, its flagship flying across it; without the picture,
+                // the flagship alone at twice size on a well.
                 var sprite = (id == ContentLoader.Chorus ? ArtLibrary.Instance.Sprite("iso_" + flag.Id + "_east") : null)
                     ?? ArtLibrary.Instance.Sprite(flag.Id + "_E128") ?? ArtLibrary.Instance.Sprite(flag.Id + "_E") ?? ArtLibrary.Instance.Sprite("iso_" + flag.Id + "_east");
-                if (sprite != null)
+                var picture = ArtLibrary.Instance.Sprite("faction_" + id);
+                var card = b.gameObject.AddComponent<FactionCard>();
+                card.Tone = tone;
+                card.Locked = locked;
+                if (picture != null)
                 {
-                    float sw = sprite.rect.width * 2f, sh = sprite.rect.height * 2f;
-                    var img = Ui.Img(well.transform, "Art", sprite, Mathf.Round((522 - sw) / 2f), Mathf.Round((290 - sh) / 2f), sw, sh);
-                    img.raycastTarget = false;
-                    if (locked) img.color = new Color(0.2f, 0.22f, 0.26f, 1f);
+                    const float AW = 542, AH = 302;
+                    var frame = Ui.Box(b.transform, "Picture", 14, 14, AW, AH);
+                    frame.gameObject.AddComponent<RectMask2D>();
+                    var art = Ui.Img(frame, "Art", picture, 0, 0, AW, AH);
+                    art.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                    art.rectTransform.anchoredPosition = new Vector2(AW / 2f, -AH / 2f);
+                    if (locked) art.color = new Color(0.16f, 0.17f, 0.2f, 1f);
+                    card.Art = art.rectTransform;
+                    // a line of the fleet's colour under the picture, where it meets the text
+                    Ui.Fill(b.transform, "Sill", 14, 14 + AH, AW, 2, Skin.Alpha(tone, 0.8f));
+                }
+                else
+                {
+                    var well = Ui.Well(b.transform, "Ship", 24, 24, 522, 290);
+                    well.raycastTarget = false;
+                    if (sprite != null)
+                    {
+                        float sw = sprite.rect.width * 2f, sh = sprite.rect.height * 2f;
+                        var img = Ui.Img(well.transform, "Art", sprite, Mathf.Round((522 - sw) / 2f), Mathf.Round((290 - sh) / 2f), sw, sh);
+                        img.raycastTarget = false;
+                        if (locked) img.color = new Color(0.2f, 0.22f, 0.26f, 1f);
+                    }
                 }
                 Ui.Label(b.transform, f.Name, Skin.Logo, 32, tone, 24, 326, 522, 44, TextAlignmentOptions.Left);
                 Ui.Stamp(b.transform, $"{flag.Name} - hull {flag.Hull}, speed {flag.MaxSpeed}   /   {escort.Name} - hull {escort.Hull}", 12, 26, 374, 520, 14, TextAlignmentOptions.Left, Skin.Brass);
@@ -179,7 +199,9 @@ namespace Silence.Meta
                 Ui.Stamp(b.transform, $"{cfg.StartOrdinals} {f.CrewName}   /   {cfg.StartDarts} {f.CraftName}   /   {content.Rewards.Count} abilities to find" + (f.HasCouncil ? "   /   Council" : ""), 12, 26, 548, 518, 14, TextAlignmentOptions.Left, Skin.Brass);
                 // the way in, said out loud: the whole card is the button
                 Ui.Fill(b.transform, "Rule", 24, 584, 522, 1, Skin.Alpha(tone, 0.35f));
-                Ui.Heading(b.transform, locked ? "Locked - win a run to hear it" : "Take command", 16, 24, 596, 522, 24, TextAlignmentOptions.Center, locked ? Skin.Bad : tone);
+                // lights up in the fleet's colour under the pointer
+                card.Face = Ui.Fill(b.transform, "Call", 24, 590, 522, 34, Skin.Alpha(tone, 0f));
+                card.Call = Ui.Heading(b.transform, locked ? "Locked - win a run to hear it" : "Take command", 16, 24, 596, 522, 24, TextAlignmentOptions.Center, locked ? Skin.Bad : tone);
                 x += 590;
             }
         }
@@ -338,6 +360,49 @@ namespace Silence.Meta
 #else
             Application.Quit();
 #endif
+        }
+    }
+
+    /// <summary>
+    /// A fleet's card on the picker, alive under the pointer: it lifts, its picture draws closer, its call to command
+    /// lights in the fleet's colour, and the other cards step back.
+    /// </summary>
+    sealed class FactionCard : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler
+    {
+        public RectTransform Art;
+        public Image Face;
+        public TextMeshProUGUI Call;
+        public Color Tone;
+        public bool Locked;
+
+        static FactionCard over;
+        RectTransform rt;
+        CanvasGroup group;
+        Vector2 home;
+        float t;
+
+        void Start()
+        {
+            rt = (RectTransform)transform;
+            home = rt.anchoredPosition;
+            group = gameObject.AddComponent<CanvasGroup>();
+        }
+
+        public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData e) { if (!Locked) over = this; }
+        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData e) { if (over == this) over = null; }
+        void OnDestroy() { if (over == this) over = null; }
+
+        void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+            t = Mathf.MoveTowards(t, over == this ? 1f : 0f, dt * 5f);
+            float e = t * t * (3f - 2f * t);
+            rt.anchoredPosition = home + new Vector2(0f, Mathf.Round(10f * e));
+            // the picture breathes a little always, and comes closer when chosen
+            if (Art != null) Art.localScale = Vector3.one * (1f + 0.012f * Mathf.Sin(Time.unscaledTime * 0.7f + home.x) + 0.08f * e);
+            if (Face != null) Face.color = new Color(Tone.r, Tone.g, Tone.b, Locked ? 0f : e);
+            if (Call != null && !Locked) Call.color = Color.Lerp(Tone, Skin.Ink, e);
+            group.alpha = Mathf.MoveTowards(group.alpha, over != null && over != this ? 0.5f : 1f, dt * 4f);
         }
     }
 }
