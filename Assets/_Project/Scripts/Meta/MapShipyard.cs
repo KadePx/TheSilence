@@ -96,7 +96,7 @@ namespace Silence.Meta
                     continue;
                 }
                 var hull = Fleet.HullOf(content, ship);
-                float slotH = tall ? 86 : 64, h = 44 + slotH + 12;
+                float slotH = tall ? (Ui.KitOn ? 92 : 86) : 64, h = 44 + slotH + 12; // room for the size letter under a drawn socket's frame
                 var well = Ui.Well(d, "Well ship " + ship.Name, YardFleetX, y, YardFleetW, h);
                 var t = well.transform;
                 Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 14, 14, 250, 18);
@@ -125,7 +125,7 @@ namespace Silence.Meta
             }
             else if (!Ui.GlassMode) slot.color = new Color(0.6f, 0.6f, 0.6f, 1f);
             // the size: a strip above the picture, or over its corner when the slots are short
-            if (tall) Ui.Label(slot.transform, size, Skin.Heading, 16, a != null ? Skin.BrassLight : Skin.Dim, 8, 4, 48, 18, TextAlignmentOptions.Center);
+            if (tall) Ui.Label(slot.transform, size, Skin.Heading, 16, a != null ? Skin.BrassLight : Skin.Dim, 8, Ui.KitOn ? 11 : 4, 48, 18, TextAlignmentOptions.Center);
             else Ui.Label(slot.transform, size, Skin.Heading, 16, Skin.BrassLight, 8, 4, 24, 18);
             string socket = size == Fleet.System ? "system hardpoint" : $"{Fleet.SizeName(size).ToLowerInvariant()} weapon hardpoint";
             if (a != null) Tip.On(slot, $"{a.Name} - {Fleet.Mark(item)}", $"On a {socket} of {ship.Name}.\n\n{a.Text}");
@@ -448,12 +448,13 @@ namespace Silence.Meta
                 var ship = run.Ships[s];
                 if (!ship.Alive) continue;
                 var hull = Fleet.HullOf(content, ship);
-                var well = Ui.Well(d, "Well compare " + ship.Name, YardListX, y, YardListW, 52);
-                Ui.Label(well.transform, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 16, 8, 380, 18);
-                Ui.Stamp(well.transform, (s == RunRules.FlagshipIndex ? "Flagship " : "") + hull.Class + " - " + string.Join(" ", hull.Hardpoints), 12, 16, 28, 380, 18, TextAlignmentOptions.Left, Skin.Dim);
+                // two lines of text and a frame top and bottom
+                var well = Ui.Well(d, "Well compare " + ship.Name, YardListX, y, YardListW, 60);
+                Ui.Label(well.transform, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 16, 11, 380, 18);
+                Ui.Stamp(well.transform, (s == RunRules.FlagshipIndex ? "Flagship " : "") + hull.Class + " - " + string.Join(" ", hull.Hardpoints), 12, 16, 31, 380, 18, TextAlignmentOptions.Left, Skin.Dim);
                 var st = RunRules.ShipStats(run, content, s);
-                StatCells(well.transform, 16, 16, st.hull, st.speed, st.actions, st.shields);
-                y += 58;
+                StatCells(well.transform, 20, 16, st.hull, st.speed, st.actions, st.shields);
+                y += 66;
             }
         }
 

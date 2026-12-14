@@ -56,8 +56,9 @@ namespace Silence.Meta
             topRoot = Ui.Box(top.transform, "Content", 0, 0, Ui.RefW, TopH);
             // The fleet is a few compact cards floating over the map, not a wall down the left side.
             fleetRoot = Ui.Box(root, "Fleet", 12, TopH + 12, FleetW, Ui.RefH - TopH - 24);
-            var track = Ui.Panel(root, "Race", LeftW + 10, TopH + 12, Ui.RefW - LeftW - 22, 100);
-            trackRoot = Ui.Box(track.transform, "Content", 0, 0, Ui.RefW - LeftW - 22, 100);
+            // tall enough that the second rival's name under the track clears the frame
+            var track = Ui.Panel(root, "Race", LeftW + 10, TopH + 12, Ui.RefW - LeftW - 22, 108);
+            trackRoot = Ui.Box(track.transform, "Content", 0, 4, Ui.RefW - LeftW - 22, 100); // centred in the taller bar
             var info = Ui.Img(root, "Info", Skin.Slot, LeftW + 10, Ui.RefH - 50, Ui.RefW - LeftW - 22, 38, Color.white, true);
             infoText = Ui.Body(info.transform, "", 16, 16, 11, Ui.RefW - LeftW - 60, 16, TextAlignmentOptions.Left);
             infoText.textWrappingMode = TextWrappingModes.NoWrap;

@@ -316,7 +316,15 @@ namespace Silence.Meta
             if (group != null) group.alpha = 1f;
             Ui.Fill(overlay, "Dark", -Ui.RefW, -Ui.RefH, Ui.RefW * 3, Ui.RefH * 3, Color.black).raycastTarget = true;
 
-            var frame = Ui.Fill(overlay, "Frame", EndX - 4, EndY - 4, EndW + 8, EndH + 8, Skin.Alpha(color, 0.5f));
+            // the stage sits in the same window frame as every dialog, its metal and strip in the ending's colour
+            Image frame;
+            if (Ui.KitOn)
+            {
+                frame = Ui.Plate(overlay, "Frame", EndX - 22, EndY - 22, EndW + 44, EndH + 44);
+                Ui.Tint(frame, color, 0.45f);
+                Ui.Strip(frame, color);
+            }
+            else frame = Ui.Fill(overlay, "Frame", EndX - 4, EndY - 4, EndW + 8, EndH + 8, Skin.Alpha(color, 0.5f));
             var clip = Ui.Box(overlay, "Clip", EndX, EndY, EndW, EndH);
             clip.gameObject.AddComponent<RectMask2D>();
             Ui.Fill(clip, "Space", 0, 0, EndW, EndH, Skin.Hex("05071c"));

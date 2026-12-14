@@ -219,9 +219,11 @@ namespace Silence.View
 
             panelRoot = Ui.Box(root, "Panels", 0, 0, Ui.RefW, Ui.RefH);
             // one line of guidance just above the console; it gives way to the tooltip of a hovered ability
-            hintGlass = Glass(root, "Hint", 400, ConsoleY - 38, 1120, 28, HoloA(0.2f), 0.6f);
+            // a little taller on a drawn plate, so the line clears its frame
+            float hintH = Ui.KitOn ? 34f : 28f;
+            hintGlass = Glass(root, "Hint", 400, ConsoleY - 10 - hintH, 1120, hintH, HoloA(0.2f), 0.6f);
             hintRoot = hintGlass.rectTransform;
-            hint = Ui.Label(hintGlass.transform, "", Skin.Body, 16, Skin.Text, 14, 6, 1092, 18, TextAlignmentOptions.Top);
+            hint = Ui.Label(hintGlass.transform, "", Skin.Body, 16, Skin.Text, 14, Ui.KitOn ? 5 : 6, 1092, 18, TextAlignmentOptions.Top);
             hint.textWrappingMode = TextWrappingModes.NoWrap;
 
             var bottom = bottomRoot = Ui.Box(root, "Bottom", 0, ConsoleY, Ui.RefW, Ui.RefH - ConsoleY);
@@ -1885,9 +1887,11 @@ namespace Silence.View
                         int left = members.Count(a => a.Wait == 0);
                         head += width >= 150f ? $"   <color=#ffffff>{left} OF {members.Count} LEFT</color>" : $" <color=#ffffff>{left}/{members.Count}</color>";
                     }
-                    var title = Ui.Label(handRoot, head, Skin.Stencil, 12, col, x, headY, Mathf.Max(width, 150f), 14);
+                    // drawn plates reach a little above their slots: the heading moves up out of their way, and the rule
+                    // that tied a group together is not needed over plates that already stand together
+                    var title = Ui.Label(handRoot, head, Skin.Stencil, 12, col, x, headY - SlotRim, Mathf.Max(width, 150f), 14);
                     title.textWrappingMode = TextWrappingModes.NoWrap;
-                    Ui.Fill(handRoot, "Group", x, y - 3f, width, 1f, WithA(col, 0.55f));
+                    if (!Ui.KitOn) Ui.Fill(handRoot, "Group", x, y - 3f, width, 1f, WithA(col, 0.55f));
                     foreach (var a in members)
                     {
                         string why = AbilityWhyNot(ship, a);
@@ -1931,8 +1935,8 @@ namespace Silence.View
             SlotStep = OrderStep;
             SlotSize = OrderSize(SlotStep);
             float LabelW = Mathf.Min(96f, SlotStep + 2f); // a little wider than the slot, so a long word is not broken
-            Ui.Label(handRoot, "FLEET ORDERS", Skin.Stencil, 12, CommandCol, OrderX, ConsoleY + 6, 120, 14);
-            Ui.Fill(handRoot, "Group", OrderX, SlotY - 3f, Mathf.Max(1, orders) * SlotStep - (SlotStep - SlotSize), 1f, WithA(CommandCol, 0.55f));
+            Ui.Label(handRoot, "FLEET ORDERS", Skin.Stencil, 12, CommandCol, OrderX, ConsoleY + 6 - SlotRim, 120, 14);
+            if (!Ui.KitOn) Ui.Fill(handRoot, "Group", OrderX, SlotY - 3f, Mathf.Max(1, orders) * SlotStep - (SlotStep - SlotSize), 1f, WithA(CommandCol, 0.55f));
             for (int i = 0; i < orders; i++)
             {
                 var c = battle.Orders[i];
@@ -1971,11 +1975,23 @@ namespace Silence.View
             }
         }
 
+        /// <summary>How far a slot's drawn plate reaches outside the slot itself (nothing on glass).</summary>
+        static float SlotRim => Ui.KitOn ? 3f : 0f;
+
         /// <summary>One ability or order slot: a well with the card's picture, the selection frame, click and hover.</summary>
         Image Slot(OpenCard c, float x, float y, bool usable, Color? rim = null)
         {
             var edge = rim ?? (c.IsOrder ? WithA(CommandCol, usable ? 0.6f : 0.22f) : HoloA(usable ? 0.6f : 0.2f));
-            var well = Glass(handRoot, c.Name, x, y, SlotSize, SlotSize, edge, 0.85f);
+            // A drawn plate's frame is thick for a slot this small: the plate sits a little outside the slot, and what
+            // is drawn on the slot (its number, its cost, its state) keeps the room it had.
+            Image well;
+            float rimOut = SlotRim;
+            if (Ui.KitOn)
+            {
+                var plate = Glass(handRoot, c.Name, x - rimOut, y - rimOut, SlotSize + rimOut * 2f, SlotSize + rimOut * 2f, edge, 0.85f);
+                well = Ui.Fill(plate.transform, "Face", rimOut, rimOut, SlotSize, SlotSize, new Color(0f, 0f, 0f, 0f));
+            }
+            else well = Glass(handRoot, c.Name, x, y, SlotSize, SlotSize, edge, 0.85f);
             well.raycastTarget = true;
             slotX[c] = x;
             float size = SlotSize; // the bar's slots and the orders' differ in size
@@ -1983,7 +1999,7 @@ namespace Silence.View
             var icon = ArtLibrary.Instance.Sprite(Skin.CardArt(c.Art));
             if (icon != null)
                 Ui.Img(well.transform, "Icon", icon, Mathf.Round((SlotSize - icon.rect.width) / 2f), Mathf.Round((SlotSize - icon.rect.height) / 2f), icon.rect.width, icon.rect.height, usable ? Color.white : new Color(0.45f, 0.45f, 0.5f));
-            if (c == selected) Ui.Img(handRoot, "Selected", Skin.Select, x - 3, y - 3, SlotSize + 6, SlotSize + 6, Skin.BrassLight, true);
+            if (c == selected) Ui.Img(handRoot, "Selected", Skin.Select, x - 3 - rimOut, y - 3 - rimOut, SlotSize + 6 + rimOut * 2f, SlotSize + 6 + rimOut * 2f, Skin.BrassLight, true);
             var relay = well.gameObject.AddComponent<PointerRelay>();
             relay.Click = _ => OnCard(c);
             relay.Enter = () => { focus = c; DrawDescription(); MarkFocus(x, y, size); };

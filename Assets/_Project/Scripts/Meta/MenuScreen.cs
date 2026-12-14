@@ -74,7 +74,7 @@ namespace Silence.Meta
             relay.Click = _ => { seedFocused = true; ShowSeed(); };
             Tip.On(seedWell, "Seed", "The same seed gives the same map, fights and rewards. Click to type one.");
             seedText = Ui.Number(seedRow, "", 24, 72, 4, 170, 28, TextAlignmentOptions.Left, Skin.Dim);
-            Ui.Btn(seedRow, "New", 260, 0, 90, 34, () => { seed = Game.RandomSeed().ToString(); ShowSeed(); }, 16);
+            Ui.Btn(seedRow, "New", 260, 0, 90, 34, () => { seed = Game.RandomSeed().ToString(); ShowSeed(); }, 12); // a small key takes the small size
 
             // The hex board is no longer on the menu. Its code stays (Core/Battle, BattleScreen, the hex tutorial), and
             // the game as it was on the grid is also saved as the grid-final tag. A run saved on the hex board still continues there.

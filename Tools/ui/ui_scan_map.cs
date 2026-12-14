@@ -31,7 +31,11 @@ System.Func<string, int> scan = (name) => {
       bool btn = fr.GetComponent<UnityEngine.UI.Button>() != null;
       bool own = btn && t.transform.parent == fr.transform && t.rectTransform.anchorMax == UnityEngine.Vector2.one;
       float gx = System.Math.Min(gl, gr), gy = System.Math.Min(gb, gt);
+      // a drawn plate has a frame of its own thickness: text has to clear that, not only the pane's edge
+      string sp = fr.sprite != null ? fr.sprite.name : "";
+      float th = sp == "d_window" ? 22f : sp == "d_panel" || sp == "d_well" ? 9f : sp == "d_key" ? 10f : sp == "d_chip" ? 7f : 0f;
       if (gx < (btn ? 12f : 8f) || gy < (btn ? 3f : 4f)) iss.Add($"{(gm < 0 ? "CROSSES" : "tight in")} {(btn ? "button" : "frame")} '{fr.name}' L{gl:0} R{gr:0} T{gt:0} B{gb:0}");
+      else if (th > 0 && (gl < th + 2f || gr < th + 2f || gt < th + 1f || gb < th + 1f)) iss.Add($"ON THE METAL of {sp} '{fr.name}' (frame {th:0}) L{gl:0} R{gr:0} T{gt:0} B{gb:0}");
       if (own && ti.lineCount > 1) iss.Add($"button label on {ti.lineCount} lines");
     }
     if (iss.Count == 0) continue; n++;
