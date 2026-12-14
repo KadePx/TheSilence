@@ -2,7 +2,9 @@ using System;
 using Silence.Data;
 using TMPro;
 using UnityEngine;
+using System.Collections.Generic;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
@@ -129,8 +131,8 @@ namespace Silence.View
         }
 
         /// <summary>
-        /// The holo-deck look the battle screen has, for every other screen: dark glass with a thin cyan edge in place
-        /// of steel plates, wells and buttons. On by default (Kade chose it, 2026-12-05); off: the steel and brass kit.
+        /// The dark look for every screen, in place of the first steel and brass kit (off). With <see cref="DrawnKit"/>
+        /// its panes are drawn gunmetal plates; without it, or without that art, dark glass with a thin lit edge.
         /// </summary>
         public static bool GlassMode = true;
 
@@ -155,10 +157,30 @@ namespace Silence.View
         /// </summary>
         public static bool DrawnKit = true;
 
-        static bool Drawn => DrawnKit && Skin.HasDrawnKit;
+        /// <summary>Are panes drawn plates (true) or glass with a line (false)? Screens that lay out round the frame ask this.</summary>
+        public static bool KitOn => DrawnKit && Skin.HasDrawnKit;
 
-        /// <summary>Are panes drawn plates (true) or glass with a line (false)? For screens that lay out round the frame.</summary>
-        public static bool KitOn => Drawn;
+        // Which plate a pane gets, by its size: under ChipUnder tall a chip; a window only with room for its corners
+        // (the sprite itself needs 192 x 160) and only when not already inside one.
+        const float ChipUnder = 40f, WindowMinW = 220f, WindowMinH = 180f;
+
+        static bool IsKit(Image pane) => pane != null && KitOn && Skin.IsKitBody(pane.sprite);
+
+        static (Sprite body, Sprite lit) KitBody(Transform parent, float w, float h, bool key)
+        {
+            if (h < ChipUnder) return (Skin.DrawnChip, Skin.DrawnChipLit);
+            if (key) return (Skin.DrawnKey, Skin.DrawnKeyLit);
+            if (w >= WindowMinW && h >= WindowMinH && !InWindow(parent)) return (Skin.DrawnWindow, Skin.DrawnWindowLit);
+            return (Skin.DrawnPanel, Skin.DrawnPanelLit);
+        }
+
+        /// <summary>Sets the colour of a drawn plate's lit strip (a ship's state, a card's faction). Nothing on glass.</summary>
+        public static void Strip(Image pane, Color c)
+        {
+            if (!IsKit(pane)) return;
+            var strip = pane.transform.Find("Edge")?.GetComponent<Image>();
+            if (strip != null) strip.color = new Color(c.r, c.g, c.b, 1f);
+        }
 
         /// <summary>The colour a lit strip burns in: the given colour, a little whiter.</summary>
         static Color Lit(Color c) => new Color(c.r * 0.7f + 0.3f, c.g * 0.7f + 0.3f, c.b * 0.7f + 0.3f, 1f);
@@ -192,20 +214,19 @@ namespace Silence.View
         /// </summary>
         public static Image KitPane(Transform parent, string name, float x, float y, float w, float h, Color strip, bool key)
         {
-            if (!Drawn) return null;
-            bool small = h < 40, big = !key && w >= 220 && h >= 180 && !InWindow(parent);
-            var g = DrawnPane(parent, name, x, y, w, h, small ? Skin.DrawnChip : key ? Skin.DrawnKey : big ? Skin.DrawnWindow : Skin.DrawnPanel,
-                small ? Skin.DrawnChipLit : key ? Skin.DrawnKeyLit : big ? Skin.DrawnWindowLit : Skin.DrawnPanelLit);
+            if (!KitOn) return null;
+            var (body, lit) = KitBody(parent, w, h, key);
+            var g = DrawnPane(parent, name, x, y, w, h, body, lit);
             g.raycastTarget = false;
             float b = 0.3f + 0.7f * Mathf.Clamp01(strip.a);
-            g.transform.Find("Edge").GetComponent<Image>().color = new Color(strip.r * b, strip.g * b, strip.b * b, 1f);
+            Strip(g, new Color(strip.r * b, strip.g * b, strip.b * b));
             return g;
         }
 
         /// <summary>Gives a drawn plate's metal a cast of <paramref name="c"/> (an enemy's red, the picked ship's light). Nothing on glass.</summary>
         public static void Tint(Image pane, Color c, float amount)
         {
-            if (pane == null || !Drawn || pane.sprite == null || pane.sprite == Skin.FrameFill || pane.sprite == Skin.Pixel) return;
+            if (!IsKit(pane)) return;
             float k = 1f - amount;
             pane.color = new Color(k + c.r * amount, k + c.g * amount, k + c.b * amount, pane.color.a);
         }
@@ -225,8 +246,9 @@ namespace Silence.View
         }
 
         /// <summary>
-        /// Light up a plate, well or row (picked, a valid target). Steel takes the colour as a tint; glass keeps its dark
-        /// fill, warms it a little and draws the edge in the colour, so the text on it stays readable.
+        /// Light up a plate, well or row (picked, a valid target). A drawn plate burns its strip in the colour and its
+        /// metal takes the cast; glass keeps its dark fill, warms it a little and draws the edge in the colour; the first
+        /// steel kit takes the colour as a tint.
         /// </summary>
         public static void Accent(Image pane, Color c)
         {
@@ -236,7 +258,7 @@ namespace Silence.View
                 pane.color = c;
                 return;
             }
-            if (Drawn && pane.sprite != Skin.FrameFill)
+            if (IsKit(pane))
             {
                 // the strip burns in the colour and the metal takes its cast, so a picked plate reads at a glance
                 edge.color = Lit(c);
@@ -251,12 +273,12 @@ namespace Silence.View
         public static Image Plate(Transform parent, string name, float x, float y, float w, float h)
         {
             // opaque: the project blends in linear colour, so even 4% of a bright label behind shows through clearly
-            if (GlassMode && Drawn)
+            if (GlassMode && KitOn)
             {
-                // the window frame needs room for its corners; anything smaller (bars, small popups) is a slab
-                // and a plate inside a window is part of it, not a second window
-                bool big = w >= 220 && h >= 180 && !InWindow(parent);
-                return DrawnPane(parent, name, x, y, w, h, big ? Skin.DrawnWindow : Skin.DrawnPanel, big ? Skin.DrawnWindowLit : Skin.DrawnPanelLit);
+                // a window when there is room for its corners, else a slab (bars, small popups, a plate inside a window);
+                // never a chip: a plate holds content
+                var (body, lit) = KitBody(parent, w, Mathf.Max(h, ChipUnder), false);
+                return DrawnPane(parent, name, x, y, w, h, body, lit);
             }
             if (GlassMode) return GlassPane(parent, name, x, y, w, h, 1f, 0.7f);
             var img = Img(parent, name, Skin.Plate, x, y, w, h, Color.white, true);
@@ -269,7 +291,7 @@ namespace Silence.View
         {
             if (GlassMode)
             {
-                var g = Drawn ? DrawnPane(parent, name, x, y, w, h, Skin.DrawnWell, Skin.DrawnWellLit) : GlassPane(parent, name, x, y, w, h, 0.55f, 0.22f);
+                var g = KitOn ? DrawnPane(parent, name, x, y, w, h, Skin.DrawnWell, Skin.DrawnWellLit) : GlassPane(parent, name, x, y, w, h, 0.55f, 0.22f);
                 g.raycastTarget = false;
                 return g;
             }
@@ -281,7 +303,7 @@ namespace Silence.View
         /// <summary>A small floating plate (tooltips, fleet cards, chips with content).</summary>
         public static Image Panel(Transform parent, string name, float x, float y, float w, float h)
         {
-            if (GlassMode) return Drawn ? DrawnPane(parent, name, x, y, w, h, Skin.DrawnPanel, Skin.DrawnPanelLit) : GlassPane(parent, name, x, y, w, h, 0.85f, 0.5f);
+            if (GlassMode) return KitOn ? DrawnPane(parent, name, x, y, w, h, Skin.DrawnPanel, Skin.DrawnPanelLit) : GlassPane(parent, name, x, y, w, h, 0.85f, 0.5f);
             var img = Img(parent, name, Skin.Panel, x, y, w, h, Color.white, true);
             img.raycastTarget = true;
             return img;
@@ -492,12 +514,11 @@ namespace Silence.View
         public static void Document(Image plate)
         {
             if (plate == null) return;
-            if (Drawn && plate.sprite != Skin.FrameFill)
+            if (IsKit(plate))
             {
                 // a document is the same window in brass
                 plate.color = new Color(1f, 0.72f, 0.4f, 1f);
-                var strip = plate.transform.Find("Edge")?.GetComponent<Image>();
-                if (strip != null) strip.color = Lit(Skin.Brass);
+                Strip(plate, Lit(Skin.Brass));
                 return;
             }
             plate.color = Skin.Hex("14110d");
@@ -512,7 +533,17 @@ namespace Silence.View
 
         /// <summary>The way out without acting (Back, Close, Cancel, Done): top right, the same size on every popup.</summary>
         public static Button PopClose(RectTransform d, string label, Action onClick) =>
-            Btn(d, label, d.rect.width - PopPad - PopCloseW, 30, PopCloseW, PopCloseH, onClick, 16);
+            Hotkey(Btn(d, label, d.rect.width - PopPad - PopCloseW, 30, PopCloseW, PopCloseH, onClick, 16), Key.Escape);
+
+        /// <summary>
+        /// Lets a key press the button, so a popup works without the pointer: Escape for the way out, Enter for the main
+        /// action, a digit for a numbered choice. Only the newest button asking for a key answers it (the popup on top).
+        /// </summary>
+        public static Button Hotkey(Button b, Key key)
+        {
+            if (b != null) b.gameObject.AddComponent<KeyClick>().Key = key;
+            return b;
+        }
 
         /// <summary>
         /// Fits the popup to its content (which ends at <paramref name="contentBottom"/>), centres it, and puts its
@@ -539,7 +570,7 @@ namespace Silence.View
                 buttons[i] = Btn(d, actions[i].label, x, h - PopPad - PopBtnH, PopBtnW, PopBtnH, actions[i].onClick, 26);
                 x -= PopGap;
             }
-            if (primary && buttons.Length > 0) Primary(buttons[buttons.Length - 1]);
+            if (primary && buttons.Length > 0) Hotkey(Primary(buttons[buttons.Length - 1]), Key.Enter);
             return buttons;
         }
 
@@ -550,16 +581,24 @@ namespace Silence.View
             return Mathf.Ceil(t.GetPreferredValues(t.text, t.rectTransform.rect.width, 9999f).y);
         }
 
-        /// <summary>A key of light, as on the battle screen: glass with a lit edge and the label in cyan.</summary>
+        /// <summary>A button in the dark look: a riveted key with a lit strip (a chip when short), or without the drawn kit glass with a lit edge. Its label is in the faction colour.</summary>
         static Button GlassBtn(Transform parent, string label, float x, float y, float w, float h, Action onClick, float fontSize)
         {
-            var img = Drawn ? DrawnPane(parent, "Button " + label, x, y, w, h, h < 40 ? Skin.DrawnChip : Skin.DrawnKey, h < 40 ? Skin.DrawnChipLit : Skin.DrawnKeyLit) : GlassPane(parent, "Button " + label, x, y, w, h, 0.85f, 0.75f);
+            bool kit = KitOn;
+            Image img;
+            if (kit)
+            {
+                var (body, lit) = KitBody(parent, w, h, true);
+                img = DrawnPane(parent, "Button " + label, x, y, w, h, body, lit);
+            }
+            else img = GlassPane(parent, "Button " + label, x, y, w, h, 0.85f, 0.75f);
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
             var colors = btn.colors;
-            colors.normalColor = new Color(0.8f, 0.8f, 0.8f, 1f);
-            colors.highlightedColor = new Color(1.6f, 1.6f, 1.6f, 1f); // glass lights up under the pointer
-            colors.pressedColor = new Color(0.55f, 0.55f, 0.55f, 1f);
+            // dark glass has to be lit past white to show under the pointer; drawn metal only comes up to full
+            colors.normalColor = kit ? new Color(0.84f, 0.84f, 0.84f, 1f) : new Color(0.8f, 0.8f, 0.8f, 1f);
+            colors.highlightedColor = kit ? Color.white : new Color(1.6f, 1.6f, 1.6f, 1f);
+            colors.pressedColor = kit ? new Color(0.62f, 0.62f, 0.62f, 1f) : new Color(0.55f, 0.55f, 0.55f, 1f);
             colors.selectedColor = colors.normalColor;
             colors.disabledColor = new Color(0.35f, 0.35f, 0.35f, 0.5f);
             colors.colorMultiplier = 1f;
@@ -579,25 +618,31 @@ namespace Silence.View
             return btn;
         }
 
+        /// <summary>How far in from a drawn key's edge its frame ends and its face begins (x from the sides, y from top and bottom).</summary>
+        public static Vector2 FaceInset(Image key) => key != null && key.sprite == Skin.DrawnChip ? new Vector2(7, 7) : new Vector2(10, 10);
+
         /// <summary>
-        /// The one main action on a screen: filled in the frame colour with dark text. Every other button stays an
-        /// outline. <see cref="PopFooter"/> does this to its last button.
+        /// The one main action on a screen: its face filled in the frame colour with dark text. Every other button
+        /// stays dark. <see cref="PopFooter"/> does this to its last button.
         /// </summary>
         public static Button Primary(Button b)
         {
             if (b == null || !GlassMode) return b;
             var pane = b.targetGraphic as Image;
-            if (pane != null && Drawn && (pane.sprite == Skin.DrawnKey || pane.sprite == Skin.DrawnChip))
+            if (IsKit(pane) && (pane.sprite == Skin.DrawnKey || pane.sprite == Skin.DrawnChip))
             {
-                // the main key: its face lit in the faction colour inside the same metal frame
-                var face = Fill(pane.transform, "Face", 0, 0, 10, 10, new Color(Tone.r, Tone.g, Tone.b, 1f));
-                face.rectTransform.anchorMin = Vector2.zero;
-                face.rectTransform.anchorMax = Vector2.one;
-                bool chip = pane.sprite == Skin.DrawnChip;
-                face.rectTransform.offsetMin = chip ? new Vector2(8, 7) : new Vector2(11, 10);
-                face.rectTransform.offsetMax = chip ? new Vector2(-7, -7) : new Vector2(-10, -10);
-                face.transform.SetAsFirstSibling();
-                face.raycastTarget = false;
+                // the main key: its face lit in the faction colour inside the same metal frame (once, however often asked)
+                if (pane.transform.Find("Face") == null)
+                {
+                    var face = Fill(pane.transform, "Face", 0, 0, 10, 10, new Color(Tone.r, Tone.g, Tone.b, 1f));
+                    face.rectTransform.anchorMin = Vector2.zero;
+                    face.rectTransform.anchorMax = Vector2.one;
+                    var inset = FaceInset(pane);
+                    face.rectTransform.offsetMin = new Vector2(inset.x + 1, inset.y); // the strip's side is a pixel deeper
+                    face.rectTransform.offsetMax = new Vector2(-inset.x, -inset.y);
+                    face.transform.SetAsFirstSibling();
+                    face.raycastTarget = false;
+                }
             }
             else if (pane != null) pane.color = new Color(Tone.r, Tone.g, Tone.b, 1f);
             var dim = b.GetComponent<GlassLabelDim>();
@@ -637,7 +682,7 @@ namespace Silence.View
             Heading(card, label, 16, 18, y + 10, w - 36, 24, TextAlignmentOptions.Center, c).raycastTarget = false;
         }
 
-        /// <summary>Dims a glass button's label while the button cannot be pressed.</summary>
+        /// <summary>Dims a button's label, strip and lit face while the button cannot be pressed.</summary>
         sealed class GlassLabelDim : MonoBehaviour
         {
             Button button;
@@ -661,7 +706,7 @@ namespace Silence.View
                 if (button == null || label == null || button.interactable == was) return;
                 was = button.interactable;
                 if (filled) label.color = was ? Skin.Ink : new Color(Skin.Ink.r, Skin.Ink.g, Skin.Ink.b, 0.6f);
-                else label.color = was ? GlassText : new Color(GlassText.r, GlassText.g, GlassText.b, 0.3f);
+                else label.color = was ? GlassText : new Color(GlassText.r, GlassText.g, GlassText.b, 0.55f); // still readable: which action is closed matters
                 // a key that cannot be pressed goes dark all over: its strip and its lit face with it
                 Dim("Edge", was ? 1f : 0.25f);
                 Dim("Face", was ? 1f : 0.45f);
@@ -773,7 +818,9 @@ namespace Silence.View
         void LateUpdate()
         {
             if (Screen.width != w || Screen.height != h || fit != Ui.FitScale || artShown != artVersion) Apply();
-            for (int i = 0; i < 4; i++) bars[i].SetAsLastSibling();
+            // keep the bars over everything, but only touch the hierarchy when something was added above them
+            if (bars[3].GetSiblingIndex() != transform.childCount - 1)
+                for (int i = 0; i < 4; i++) bars[i].SetAsLastSibling();
         }
 
         void Apply()
@@ -1115,6 +1162,39 @@ namespace Silence.View
                 float g = Ceiling / env;
                 for (int c = 0; c < channels; c++) data[i + c] *= g;
             }
+        }
+    }
+
+    /// <summary>Presses its button when its key is pressed (see <see cref="Ui.Hotkey"/>).</summary>
+    public sealed class KeyClick : MonoBehaviour
+    {
+        public Key Key;
+
+        static readonly List<KeyClick> live = new List<KeyClick>();
+        static readonly Dictionary<Key, int> answered = new Dictionary<Key, int>();
+        Button button;
+
+        void Awake() => button = GetComponent<Button>();
+        void OnEnable() => live.Add(this);
+        void OnDisable() => live.Remove(this);
+
+        void Update()
+        {
+            var kb = Keyboard.current;
+            if (kb == null || button == null || !kb[Key].wasPressedThisFrame) return;
+            // one press, one button: closing a popup must not also press the key's button on the popup beneath
+            if (answered.TryGetValue(Key, out int frame) && frame == Time.frameCount) return;
+            // typing in a field (the seed) is not a command
+            var focus = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            if (focus != null && focus.GetComponent<TMP_InputField>() != null) return;
+            for (int i = live.Count - 1; i >= 0; i--)
+            {
+                if (live[i].Key != Key) continue;
+                if (live[i] != this) return; // a newer popup owns this key
+                break;
+            }
+            answered[Key] = Time.frameCount;
+            if (button.IsInteractable()) button.onClick.Invoke();
         }
     }
 }

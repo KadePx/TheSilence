@@ -93,7 +93,7 @@ the sprint plan.
   Each plate has a lit strip drawn apart from it, in the faction colour (`Ui.Tone`). Build panes with `Ui.Plate` (a window;
   inside a window or when small, a slab), `Ui.Well`, `Ui.Panel`, `Ui.Btn`, or on the battle screen `Ui.KitPane`; never draw an
   outline by hand. `Ui.Accent` marks a pane as picked (strip and metal take the colour), `Ui.Tint` gives the metal a cast
-  (enemy red), `Skin.Select` is the frame for picked, hovered and ready things. Keep text 8 px clear of a pane's left edge.
+  (enemy red), `Ui.Strip` sets a strip's colour (a ship's state), `Skin.Select` is the frame for picked, hovered and ready things. Keep text 8 px clear of a pane's left edge.
   Rows that only show something stay flat, with no frame. With the art missing everything falls back to glass with a line.
 - Bars, chips and sockets still come from the older kit in the same folder.
   Cards use `Art/UI/Cards/card_frame.png` (220x298) at 1:1.
@@ -105,6 +105,10 @@ the sprint plan.
 - Popups share one shape (`Ui.PopHeader`, `Ui.PopClose`, `Ui.PopFooter`): kicker and title top left, the way out without
   acting (Back, Close, Cancel, Done, Leave) top right, actions bottom right with the main one last, and the popup only as
   tall as its content. Button labels stay on one line inside 14 px padding (`Ui.FitButtonLabel`).
+- Popups answer the keyboard: `Ui.PopClose` takes Escape and `Ui.PopFooter`'s main button takes Enter; a numbered choice
+  takes its digit (`Ui.Hotkey`). Comfort switches live in `SettingsPanel` (`Shake`, `Flash`, `ReduceMotion`): anything that
+  shakes, flashes, or moves for show asks the one that fits. Nothing flashes faster than three times a second. Text the
+  player has to read is `Skin.Dim` or brighter; `Skin.Faint` is for decoration.
 - Keep screens quiet: nothing sits on screen permanently unless the player needs it every turn. Rules text goes
   behind Help, the battle log behind Log, detail on hover.
 

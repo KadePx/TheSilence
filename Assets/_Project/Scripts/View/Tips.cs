@@ -403,6 +403,9 @@ namespace Silence.View
             instance.panel.gameObject.SetActive(false);
         }
 
+        PointerEventData probe;
+        EventSystem probeSystem;
+
         void Update()
         {
             var mouse = Mouse.current;
@@ -413,7 +416,14 @@ namespace Silence.View
             }
             Vector2 at = PointerOverride ?? mouse.position.ReadValue();
             hits.Clear();
-            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = at }, hits);
+            // one pointer record kept for good: this runs every frame
+            if (probe == null || probeSystem != EventSystem.current)
+            {
+                probeSystem = EventSystem.current;
+                probe = new PointerEventData(probeSystem);
+            }
+            probe.position = at;
+            EventSystem.current.RaycastAll(probe, hits);
             var top = hits.Count > 0 ? hits[0].gameObject.transform : null;
 
             // 1. A thing with its own tooltip, or a parent of the thing under the pointer that has one.

@@ -10,17 +10,20 @@ namespace Silence.View
     /// </summary>
     public static class SettingsPanel
     {
-        public const string ShakeKey = "silence_shake", FlashKey = "silence_flash", BurnAskKey = "silence_burn_ask";
+        public const string ShakeKey = "silence_shake", FlashKey = "silence_flash", BurnAskKey = "silence_burn_ask", MotionKey = "silence_reduce_motion";
 
         public static bool Shake => PlayerPrefs.GetInt(ShakeKey, 1) == 1;
         public static bool Flash => PlayerPrefs.GetInt(FlashKey, 1) == 1;
         public static bool BurnAsk => PlayerPrefs.GetInt(BurnAskKey, 1) == 1;
 
+        /// <summary>Off by default. On: nothing moves or blinks for show (cards that lift, pictures that zoom, markers that pulse).</summary>
+        public static bool ReduceMotion => PlayerPrefs.GetInt(MotionKey, 0) == 1;
+
         public static void Show(Transform root, System.Action closed = null)
         {
             var shade = Ui.Fill(root, "SettingsShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.8f));
             shade.raycastTarget = true;
-            const float w = 820, h = 640;
+            const float w = 820, h = 712;
             var d = Ui.Plate(shade.transform, "Settings", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
             Ui.PopHeader(d, "", "Settings", closable: true);
             Ui.PopClose(d, "Done", () => { PlayerPrefs.Save(); Object.Destroy(shade.gameObject); closed?.Invoke(); });
@@ -31,7 +34,7 @@ namespace Silence.View
                 Volume(rows, "Music", 116, Music.Volume, v => Music.Volume = v, Draw);
                 Volume(rows, "Effects", 188, Sfx.Volume, v => { Sfx.Volume = v; Sfx.Play("sfx_click"); }, Draw);
                 Switch(rows, "Scale", 260, Ui.FitScale ? "Fill screen" : "Pixel-perfect", () => { Ui.FitScale = !Ui.FitScale; Draw(); },
-                    "Fill screen: as large as the screen allows, pixels slightly uneven. Pixel-perfect: every pixel even, everything may be smaller.");
+                    "Fill screen: as large as the screen allows, so text is at its largest; pixels slightly uneven. Pixel-perfect: every pixel even, everything may be smaller.");
                 Ui.Fill(rows, "Rule", 40, 332, w - 80, 1, Skin.Alpha(Ui.Tone, 0.2f));
                 Switch(rows, "Screen shake", 352, Shake ? "On" : "Off", () => { PlayerPrefs.SetInt(ShakeKey, Shake ? 0 : 1); Draw(); },
                     "The table shakes and ships rock back when a shot lands, and the table jumps when a ship is lost. Turn it off if it bothers you.");
@@ -39,9 +42,11 @@ namespace Silence.View
                     "Ships flash when they are hit and flicker as they break up. Turn it off to keep the picture steady.");
                 Switch(rows, "Ask before burns", 496, BurnAsk ? "On" : "Off", () => { PlayerPrefs.SetInt(BurnAskKey, BurnAsk ? 0 : 1); Draw(); },
                     "A move past the ring needs a Burn first. On: you are asked each time. Off: it burns without asking. Shift-click always burns without asking.");
+                Switch(rows, "Reduce motion", 568, ReduceMotion ? "On" : "Off", () => { PlayerPrefs.SetInt(MotionKey, ReduceMotion ? 0 : 1); Draw(); },
+                    "On: cards do not lift, pictures do not zoom and markers do not pulse; they light up instead. Screen shake and hit flashes have their own switches above.");
             }
             Draw();
-            Ui.PopFooter(d, 560);
+            Ui.PopFooter(d, 632);
         }
 
         static void Volume(Transform parent, string label, float y, float value, System.Action<float> set, System.Action redraw)

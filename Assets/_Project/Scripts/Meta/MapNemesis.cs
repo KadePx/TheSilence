@@ -149,12 +149,13 @@ namespace Silence.Meta
                 string does = RunRules.HailEffect(content, reply);
                 Tip.On(b.targetGraphic, reply.Tag, () => does + ".\n\n" + Gloss.Legend(does + " commander"), Gloss.Danger);
                 b.interactable = blocked == null;
+                if (i < 9) Ui.Hotkey(b, UnityEngine.InputSystem.Key.Digit1 + i);
                 Ui.Number(b.transform, (i + 1).ToString(), 24, 22, 19, 40, 24, TextAlignmentOptions.Center, blocked == null ? Skin.Brass : Skin.Faint);
-                var label = Ui.Label(b.transform, reply.Label, Skin.BodyBold, 16, blocked == null ? Skin.Text : Skin.Faint, 80, 10, cw - 110, 20);
+                var label = Ui.Label(b.transform, reply.Label, Skin.BodyBold, 16, blocked == null ? Skin.Text : Skin.Dim, 80, 10, cw - 110, 20);
                 label.textWrappingMode = TextWrappingModes.NoWrap;
                 label.overflowMode = TextOverflowModes.Ellipsis;
                 string line = $"<color=#c9a24a>{reply.Tag.ToUpperInvariant()}</color>   " + (blocked != null ? $"<color=#d9573f>{Capital(blocked)}</color>" : ReplyShort(reply));
-                var what = Ui.Body(b.transform, line, 16, 82, 34, cw - 110, 20, TextAlignmentOptions.TopLeft, blocked == null ? Skin.Dim : Skin.Faint);
+                var what = Ui.Body(b.transform, line, 16, 82, 34, cw - 110, 20, TextAlignmentOptions.TopLeft, Skin.Dim);
                 what.textWrappingMode = TextWrappingModes.NoWrap;
                 what.overflowMode = TextOverflowModes.Ellipsis;
                 groups.Add(b.gameObject.AddComponent<CanvasGroup>());

@@ -13,10 +13,20 @@ namespace Silence.View
     {
         readonly List<UIVertex> verts = new List<UIVertex>();
 
+        // Marked dirty once per rebuild, not once per triangle: a redraw adds thousands.
+        bool touched;
+
+        void Touch()
+        {
+            if (touched) return;
+            touched = true;
+            SetVerticesDirty();
+        }
+
         public void Clear()
         {
             verts.Clear();
-            SetVerticesDirty();
+            Touch();
         }
 
         public void Tri(Vector2 a, Vector2 b, Vector2 c, Color col)
@@ -24,7 +34,7 @@ namespace Silence.View
             Add(a, col);
             Add(b, col);
             Add(c, col);
-            SetVerticesDirty();
+            Touch();
         }
 
         public void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color col)
@@ -38,7 +48,7 @@ namespace Silence.View
         {
             Add(a, ca); Add(b, cb); Add(c, cc);
             Add(a, ca); Add(c, cc); Add(d, cd);
-            SetVerticesDirty();
+            Touch();
         }
 
         public void Rect(float x, float y, float w, float h, Color col)
@@ -69,8 +79,16 @@ namespace Silence.View
             verts.Add(v);
         }
 
+        protected override void OnEnable()
+        {
+            // a mark made while switched off never reached the canvas: start clean (enabling redraws everything anyway)
+            touched = false;
+            base.OnEnable();
+        }
+
         protected override void OnPopulateMesh(VertexHelper vh)
         {
+            touched = false;
             vh.Clear();
             for (int i = 0; i < verts.Count; i++) vh.AddVert(verts[i]);
             for (int i = 0; i + 2 < verts.Count; i += 3) vh.AddTriangle(i, i + 1, i + 2);

@@ -153,8 +153,12 @@ namespace Silence.Meta
                 b.interactable = !locked;
                 // each fleet's card is framed in its own colour, the one its whole run will wear
                 var tone = locked ? Skin.Faint : Ui.ToneOf(id);
-                var rim = b.transform.Find("Edge")?.GetComponent<Image>();
-                if (rim != null) rim.color = Skin.Alpha(tone, 0.8f);
+                Ui.Strip(b.targetGraphic as Image, tone);
+                if (!Ui.KitOn)
+                {
+                    var rim = b.transform.Find("Edge")?.GetComponent<Image>();
+                    if (rim != null) rim.color = Skin.Alpha(tone, 0.8f);
+                }
                 var flag = Silence.Core.Battle.UnitLibrary.Get(f.FlagshipUnit);
                 var escort = Silence.Core.Battle.UnitLibrary.Get(f.EscortUnit);
                 // The fleet's picture fills the top of the card, its flagship flying across it; without the picture,
@@ -255,7 +259,7 @@ namespace Silence.Meta
             if (locked.Count > 0)
             {
                 Ui.Stamp(d, $"Locked - {locked.Count}", 12, 40, end + 20, 300, 14, TextAlignmentOptions.Left, Skin.Faint);
-                var lockedText = Ui.Body(d, string.Join("   /   ", locked.Select(x => $"{x.Name}: {x.Unlock}")), 16, 40, end + 42, w - 80, 60, TextAlignmentOptions.TopLeft, Skin.Faint);
+                var lockedText = Ui.Body(d, string.Join("   /   ", locked.Select(x => $"{x.Name}: {x.Unlock}")), 16, 40, end + 42, w - 80, 60, TextAlignmentOptions.TopLeft, Skin.Dim);
                 end += 42 + Ui.TextHeight(lockedText);
             }
             var again = Ui.PopFooterPlain(d, end, (reroll == 0 ? "Deal again" : "Dealt again", () =>
@@ -365,7 +369,8 @@ namespace Silence.Meta
 
     /// <summary>
     /// A fleet's card on the picker, alive under the pointer: it lifts, its picture draws closer, its call to command
-    /// lights in the fleet's colour, and the other cards step back.
+    /// lights in the fleet's colour, and the other cards step back. The zoom is the one place a single picture is scaled
+    /// on its own, and only while the pointer is on it.
     /// </summary>
     sealed class FactionCard : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler
     {
@@ -381,11 +386,22 @@ namespace Silence.Meta
         Vector2 home;
         float t;
 
+        const float Lift = 10f;
+
         void Start()
         {
             rt = (RectTransform)transform;
             home = rt.anchoredPosition;
             group = gameObject.AddComponent<CanvasGroup>();
+            // the card lifts out from under a pointer near its foot; this keeps hold of it there, or it would drop,
+            // be caught again and flutter
+            var skirt = Ui.Fill(transform, "Skirt", 0, 0, 10, 10, new Color(0f, 0f, 0f, 0f));
+            skirt.raycastTarget = true;
+            skirt.rectTransform.anchorMin = Vector2.zero;
+            skirt.rectTransform.anchorMax = new Vector2(1f, 0f);
+            skirt.rectTransform.pivot = new Vector2(0.5f, 1f);
+            skirt.rectTransform.offsetMin = new Vector2(0f, -Lift - 2f);
+            skirt.rectTransform.offsetMax = Vector2.zero;
         }
 
         public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData e) { if (!Locked) over = this; }
@@ -397,9 +413,11 @@ namespace Silence.Meta
             float dt = Time.unscaledDeltaTime;
             t = Mathf.MoveTowards(t, over == this ? 1f : 0f, dt * 5f);
             float e = t * t * (3f - 2f * t);
-            rt.anchoredPosition = home + new Vector2(0f, Mathf.Round(10f * e));
-            // the picture breathes a little always, and comes closer when chosen
-            if (Art != null) Art.localScale = Vector3.one * (1f + 0.012f * Mathf.Sin(Time.unscaledTime * 0.7f + home.x) + 0.08f * e);
+            // with motion reduced the card only lights up: no lift, no zoom
+            bool still = SettingsPanel.ReduceMotion;
+            rt.anchoredPosition = home + new Vector2(0f, still ? 0f : Mathf.Round(Lift * e));
+            // the picture comes closer while its card is chosen, and is still otherwise (a constant drift shimmers its pixels)
+            if (Art != null) Art.localScale = Vector3.one * (still ? 1f : 1f + 0.08f * e);
             if (Face != null) Face.color = new Color(Tone.r, Tone.g, Tone.b, Locked ? 0f : e);
             if (Call != null && !Locked) Call.color = Color.Lerp(Tone, Skin.Ink, e);
             group.alpha = Mathf.MoveTowards(group.alpha, over != null && over != this ? 0.5f : 1f, dt * 4f);

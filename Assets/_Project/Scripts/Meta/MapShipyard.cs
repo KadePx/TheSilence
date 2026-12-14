@@ -90,7 +90,7 @@ namespace Silence.Meta
                 if (!ship.Alive)
                 {
                     var lost = Ui.Well(d, "Well lost " + ship.Name, YardFleetX, y, YardFleetW, 44);
-                    Ui.Label(lost.transform, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Faint, 14, 14, 300, 18);
+                    Ui.Label(lost.transform, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Dim, 14, 14, 300, 18);
                     Ui.Stamp(lost.transform, "Lost", 12, YardFleetW - 114, 14, 100, 18, TextAlignmentOptions.Right, Skin.Bad);
                     y += 50;
                     continue;

@@ -1647,7 +1647,9 @@ namespace Silence.View
             colors.disabledColor = new Color(0.6f, 0.6f, 0.6f, 0.5f);
             btn.colors = colors;
             btn.navigation = new Navigation { mode = Navigation.Mode.None };
-            var lit = Ui.Fill(img.transform, "Lit", 2, 2, w - 4, h - 4, WithA(c, 0.14f));
+            // the wash under the pointer covers the key's face, not its metal
+            var rim = Ui.KitOn ? Ui.FaceInset(img) : new Vector2(2, 2);
+            var lit = Ui.Fill(img.transform, "Lit", rim.x, rim.y, w - rim.x * 2, h - rim.y * 2, WithA(c, 0.14f));
             lit.gameObject.SetActive(false);
             var t = Ui.Label(img.transform, label.ToUpperInvariant(), size >= 32 ? Skin.Heading : Skin.Stencil, size >= 32 ? 16 : 12, c, 0, 0, w, h, TextAlignmentOptions.Center);
             t.textWrappingMode = TextWrappingModes.NoWrap;
@@ -1690,8 +1692,7 @@ namespace Silence.View
                 {
                     // what the ship is doing, as the colour of the plate's own strip (on glass, a bar down its left edge)
                     var state = waiting ? Skin.Warn : s.Guarding ? ActionCol : sel ? Holo : Skin.Good;
-                    var strip = Ui.KitOn ? p.Find("Edge")?.GetComponent<Image>() : null;
-                    if (strip != null) strip.color = state;
+                    if (Ui.KitOn) Ui.Strip(tag, state);
                     else Ui.Fill(p, "Status", 0, 0, sel ? 4 : 3, h, state);
                 }
                 // the selected ship shows its model, and its numbers move over to make room
@@ -1751,15 +1752,17 @@ namespace Silence.View
                 if (sh.Alive) Ui.Tint(box, EnemyCol, s.Id == hoverShip ? 0.75f : 0.5f);
                 box.raycastTarget = true;
                 var b = box.transform;
-                var clip = Ui.Box(b, "Clip", 2, 2, EW - 4, 58);
+                // the portrait keeps inside a drawn plate's frame, as the fleet tags do
+                float pad = Ui.KitOn ? 9f : 2f;
+                var clip = Ui.Box(b, "Clip", pad, pad, EW - pad * 2f, 60 - pad);
                 clip.gameObject.AddComponent<RectMask2D>();
                 var model = ShipSprite(s.Art, sh.Heading);
                 if (model != null)
-                    Ui.Img(clip, "Model", model, Mathf.Round((EW - 4 - model.rect.width) / 2f), Mathf.Round((58 - model.rect.height) / 2f), model.rect.width, model.rect.height,
+                    Ui.Img(clip, "Model", model, Mathf.Round((EW - pad * 2f - model.rect.width) / 2f), Mathf.Round((60 - pad - model.rect.height) / 2f), model.rect.width, model.rect.height,
                         sh.Alive ? Color.white : new Color(0.3f, 0.3f, 0.34f, 0.8f));
                 if (sh.Alive)
                 {
-                    ThinBar(b, 8, 64, EW - 16, 5, sh.Hull / (float)s.MaxHull, EnemyCol);
+                    ThinBar(b, Ui.KitOn ? 12 : 8, 64, EW - (Ui.KitOn ? 24 : 16), 5, sh.Hull / (float)s.MaxHull, EnemyCol);
                     // its name (portraits crop the big hulls), and the ship of yours it aims at
                     // a rare variant's name is in gold, the colour of what it pays
                     var nm = Ui.Label(b, s.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Hex(s.Rare ? Gloss.Relic : Gloss.Plain), 4, 72, EW - 8, 18, TextAlignmentOptions.Center);
@@ -2635,14 +2638,21 @@ namespace Silence.View
                 sh.Img.rectTransform.anchoredPosition += new Vector2(d.x, -d.y);
             }
             if (flashed.Count > 0)
-                foreach (int id in flashed.Keys.ToList())
+            {
+                // no copy of the keys each frame: note the finished ones, drop them after the pass
+                flashDone.Clear();
+                foreach (var pair in flashed)
                 {
-                    var f = flashed[id];
+                    int id = pair.Key;
+                    var f = pair.Value;
                     bool done = now >= f.Until || id >= shown.Count || !shown[id].Alive;
                     if (id < shown.Count && shown[id].Alive) shown[id].Img.color = done ? Color.white : Color.Lerp(Color.white, f.Col, (f.Until - now) / f.Life);
-                    if (done) flashed.Remove(id);
+                    if (done) flashDone.Add(id);
                 }
-            bursts.RemoveAll(b => now >= b.Born + b.Life);
+                foreach (int id in flashDone) flashed.Remove(id);
+            }
+            for (int i = bursts.Count - 1; i >= 0; i--)
+                if (now >= bursts[i].Born + bursts[i].Life) bursts.RemoveAt(i);
             if (bursts.Count == 0 && thrusting.Count == 0)
             {
                 if (fxDrawn) { fx.Clear(); fxDrawn = false; }
@@ -3647,7 +3657,7 @@ namespace Silence.View
                         for (float t = 0; t < 0.55f; t += Time.deltaTime)
                         {
                             // flickers white and red as it goes
-                            bool hot = FlashOn && Mathf.FloorToInt(t * 24f) % 2 == 0 && t < 0.3f;
+                            bool hot = FlashOn && Mathf.FloorToInt(t * 6f) % 2 == 0 && t < 0.34f;
                             sh.Img.color = hot ? new Color(1f, 0.85f, 0.6f, 1f) : new Color(1f, 1f - t * 1.6f, 1f - t * 1.6f, 1f - t / 0.55f);
                             yield return null;
                         }
@@ -3757,12 +3767,29 @@ namespace Silence.View
         /// <summary>Labels still floating: where each started and its size, so a new one that would touch them goes above.</summary>
         readonly List<(TextMeshProUGUI Label, Vector2 At, float Width, float Size)> floating = new List<(TextMeshProUGUI, Vector2, float, float)>();
 
+        readonly List<int> flashDone = new List<int>();
+
+        // One outlined material per font, shared by every floating number: asking a label for its own material makes a
+        // new one each time, which is never freed and stops the labels drawing together.
+        static readonly Dictionary<Material, Material> outlined = new Dictionary<Material, Material>();
+
+        static Material Outlined(Material plain)
+        {
+            if (plain == null) return null;
+            if (outlined.TryGetValue(plain, out var m) && m != null) return m;
+            m = new Material(plain) { name = plain.name + " outlined" };
+            m.EnableKeyword("UNDERLAY_ON");
+            m.SetColor("_UnderlayColor", new Color(0f, 0f, 0f, 1f));
+            outlined[plain] = m;
+            return m;
+        }
+
         void Floater(Vector2 at, string text, Color col, float size, bool hot = false)
         {
             var t = Ui.Label(overlayRoot, text, size >= 24 ? Skin.Mono : Skin.Stencil, size, col, at.x - 200, at.y - size / 2f, 400, size + 4, TextAlignmentOptions.Center);
             t.textWrappingMode = TextWrappingModes.NoWrap;
-            t.fontMaterial.EnableKeyword("UNDERLAY_ON");
-            t.fontMaterial.SetColor("_UnderlayColor", new Color(0f, 0f, 0f, 1f));
+            var shared = Outlined(t.fontSharedMaterial);
+            if (shared != null) t.fontSharedMaterial = shared;
             float width = t.preferredWidth;
             floating.RemoveAll(f => f.Label == null);
             // labels at once over one ship ("SPEED 1", "LAUNCHED") would print into each other: any that would touch go above

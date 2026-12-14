@@ -232,11 +232,14 @@ namespace Silence.Meta
                 int index = i;
                 var b = Ui.Btn(d, "", cx, y, cw, 80, () => Choose(index));
                 b.interactable = blocked == null;
+                // the number on the choice is also its key
+                if (i < 9) Ui.Hotkey(b, UnityEngine.InputSystem.Key.Digit1 + i);
                 Ui.Number(b.transform, (i + 1).ToString(), 24, 14, 18, 36, 24, TextAlignmentOptions.Center, blocked == null ? Skin.Brass : Skin.Faint);
-                var label = Ui.Label(b.transform, choice.Label, Skin.BodyBold, 16, blocked == null ? Skin.Text : Skin.Faint, 62, 16, cw - 84, 20);
+                // a closed choice is dimmer, but it still has to be read: why it is closed is written on it
+                var label = Ui.Label(b.transform, choice.Label, Skin.BodyBold, 16, blocked == null ? Skin.Text : Skin.Dim, 62, 16, cw - 84, 20);
                 float lh = Ui.TextHeight(label);
                 string tag = Summary(choice) + (blocked != null ? $"   <color=#d9573f>({blocked})</color>" : "");
-                var tagLabel = Ui.Stamp(b.transform, tag, 12, 64, 16 + lh + 8, cw - 86, 14, TextAlignmentOptions.TopLeft, blocked == null ? Skin.Brass : Skin.Faint);
+                var tagLabel = Ui.Stamp(b.transform, tag, 12, 64, 16 + lh + 8, cw - 86, 14, TextAlignmentOptions.TopLeft, blocked == null ? Skin.Brass : Skin.Dim);
                 float bh = 16 + lh + 8 + Ui.TextHeight(tagLabel) + 16;
                 b.GetComponent<RectTransform>().sizeDelta = new Vector2(cw, bh);
                 string effects = Summary(choice);

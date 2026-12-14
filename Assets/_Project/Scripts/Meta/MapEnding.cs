@@ -169,6 +169,7 @@ namespace Silence.Meta
                 }
                 st.Shake = Mathf.Max(0f, st.Shake - 26f * dt);
                 int s = Mathf.RoundToInt(st.Shake);
+                if (!SettingsPanel.Shake) s = 0; // the comfort switches hold for the endings too
                 Ui.Place(st.Root, s > 0 ? Random.Range(-s, s + 1) * EndPx : 0, s > 0 ? Random.Range(-s, s + 1) * EndPx : 0, EndW, EndH);
                 yield return null;
             }
@@ -188,7 +189,8 @@ namespace Silence.Meta
             st.Acts.Add(dt =>
             {
                 t += dt;
-                st.Flash.color = Skin.Alpha(c, c.a * Step(1f - t / seconds, 6));
+                // with hit flashes off the stage only brightens a little, never to white
+                st.Flash.color = Skin.Alpha(c, c.a * (SettingsPanel.Flash ? 1f : 0.2f) * Step(1f - t / seconds, 6));
                 return t < seconds;
             });
         }

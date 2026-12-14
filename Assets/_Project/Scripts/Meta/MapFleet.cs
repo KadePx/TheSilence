@@ -65,7 +65,7 @@ namespace Silence.Meta
             var orders = run.Deck.Select(c => c.Card).Distinct().Select(PaperCards.Get).Where(x => !x.IsJunk).Select(FieldBattle.Order).Where(o => o != null).ToList();
             Ui.Stamp(d, $"Fleet orders - {orders.Count}", 12, HoldX, hy, HoldW, 16);
             hy += 22;
-            Ui.Body(d, "Every order is ready each turn, paid with command, and rests after use. Concentrate Fire, Hold the Line, Rally and Emergency Burn are always there.", 16, HoldX, hy, HoldW, 44, TextAlignmentOptions.TopLeft, Skin.Faint);
+            Ui.Body(d, "Every order is ready each turn, paid with command, and rests after use. Concentrate Fire, Hold the Line, Rally and Emergency Burn are always there.", 16, HoldX, hy, HoldW, 44, TextAlignmentOptions.TopLeft, Skin.Dim);
             hy += 50;
             foreach (var o in orders)
             {
@@ -86,7 +86,7 @@ namespace Silence.Meta
             if (s == fleetShip) Ui.Accent(tab, Skin.BrassLight);
             var t = tab.transform;
             int rank = Veterancy.Rank(content, ship);
-            Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Faint, 14, 12, TabW - (rank > 1 ? 130 : 28), 18);
+            Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Dim, 14, 12, TabW - (rank > 1 ? 130 : 28), 18);
             if (rank > 1 && ship.Alive) Ui.Stamp(t, $"Veteran {Veterancy.Numeral(rank)}", 12, TabW - 120, 14, 106, 14, TextAlignmentOptions.Right, Skin.Hex(Gloss.Command));
             Ui.Stamp(t, s == 0 ? $"Flagship - {hull.Class}" : hull.Class, 12, 14, 34, TabW - 28, 14);
             if (ship.Alive)

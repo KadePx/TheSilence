@@ -58,7 +58,7 @@ namespace Silence.Meta
                 c.sizeDelta = new Vector2(570, tallest + 46);
             }
             tallest += 46;
-            var note = Ui.Body(d, "Leaving without choosing takes the first.", 16, 40, 140 + tallest + 16, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Faint);
+            var note = Ui.Body(d, "Leaving without choosing takes the first.", 16, 40, 140 + tallest + 16, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             Ui.PopFooter(d, 140 + tallest + 16 + Ui.TextHeight(note));
         }
 

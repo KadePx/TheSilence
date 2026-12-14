@@ -674,7 +674,15 @@ namespace Silence.Meta
             else
             {
                 int k = RoomFor(on.Ship, it);
-                if (k < 0) { fleetPick = -1; Sfx.Play("sfx_deny"); ShowFleet(); return; }
+                if (k < 0)
+                {
+                    // said as well as sounded: the deny tone alone tells a muted or deaf player nothing
+                    notice = $"{run.Ships[on.Ship].Name} has no hardpoint free that takes it.";
+                    fleetPick = -1;
+                    Sfx.Play("sfx_deny");
+                    ShowFleet();
+                    return;
+                }
                 fleetShip = on.Ship;
                 FitItem(itemId, on.Ship, k);
             }

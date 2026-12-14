@@ -74,14 +74,33 @@ namespace Silence.View
             if (f == null || NativePx(f) == 0) return f;
             float k = Ui.Scale;
             if (Mathf.Abs(k - Mathf.Round(k)) < 0.01f) return f;
-            return Font(f.name + "S", f.name);
+            var facts = Facts(f);
+            if (facts.Smooth == null)
+            {
+                facts.Smooth = Font(f.name + "S", f.name);
+                fontFacts[f] = facts;
+            }
+            return facts.Smooth;
         }
 
         /// <summary>Native pixel height of a pixel font (its bake size), or 0 for a smooth font.</summary>
         public static int NativePx(TMP_FontAsset f)
         {
-            if (f == null || !f.name.EndsWith(" PX")) return 0;
-            return Mathf.Max(1, Mathf.RoundToInt(f.faceInfo.pointSize));
+            return f == null ? 0 : Facts(f).Native;
+        }
+
+        // What a font's name says about it, read once: every label asks, and a name is a new string each time it is read.
+        struct FontFacts { public int Native; public bool Heading; public TMP_FontAsset Smooth; }
+        static readonly Dictionary<TMP_FontAsset, FontFacts> fontFacts = new Dictionary<TMP_FontAsset, FontFacts>();
+
+        static FontFacts Facts(TMP_FontAsset f)
+        {
+            if (fontFacts.TryGetValue(f, out var facts)) return facts;
+            string name = f.name;
+            facts.Native = name.EndsWith(" PX", System.StringComparison.Ordinal) ? Mathf.Max(1, Mathf.RoundToInt(f.faceInfo.pointSize)) : 0;
+            facts.Heading = name.StartsWith("PixelOperator-Bold", System.StringComparison.Ordinal);
+            fontFacts[f] = facts;
+            return facts;
         }
 
         /// <summary>
@@ -94,7 +113,7 @@ namespace Silence.View
             if (n == 0) return size;
             // Pixel Operator's capitals are about half the height of our heading font's: headings go one step up,
             // except small labels (asked for under its native size), which stay at 1x. Body text matches at 1x.
-            if (f.name.StartsWith("PixelOperator-Bold"))
+            if (Facts(f).Heading)
             {
                 int m = Mathf.FloorToInt(size / n + bias);
                 return n * (m < 1 ? 1 : m + 1);
@@ -160,8 +179,25 @@ namespace Silence.View
         // The drawn kit (PixelLab, ArtSource/UiKit/cut_kit.py): riveted gunmetal plates. Each comes in two pieces,
         // the body and its lit strip alone in white, so the strip takes the faction colour or a selection colour.
 
-        /// <summary>Is the drawn kit in the art library?</summary>
-        public static bool HasDrawnKit => DrawnKey != null && DrawnChip != null && DrawnPanel != null && DrawnWell != null && DrawnWindow != null;
+        /// <summary>Is the whole drawn kit in the art library (every plate and every strip)? Asked once.</summary>
+        public static bool HasDrawnKit
+        {
+            get
+            {
+                if (hasKit == null)
+                    hasKit = DrawnWindow != null && DrawnWindowLit != null && DrawnPanel != null && DrawnPanelLit != null
+                        && DrawnWell != null && DrawnWellLit != null && DrawnKey != null && DrawnKeyLit != null
+                        && DrawnChip != null && DrawnChipLit != null;
+                return hasKit.Value;
+            }
+        }
+        static bool? hasKit;
+
+        /// <summary>Is this sprite one of the kit's plates?</summary>
+        public static bool IsKitBody(Sprite s) =>
+            s != null && (s == DrawnWindow || s == DrawnPanel || s == DrawnWell || s == DrawnKey || s == DrawnChip);
+
+        // The borders below are how each sprite is cut by ArtSource/UiKit/cut_kit.py (left, bottom, right, top).
 
         /// <summary>A window: heavy frame with two lit strips in its top edge. Needs about 200 x 170 to sit right.</summary>
         public static Sprite DrawnWindow => Get("d_window", () => Slice("ui2_window", 96, 80, 96, 80));
@@ -195,13 +231,7 @@ namespace Silence.View
         }
 
         /// <summary>A 9-sliced copy of a library sprite (the import keeps no border).</summary>
-        static Sprite Slice(string name, int border)
-        {
-            var s = ArtLibrary.Instance.Sprite(name);
-            if (s == null) return null;
-            return Sprite.Create(s.texture, s.rect, new Vector2(0.5f, 0.5f), 32f, 0, SpriteMeshType.FullRect,
-                new Vector4(border, border, border, border));
-        }
+        static Sprite Slice(string name, int border) => Slice(name, border, border, border, border);
 
         /// <summary>Thin chamfered outline, for selection frames. 9-sliced.</summary>
         public static Sprite Frame => Get("frame", () => MakeFrame(40, 8, 2));
@@ -246,6 +276,7 @@ namespace Silence.View
         {
             if (cache.TryGetValue(key, out var s) && s != null) return s;
             s = make();
+            if (s == null) return null; // art that is not in the library: the caller falls back
             s.name = key;
             cache[key] = s;
             return s;
