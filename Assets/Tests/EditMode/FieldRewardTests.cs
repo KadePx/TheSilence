@@ -6,13 +6,15 @@ using Silence.Data;
 
 namespace Silence.Tests
 {
-    /// <summary>What a won battle offers on a field run: a refit, upgrades to the fleet's weapons, an order or a new ability.</summary>
+    /// <summary>What a won battle offers on a field run: upgrades to the fleet's weapons, an order or a new ability.</summary>
     public class FieldRewardTests
     {
+        /// <summary>A won first fight, on a node with no spoil (R10's spoils are tested in SpoilTests), so the reward has its plain shape.</summary>
         static RunState Won(RunContent c, long seed = 5)
         {
             var r = RunRules.NewRun(seed, c);
             r.Field = true;
+            RunRules.Choices(r)[0].Spoil = "";
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             var b = FieldBattle.Build(r, c);
             b.Start();
@@ -24,7 +26,7 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void AFieldVictoryOffersARefitACardAndAnUpgrade([Values("ascendancy", "concord")] string faction)
+        public void AFieldVictoryOffersACardAndAnUpgrade([Values("ascendancy", "concord")] string faction)
         {
             var c = ContentLoader.Load(faction);
             for (long seed = 1; seed <= 12; seed++)
@@ -33,7 +35,7 @@ namespace Silence.Tests
                 var picks = r.Reward.Picks;
                 Assert.IsEmpty(r.Reward.Cards, "no hex card rewards on the field");
                 Assert.AreEqual(c.Config.RewardCards, picks.Count, $"seed {seed}");
-                Assert.AreEqual(1, picks.Count(p => p.Kind == "module"));
+                Assert.AreEqual(0, picks.Count(p => p.Kind == "module"), "no refits from salvage: those are the yards' business");
                 Assert.GreaterOrEqual(picks.Count(p => p.Kind == "upgrade"), 1);
                 foreach (var p in picks)
                 {
@@ -131,8 +133,10 @@ namespace Silence.Tests
             var c = ContentLoader.Load();
             var r = Won(c);
             int scrap = r.Scrap;
-            int at = r.Reward.Picks.FindIndex(p => p.Kind == "module");
-            var m = c.Module(r.Reward.Picks[at].Id);
+            // battles no longer offer refits (R10), but a module pick still fits for free when one is on offer
+            var m = c.Modules.First(x => x.Slot == c.Config.Slots[0] && x.Id != r.Modules[0] && RunRules.WorksOnField(x));
+            r.Reward.Picks.Insert(0, new RewardPick { Kind = "module", Id = m.Id, Ship = 0 });
+            int at = 0;
             int slot = c.Config.Slots.IndexOf(m.Slot);
             var old = c.Module(r.Modules[slot]);
             Assert.IsNull(RunRules.TakeFieldReward(r, c, at));

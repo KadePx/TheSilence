@@ -101,6 +101,7 @@ namespace Silence.Core.Run
             r.Nodes.Clear();
             r.CurrentNode = -1;
             GenerateMap(r, c, rng);
+            DealSpoils(r, c);
             AddJumpLanes(r, cfg, rng);
             if (r.Nemesis.Alive && r.Nemesis.Id != "")
             {
@@ -439,6 +440,98 @@ namespace Silence.Core.Run
                         break;
                 }
             }
+        }
+
+        // ---------------------------------------------------------------- spoils
+
+        /// <summary>What a battle node can pay besides scrap, in the order of <see cref="RunConfig.SpoilWeights"/>.</summary>
+        public static readonly string[] Spoils = { "arms", "upgrade", "salvage" };
+
+        /// <summary>
+        /// Every battle node gets a spoil: Arms, Upgrade or Salvage, at the run file's odds. They come from a stream of
+        /// their own (the seed and the sector), so the map, its fights and everything after are what they were without them.
+        /// A layer with more than one battle never offers the same spoil at all of them.
+        /// </summary>
+        static void DealSpoils(RunState r, RunContent c)
+        {
+            var w = c.Config.SpoilWeights;
+            foreach (var n in r.Nodes) n.Spoil = "";
+            if (w == null || w.Count < Spoils.Length || w.Take(Spoils.Length).Sum(x => Math.Max(0, x)) <= 0) return;
+            var rng = new Pcg32(unchecked((ulong)r.Seed * 1000003UL + (ulong)r.Sector), 103UL);
+            string Roll(string not)
+            {
+                int total = 0;
+                for (int i = 0; i < Spoils.Length; i++) if (Spoils[i] != not) total += Math.Max(0, w[i]);
+                if (total <= 0) return not;
+                int roll = rng.NextInt(total);
+                for (int i = 0; i < Spoils.Length; i++)
+                {
+                    if (Spoils[i] == not) continue;
+                    roll -= Math.Max(0, w[i]);
+                    if (roll < 0) return Spoils[i];
+                }
+                return not;
+            }
+            foreach (var row in r.Nodes.Where(n => n.Kind == NodeKind.Battle).GroupBy(n => n.Layer).OrderBy(g => g.Key))
+            {
+                var fights = row.OrderBy(n => n.Id).ToList();
+                foreach (var n in fights) n.Spoil = Roll(null);
+                // a choice of lanes is a choice of spoils
+                if (fights.Count > 1 && fights.All(n => n.Spoil == fights[0].Spoil))
+                {
+                    var n = fights[rng.NextInt(fights.Count)];
+                    n.Spoil = Roll(n.Spoil);
+                }
+            }
+        }
+
+        /// <summary>The spoil a fight at this node pays: a battle node's own; nothing at an elite, a gate, the commander's lane or anything else.</summary>
+        public static string SpoilAt(MapNode n) => n != null && n.Kind == NodeKind.Battle ? n.Spoil ?? "" : "";
+
+        /// <summary>The spoil's name, for the map: "Arms".</summary>
+        public static string SpoilName(string spoil) => string.IsNullOrEmpty(spoil) ? "" : char.ToUpperInvariant(spoil[0]) + spoil.Substring(1);
+
+        /// <summary>What a spoil pays, in words: "two new guns to choose from".</summary>
+        public static string SpoilText(RunContent c, string spoil)
+        {
+            switch (spoil)
+            {
+                case "arms": return "two new guns to choose from, of the families you fly first";
+                case "upgrade": return "two marks for one of your guns to choose from";
+                case "salvage": return $"one pick fewer, and {c.Config.SpoilSalvagePercent}% more {c.Faction.ScrapName}";
+                default: return "";
+            }
+        }
+
+        /// <summary>Whether a spoil does something for this fleet: Arms with a free hardpoint for a gun, Upgrade with a gun that can take two more marks.</summary>
+        public static bool SpoilFits(RunState r, RunContent c, string spoil)
+        {
+            switch (spoil)
+            {
+                case "arms":
+                    for (int s = 0; s < r.Ships.Count; s++)
+                        foreach (string size in new[] { Fleet.Small, Fleet.Medium, Fleet.Large })
+                            if (Fleet.RoomFor(r, c, s, size) == Fleet.Room.Free) return true;
+                    return false;
+                case "upgrade": return MarkPath(r).Count > 0;
+                default: return false;
+            }
+        }
+
+        /// <summary>What turning a field reward down pays: the wrecks stripped for scrap.</summary>
+        public static int SkipScrap(RunState r, RunContent c) => c.Config.SkipScrap + c.Config.SkipScrapPerSector * Math.Max(1, r.Sector);
+
+        /// <summary>
+        /// The fitted items with at least two upgrades left to choose between, guns first: an Upgrade spoil offers two
+        /// of one of them. Each group is that item's options.
+        /// </summary>
+        static List<List<RewardPick>> MarkPath(RunState r)
+        {
+            if (!r.Field || r.Hold.Count == 0) return new List<List<RewardPick>>();
+            var groups = UpgradeOptions(r).GroupBy(u => u.Item).Select(g => g.ToList()).Where(g => g.Count >= 2).ToList();
+            bool Gun(List<RewardPick> g) => g.Any(u => u.Upgrade == "damage" || u.Upgrade == "range" || u.Upgrade == "stacks");
+            var guns = groups.Where(Gun).ToList();
+            return guns.Count > 0 ? guns : groups;
         }
 
         /// <summary>Most fights (battle, elite, nemesis) a route may hold back to back.</summary>
@@ -1374,7 +1467,9 @@ namespace Silence.Core.Run
                 return;
             }
 
-            int scrap = (enc.Scrap + rng.NextInt(9)) * (r.PendingRewardPercent + RelicSum(r, c, x => x.ScrapPercent)) / 100;
+            // the node's spoil: only an ordinary fight on a battle node of a field run has one
+            string spoil = r.Field && enc.Tier <= 1 && !nemesisFight ? SpoilAt(r.Current) : "";
+            int scrap = (enc.Scrap + rng.NextInt(9)) * (r.PendingRewardPercent + RelicSum(r, c, x => x.ScrapPercent) + (spoil == "salvage" ? cfg.SpoilSalvagePercent : 0)) / 100;
             int perVictory = cfg.OrdinalsPerVictory + RelicSum(r, c, x => x.OrdinalsPerVictory) + r.Officers.Where(o => !o.Wounded).Sum(o => c.Officer(o.Id).CrewPerVictory);
             int ordinals = Math.Min(perVictory, r.MaxOrdinals - r.Ordinals);
             // The Council watches results: a clean win earns approval, a win that cost a ship earns none.
@@ -1418,7 +1513,8 @@ namespace Silence.Core.Run
             int offered = cfg.RewardCards + (enc.Tier == 2 || killed ? 1 : 0);
             // on the field a second copy of a card is nothing: the fleet is offered refits and upgrades instead
             r.Reward.Cards = r.Field ? new List<DeckCard>() : PickCards(r, c, rng, offered).Select(x => new DeckCard(x.Card, x.Ship)).ToList();
-            r.Reward.Picks = r.Field ? FieldPicks(r, c, rng, offered, enc.Tier >= 2 || nemesisFight) : new List<RewardPick>();
+            r.Reward.Spoil = spoil;
+            r.Reward.Picks = r.Field ? FieldPicks(r, c, rng, offered, enc.Tier >= 2 || nemesisFight, spoil) : new List<RewardPick>();
             r.Reward.Note = nemesisFight && !killed ? $"{enc.Name} got away. Their escorts did not."
                 : killed ? $"{enc.Name} is dead. {c.Nemesis(r.Nemesis.Id).Epitaph}".Trim() : $"{enc.Name} won in {b.Turns} turns. {enc.Aftermath}".Trim();
             if (bounty > 0) r.Reward.Note += $" Bounty for the rare {(b.RareKills == 1 ? "ship" : "ships")}: {bounty} scrap.";
@@ -1613,10 +1709,13 @@ namespace Silence.Core.Run
         }
 
         /// <summary>
-        /// What a won field battle offers: a refit (a module for a flagship slot, free), an order or an ability no ship
-        /// has yet from the reward pool, and upgrades to the weapons the fleet carries for the rest.
+        /// What a won field battle offers: an order or an ability no ship has yet from the reward pool, and upgrades to
+        /// the weapons the fleet carries for the rest (one to each). No module refits: those are the yards' business.
+        /// A battle node's <paramref name="spoil"/> shapes it: Arms puts two new abilities first (guns of the families
+        /// the fleet flies before others), Upgrade two upgrades to one fitted gun, Salvage offers one pick fewer
+        /// (its scrap is paid in <see cref="FinishBattle"/>). The slot after those is as it always was.
         /// </summary>
-        static List<RewardPick> FieldPicks(RunState r, RunContent c, Pcg32 rng, int count, bool prize = false)
+        static List<RewardPick> FieldPicks(RunState r, RunContent c, Pcg32 rng, int count, bool prize = false, string spoil = "")
         {
             Fleet.Ensure(r, c);
             var picks = new List<RewardPick>();
@@ -1624,21 +1723,43 @@ namespace Silence.Core.Run
             var prizes = PrizeHulls(r, c);
             if (prize && prizes.Count > 0 && LiveShips(r) < FleetCap(r, c))
                 picks.Add(new RewardPick { Kind = "ship", Id = rng.Pick(prizes).Id, Ship = -1, HullPercent = HasPerk(r, c, "prize_court_seal") ? Math.Max(75, c.Config.PrizeHullPercent) : c.Config.PrizeHullPercent });
-            var modules = new List<ModuleDef>();
-            for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
-                modules.AddRange(c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot] && WorksOnField(m)));
-            if (modules.Count > 0 && r.Flagship.Alive) picks.Add(new RewardPick { Kind = "module", Id = rng.Pick(modules).Id, Ship = FlagshipIndex });
-            // A new ability first; a fleet order only once there is no ability left that the fleet does not have.
             var drawn = PickCards(r, c, rng, c.Rewards.Count);
             bool IsOrder(RewardCard x) => FieldBattle.Order(PaperCards.Get(x.Card)) != null;
-            var card = drawn.FirstOrDefault(x => !IsOrder(x) && (Fleet.IsItem(x.Card) ? !Fleet.Has(r, x.Card) : !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship)))
-                ?? drawn.FirstOrDefault(IsOrder);
-            if (card != null) picks.Add(new RewardPick { Kind = "card", Id = card.Card, Ship = card.Ship });
+            bool IsNew(RewardCard x) => !IsOrder(x) && (Fleet.IsItem(x.Card) ? !Fleet.Has(r, x.Card) : !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship));
+            int want = spoil == "salvage" ? Math.Max(1, count - 1) : count;
+            if (spoil == "arms")
+            {
+                // two new abilities: guns of a family the fleet flies, then other guns, then anything new
+                var kinds = FleetKinds(r, c);
+                string FamilyOf(RewardCard x) => FieldBattle.Version(PaperCards.Get(x.Card))?.Weapon?.Family ?? "";
+                bool IsGun(RewardCard x) => FieldBattle.Version(PaperCards.Get(x.Card))?.Weapon != null;
+                var news = drawn.Where(IsNew).GroupBy(x => x.Card).Select(g => g.First()).ToList();
+                var ordered = news.Where(x => IsGun(x) && FamilyOf(x) != "" && kinds.Contains(FamilyOf(x)))
+                    .Concat(news.Where(x => IsGun(x) && !(FamilyOf(x) != "" && kinds.Contains(FamilyOf(x)))))
+                    .Concat(news.Where(x => !IsGun(x)));
+                foreach (var x in ordered.Take(2)) picks.Add(new RewardPick { Kind = "card", Id = x.Card, Ship = x.Ship });
+            }
+            else if (spoil == "upgrade")
+            {
+                // two marks along one gun's path
+                var paths = MarkPath(r);
+                if (paths.Count > 0)
+                {
+                    var path = Shuffled(paths[rng.NextInt(paths.Count)], rng);
+                    picks.AddRange(path.Take(2));
+                }
+            }
+            // A new ability first; a fleet order only once there is no ability left that the fleet does not have.
+            if (!picks.Any(p => p.Kind == "card") && picks.Count < want)
+            {
+                var card = drawn.FirstOrDefault(IsNew) ?? drawn.FirstOrDefault(IsOrder);
+                if (card != null) picks.Add(new RewardPick { Kind = "card", Id = card.Card, Ship = card.Ship });
+            }
             var upgrades = Shuffled(UpgradeOptions(r), rng);
             // one upgrade to an ability at a time, so the choice is between abilities
             foreach (var u in upgrades)
             {
-                if (picks.Count >= count) break;
+                if (picks.Count >= want) break;
                 if (!picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship && p.Item == u.Item)) picks.Add(u);
             }
             return picks;
@@ -1764,6 +1885,13 @@ namespace Silence.Core.Run
             {
                 string err = ApplyPick(r, c, r.Reward.Picks[index]);
                 if (err != null) return err;
+            }
+            else if (r.Field)
+            {
+                // nothing taken: the wrecks are stripped for what they are worth instead
+                int strip = SkipScrap(r, c);
+                r.Scrap += strip;
+                r.Journal.Add($"Stripped the wrecks for {strip} {c.Faction.ScrapName}.");
             }
             r.Reward.Picks.Clear();
             r.Reward.Active = false;

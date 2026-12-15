@@ -64,6 +64,9 @@ namespace Silence.Core.Run
         public List<int> Jumps = new List<int>();
         /// <summary>Hazard a fight here is fought in: "ion_storm", "asteroid_field", "nebula" or empty.</summary>
         public string Hazard = "";
+        /// <summary>What a won fight here pays besides scrap, on a battle node: "arms", "upgrade" or "salvage" (<see cref="RunRules.Spoils"/>).
+        /// Empty elsewhere; read it through <see cref="RunRules.SpoilAt"/>, which hides it while the commander waits on the node.</summary>
+        public string Spoil = "";
         public bool Visited;
     }
 
@@ -112,6 +115,8 @@ namespace Silence.Core.Run
         public string Relic = "";
         /// <summary>Relics to choose one of before anything else is taken (an elite's hold). Empty once chosen.</summary>
         public List<string> RelicChoices = new List<string>();
+        /// <summary>The spoil of the node this fight was won on (field runs; empty: none).</summary>
+        public string Spoil = "";
     }
 
     /// <summary>The Edict in force this sector and how it stands.</summary>

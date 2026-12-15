@@ -71,6 +71,8 @@ namespace Silence.Data
             public int[] fleetCaps;
             public int prizeHullPercent, synapseReach, regrowAfterFight;
             public int fieldPatchPercent, rankHull, rankDamage;
+            public int[] spoilWeights;
+            public int spoilSalvagePercent, skipScrap, skipScrapPerSector;
             public int[] rankFights;
             public CardDto[] starterCards;
         }
@@ -200,6 +202,10 @@ namespace Silence.Data
                 FieldRarePercent = c.fieldRarePercent > 0 ? c.fieldRarePercent : 5,
                 RareBounty = c.rareBounty > 0 ? c.rareBounty : 30,
                 SectorRepairPercent = c.sectorRepairPercent > 0 ? c.sectorRepairPercent : 60,
+                SpoilWeights = c.spoilWeights != null && c.spoilWeights.Length == 3 ? new List<int>(c.spoilWeights) : new List<int> { 40, 40, 20 },
+                SpoilSalvagePercent = c.spoilSalvagePercent > 0 ? c.spoilSalvagePercent : 60,
+                SkipScrap = c.skipScrap > 0 ? c.skipScrap : 8,
+                SkipScrapPerSector = c.skipScrapPerSector > 0 ? c.skipScrapPerSector : 4,
                 Slots = new List<string>(c.slots), StarterModules = new List<string>(c.starterModules),
                 FleetCaps = c.fleetCaps != null && c.fleetCaps.Length > 0 ? new List<int>(c.fleetCaps) : new List<int> { 3, 5, 6 },
                 PrizeHullPercent = c.prizeHullPercent > 0 ? c.prizeHullPercent : 50,

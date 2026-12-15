@@ -136,7 +136,7 @@ namespace Silence.Meta
             float patchH = hasPatch ? 30 : 0;
             float top = (hasRelic ? 56 : 0) + patchH;
             var d = OpenDialog(1040, 690 + top);
-            Ui.PopHeader(d, "", "Salvage");
+            Ui.PopHeader(d, run.Field && offer.Spoil != "" ? $"Spoils: {RunRules.SpoilName(offer.Spoil)}" : "", "Salvage");
             string note = simReport != "" ? $"<color=#f0a040>{simReport}</color> {offer.Note}" : offer.Note;
             Ui.Body(d, note, 16, 40, 104, 960, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
             if (hasPatch) Ui.Body(d, offer.Patch, 16, 40, 146, 960, 22, TextAlignmentOptions.TopLeft, Skin.Text);
@@ -153,7 +153,7 @@ namespace Silence.Meta
                 Tip.Relic(Ui.Art(d, ArtOr(relic.Icon, "icon_relic"), 40, 150 + patchH, 1f), relic);
                 Ui.Rules(d, $"<color=#ffc46a>{(relic.Trophy ? "Trophy" : "Relic")}: {relic.Name}.</color> {relic.Text}", 16, 100, 156 + patchH, 900, 40);
             }
-            Ui.Label(d, run.Field ? "TAKE ONE, OR PATCH THE FLEET UP" : "TAKE ONE CARD FOR THE DECK, OR PATCH THE FLEET UP", Skin.Stencil, 12, Skin.Dim, 40, 162 + top, 800, 14, TextAlignmentOptions.Left);
+            Ui.Label(d, run.Field ? "TAKE ONE, PATCH THE FLEET UP, OR STRIP THE WRECKS" : "TAKE ONE CARD FOR THE DECK, OR PATCH THE FLEET UP", Skin.Stencil, 12, Skin.Dim, 40, 162 + top, 800, 14, TextAlignmentOptions.Left);
 
             if (run.Field)
             {
@@ -204,7 +204,7 @@ namespace Silence.Meta
                 card.Unhovered = v => v.SetSelected(false);
             }
             bool hurt = run.Ships.Any(s => s.Alive && s.Hull < s.MaxHull);
-            var foot = Ui.PopFooterPlain(d, (run.Field ? 616 : 570) + top, ("Take nothing", () => PickReward(-1)), ($"Patch up: +{RunRules.FieldRepairAmount(run, content)} hull", FieldRepair));
+            var foot = Ui.PopFooterPlain(d, (run.Field ? 616 : 570) + top, (run.Field ? $"Strip for {RunRules.SkipScrap(run, content)} {Scrap}" : "Take nothing", () => PickReward(-1)), ($"Patch up: +{RunRules.FieldRepairAmount(run, content)} hull", FieldRepair));
             foot[1].interactable = hurt;
         }
 

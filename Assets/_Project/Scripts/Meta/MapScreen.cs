@@ -324,7 +324,9 @@ namespace Silence.Meta
                     string color = n.Kind == NodeKind.Battle ? "c9a24a" : "d9573f";
                     string hazard = string.IsNullOrEmpty(n.Hazard) ? "" : $"   <color=#b48cf0>{Hazards.Name(n.Hazard).ToUpperInvariant()}:</color> {Hazards.Text(n.Hazard)} Salvage x{content.Config.HazardScrapPercent / 100f:0.0}.";
                     string relics = n.Kind == NodeKind.Elite ? "   <color=#ffc46a>Carries a relic.</color>" : "";
-                    return $"<color=#{color}>{tag}</color>  {enc.Name}: {FieldBattle.Intro(run, content, enc)}{relics}{hazard}";
+                    string spoil = SpoilOf(n);
+                    string spoils = spoil == "" ? "" : $"   Spoils: {RunRules.SpoilName(spoil)}, {RunRules.SpoilText(content, spoil)}.";
+                    return $"<color=#{color}>{tag}</color>  {enc.Name}: {FieldBattle.Intro(run, content, enc)}{relics}{spoils}{hazard}";
                 }
             }
         }
@@ -335,7 +337,11 @@ namespace Silence.Meta
             string text = System.Text.RegularExpressions.Regex.Replace(Describe(n), @"^<color=#\w+>[^<]*</color>\s*", "");
             switch (n.Kind)
             {
-                case NodeKind.Battle: text += $"\n\nWin for {Scrap} and one {(run.Field ? "ability" : "card")} out of three, or field repairs instead."; break;
+                case NodeKind.Battle:
+                    text += SpoilOf(n) != ""
+                        ? $"\n\nWin for {Scrap} and a pick of what they carried, or field repairs instead, or strip the wrecks for {RunRules.SkipScrap(run, content)} {Scrap}."
+                        : $"\n\nWin for {Scrap} and one {(run.Field ? "ability" : "card")} out of three, or field repairs instead.";
+                    break;
                 case NodeKind.Elite: text += $"\n\nA harder fight: one more {(run.Field ? "ability" : "card")} on offer, and two relics to choose between."; break;
                 case NodeKind.Boss: text += "\n\nThe gate out of this sector. If the " + content.Faction.RivalName + " fleet is ahead of you when you arrive, the guard is reinforced. Fail to win before the turn limit and the rivals pass you: the run ends."; break;
                 case NodeKind.Event: text += "\n\nEach choice shows what it costs and gives before you take it."; break;
@@ -411,6 +417,7 @@ namespace Silence.Meta
                 // only the nodes you can go to, and the ones that stand out, are labelled; the icon says the rest
                 bool special = n.Kind == NodeKind.Boss || NemesisHere(n) || n.Kind == NodeKind.Elite;
                 bool labelled = can || jumpTo || special;
+                if (!n.Visited && SpoilOf(n) != "") SpoilGlyph(n, p, size);
                 if (hazardous && !n.Visited && labelled) Ui.Stamp(mapRoot, Hazards.Name(n.Hazard), 12, p.x - 80, p.y + size / 2f + 24, 160, 14, TextAlignmentOptions.Center, Skin.Hex("b48cf0"));
                 if (labelled)
                     Ui.Stamp(mapRoot, jumpTo ? label + " - jump" : label, 12, p.x - 80, p.y + size / 2f + (n.Id == run.CurrentNode ? 16 : 8), 160, 14, TextAlignmentOptions.Center,
@@ -419,6 +426,46 @@ namespace Silence.Meta
 
             if (run.CurrentNode < 0)
                 Ui.Stamp(mapRoot, "Entry", 12, NodePos(run.Nodes[0]).x - 80, 186, 160, 14, TextAlignmentOptions.Center, Skin.Brass);
+        }
+
+        /// <summary>A battle node's spoil on a field run (empty on the hex board, and where the commander waits).</summary>
+        string SpoilOf(MapNode n) => run.Field ? RunRules.SpoilAt(n) : "";
+
+        /// <summary>
+        /// The spoil as a small glyph at the node's lower right: a pair of guns for Arms, a double chevron for Upgrade,
+        /// a heap of scrap for Salvage. Its tip says what the fight pays.
+        /// </summary>
+        void SpoilGlyph(MapNode n, Vector2 p, float size)
+        {
+            string spoil = SpoilOf(n);
+            // a dark chip at the corner, so the glyph reads against the node's own art
+            const float chip = 34;
+            float cx = Mathf.Round(p.x + size / 2f - chip + 4), cy = Mathf.Round(p.y + size / 2f - chip);
+            var hit = Ui.Fill(mapRoot, "Spoil", cx, cy, chip, chip, new Color(0.03f, 0.035f, 0.06f, 0.9f));
+            float gx = cx + (chip - 24) / 2f, gy = cy + (chip - 24) / 2f;
+            switch (spoil)
+            {
+                case "arms":
+                    // a gun card's picture at half size (the red gunsight is the commander's mark)
+                    Ui.Art(mapRoot, "card_escort_guns", cx + 1, cy + 1, 0.5f).raycastTarget = false;
+                    break;
+                case "salvage":
+                    Ui.Art(mapRoot, ScrapIcon, gx, gy, 0.5f).raycastTarget = false;
+                    break;
+                default:
+                    // two stacked chevrons, 3 px cells, in the upgrade green
+                    for (int k = 0; k < 2; k++)
+                        for (int i = 0; i < 4; i++)
+                        {
+                            float y = gy + 3 + k * 9 + i * 3;
+                            Ui.Fill(mapRoot, "Chevron", gx + 9 - i * 3, y, 6, 3, Skin.Good).raycastTarget = false;
+                            Ui.Fill(mapRoot, "Chevron", gx + 9 + i * 3, y, 6, 3, Skin.Good).raycastTarget = false;
+                        }
+                    break;
+            }
+            hit.raycastTarget = true;
+            Tip.On(hit, $"Spoils: {RunRules.SpoilName(spoil)}",
+                () => $"Win here and the pick is {RunRules.SpoilText(content, spoil)}. Or turn it down and strip the wrecks for {RunRules.SkipScrap(run, content)} {Scrap}.", Gloss.Scrap);
         }
 
         static void Dotted(Transform parent, Vector2 a, Vector2 b, Color color, float size)

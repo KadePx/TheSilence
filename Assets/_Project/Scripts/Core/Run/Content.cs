@@ -310,6 +310,10 @@ namespace Silence.Core.Run
         public int SabotageCost = 25, SabotageAmount = 8;
         /// <summary>Percent chance that a fight from the third layer on is in a hazard, and what its salvage is multiplied by.</summary>
         public int HazardChance = 25, HazardScrapPercent = 130;
+        /// <summary>Field runs: the odds a battle node's spoil is Arms, Upgrade or Salvage (in that order), the extra scrap
+        /// in percent a Salvage fight pays, and what turning a reward down pays: SkipScrap plus SkipScrapPerSector a sector.</summary>
+        public List<int> SpoilWeights = new List<int> { 40, 40, 20 };
+        public int SpoilSalvagePercent = 60, SkipScrap = 8, SkipScrapPerSector = 4;
         /// <summary>How many of the written events one sector draws on (0 = all of them).</summary>
         public int EventsPerSector = 5;
         /// <summary>How many sectors a run crosses. Past the first, enemy capital ships have SectorHullPercent more hull

@@ -106,6 +106,8 @@ namespace Silence.Core.Run
                         var picks = r.Reward.Picks;
                         // a prize ship first: a bigger fleet is the surest way to win
                         int take = picks.FindIndex(p => p.Kind == "ship");
+                        // an Arms fight was routed for its guns: take one that has a free hardpoint waiting
+                        if (take < 0 && r.Reward.Spoil == "arms") take = picks.FindIndex(p => p.Kind == "card" && Fleet.IsItem(p.Id) && RunRules.RoomForArms(r, c, p.Id));
                         if (take < 0) take = picks.FindIndex(p => p.Kind == "upgrade" && p.Upgrade == "damage");
                         if (take < 0) take = picks.FindIndex(p => p.Kind == "upgrade");
                         if (take < 0) take = picks.FindIndex(p => p.Kind == "card");
@@ -176,7 +178,7 @@ namespace Silence.Core.Run
                 case NodeKind.Nemesis: return hurt ? 5 : 42;
                 case NodeKind.Shipyard: return hurt ? 100 : 20;
                 case NodeKind.Event: return 50;
-                case NodeKind.Battle: return hurt ? 30 : 45;
+                case NodeKind.Battle: return hurt ? 30 : 45 + (r.Field && RunRules.SpoilFits(r, c, RunRules.SpoilAt(n)) ? 20 : 0);
                 case NodeKind.Elite: return hurt ? 5 : 40;
                 default: return 10;
             }

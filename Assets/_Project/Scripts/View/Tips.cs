@@ -85,6 +85,8 @@ namespace Silence.View
                 Text = "This relic is built for something the fleet flies, named here: a weapon family, missiles, mines, craft or a hull's role. The first relic an elite or a gate offers always does something for the fleet you have." },
             new Term { Id = "temptation", Colour = Shield, Title = "Temptation", Pattern = @"Comes with:|[Tt]emptations?",
                 Text = "A gate's second relic is built for a weapon the fleet does not fly, and brings one: take it and the weapon is fitted to a ship with a free hardpoint it fits, or goes loose in the hold to fit at the fleet screen. A start on a new build." },
+            new Term { Id = "spoils", Colour = Scrap, Title = "Spoils", Pattern = @"\bspoils\b|strip the wrecks|strip for",
+                Text = "What a battle node pays besides scrap, marked on the map before you choose your lane. Arms: two new guns to choose from, of the families the fleet flies first. Upgrade: two marks for one of your guns. Salvage: one pick fewer and more scrap. Elites, gates and the commander carry their own. Turn a reward down and the wrecks are stripped for scrap instead." },
             new Term { Id = "rare", Colour = Relic, Title = "Rare ship", Pattern = @"rare( ships?| variants?)?|Gilded|Red Banner|bounty",
                 Text = "About one enemy ship in twenty is a rare, recoloured variant with a quarter more hull: Gilded (+2 armor on every side) or flying a Red Banner (extra Banner guns). Destroy it in a won battle for a bounty of 30 scrap. Every ship you meet goes in the Fleet Log on the main menu." },
             new Term { Id = "hazard", Colour = Hazard, Title = "Hazard", Pattern = @"ion storm|nebula|dense field|hazards?",
