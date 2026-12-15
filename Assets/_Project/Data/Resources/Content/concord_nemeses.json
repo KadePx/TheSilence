@@ -353,6 +353,7 @@
   {
    "id": "slow_fuse",
    "name": "Slow Fuse",
+   "needs": "plasma",
    "text": "Your plasma leaves 1 more Burning.",
    "fieldOnly": true,
    "plasmaStacks": 1
@@ -360,6 +361,7 @@
   {
    "id": "grounding_rods",
    "name": "Grounding Rods",
+   "needs": "ion",
    "text": "Your ion leaves 1 more Ionised.",
    "fieldOnly": true,
    "ionStacks": 1
@@ -367,6 +369,7 @@
   {
    "id": "ember_sights",
    "name": "Ember Sights",
+   "needs": "plasma,brander",
    "text": "Your hits on a Burning ship do 1 more.",
    "fieldOnly": true,
    "burningBonus": 1
@@ -374,6 +377,7 @@
   {
    "id": "dead_circuit",
    "name": "Dead Circuit",
+   "needs": "ionising",
    "text": "Your hits on an Ionised ship do 1 more.",
    "fieldOnly": true,
    "ionisedBonus": 1
@@ -395,6 +399,7 @@
   {
    "id": "long_glass",
    "name": "The Long Glass",
+   "needs": "lance",
    "text": "Your lances lose nothing at long range.",
    "fieldOnly": true,
    "lanceNoLong": true
@@ -423,6 +428,7 @@
   {
    "id": "spotting_arc",
    "name": "Spotting Arc",
+   "needs": "ion",
    "text": "Your ion hits leave the target Marked 1: the next hit on it does 1 more.",
    "fieldOnly": true,
    "ionMarks": 1
@@ -430,6 +436,7 @@
   {
    "id": "pyre_charge",
    "name": "Pyre Charge",
+   "needs": "plasma,brander",
    "text": "When a Burning enemy is destroyed, every enemy within 3 spans of it gains Burning 2.",
    "fieldOnly": true,
    "burnSpread": 2
@@ -468,6 +475,7 @@
   {
    "id": "tungsten_cores",
    "name": "Tungsten Cores",
+   "needs": "rail",
    "text": "A rail shot that goes on through does full damage to the ship behind, not half.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -476,6 +484,7 @@
   {
    "id": "plumb_line",
    "name": "Plumb Line",
+   "needs": "rail",
    "text": "The ship behind, hit by a rail shot that went through another, takes 2 more.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -484,6 +493,7 @@
   {
    "id": "copper_halo",
    "name": "Copper Halo",
+   "needs": "arc",
    "text": "Your arc weapons jump 1 more time.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -492,6 +502,7 @@
   {
    "id": "ground_fault",
    "name": "Ground Fault",
+   "needs": "arc",
    "text": "An arc that jumps onto an enemy craft destroys it.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -500,6 +511,7 @@
   {
    "id": "lodestone",
    "name": "Lodestone",
+   "needs": "graviton",
    "text": "Your graviton weapons shove their target 2 spans further.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -508,6 +520,7 @@
   {
    "id": "shatter_point",
    "name": "Shatter Point",
+   "needs": "graviton",
    "text": "A ship your graviton weapons shove into a rock takes 4 damage, not 2.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -516,6 +529,7 @@
   {
    "id": "kindling_doctrine",
    "name": "Kindling Doctrine",
+   "needs": "thermal",
    "text": "An enemy that is Overheated on its turn is also Burning 2.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -524,6 +538,7 @@
   {
    "id": "feverglass",
    "name": "Feverglass",
+   "needs": "thermal",
    "text": "Your thermal weapons add 1 more Heat.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -532,6 +547,7 @@
   {
    "id": "wide_racks",
    "name": "Wide Racks",
+   "needs": "missile",
    "text": "Swarm Rockets launch 2 more rockets.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -540,6 +556,7 @@
   {
    "id": "fuse_discipline",
    "name": "Fuse Discipline",
+   "needs": "missile,mine,brander",
    "text": "Your own bursts, mines and fire ships do not hurt your ships.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -548,6 +565,7 @@
   {
    "id": "paper_trail",
    "name": "Paper Trail",
+   "needs": "missile",
    "text": "Each missile of yours that is shot down gives +1 command on your next turn.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -556,6 +574,7 @@
   {
    "id": "cold_optics",
    "name": "Cold Optics",
+   "needs": "lance",
    "text": "Your first lance shot each fight does 4 more.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -564,6 +583,7 @@
   {
    "id": "shell_hoist",
    "name": "Shell Hoist",
+   "needs": "kinetic",
    "text": "Your kinetic hits on a Breached side do 2 more.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -572,6 +592,7 @@
   {
    "id": "mothers_lantern",
    "name": "Mother's Lantern",
+   "needs": "craft",
    "text": "Your craft within 6 spans of a ship that launches craft do 1 more damage.",
    "icon": "icon_relic",
    "fieldOnly": true,
@@ -588,6 +609,7 @@
   {
    "id": "tow_charts",
    "name": "Tow Charts",
+   "needs": "tug",
    "text": "A Tug's tow cable shoves 2 spans further.",
    "icon": "icon_relic",
    "fieldOnly": true,

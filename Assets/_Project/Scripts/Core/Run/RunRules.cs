@@ -240,15 +240,17 @@ namespace Silence.Core.Run
             }
             r.Darts = r.MaxDarts;
             r.Ordinals = r.MaxOrdinals;
-            var pool = RelicPool(r, c);
-            rng.Shuffle(pool);
-            r.SectorRelics = pool.Take(3).Select(x => x.Id).ToList();
+            // one for what the fleet flies, a temptation that brings its own gun, and one more
+            r.SectorRelicArms = new List<string>();
+            r.SectorRelics = RelicOffer(r, c, rng, 3, r.Field ? r.SectorRelicArms : null);
+            while (r.SectorRelicArms.Count < r.SectorRelics.Count) r.SectorRelicArms.Add("");
             // past the first gate the Silence makes an offer of its own: the third relic is a cursed one
             var cursed = c.Relics.Where(x => x.Cursed && !r.Relics.Contains(x.Id) && (r.Field || !x.FieldOnly)).ToList();
             if (r.Sector >= 2 && cursed.Count > 0)
             {
                 string offer = rng.Pick(cursed).Id;
-                if (r.SectorRelics.Count >= 3) r.SectorRelics[2] = offer; else r.SectorRelics.Add(offer);
+                if (r.SectorRelics.Count >= 3) { r.SectorRelics[2] = offer; r.SectorRelicArms[2] = ""; }
+                else { r.SectorRelics.Add(offer); r.SectorRelicArms.Add(""); }
             }
             r.Reward.Active = false;
             r.Shop.Active = false;
@@ -261,8 +263,19 @@ namespace Silence.Core.Run
             if (r.Phase != RunPhase.SectorClear) return "the gate is not open";
             if (relicIndex >= r.SectorRelics.Count) return "no such relic";
             if (relicIndex < 0 && r.SectorRelics.Count > 0) return "take something from the wreck first";
-            if (relicIndex >= 0) GainRelic(r, c, r.SectorRelics[relicIndex]);
+            if (relicIndex >= 0)
+            {
+                GainRelic(r, c, r.SectorRelics[relicIndex]);
+                // a temptation brings its gun: fitted where there is room for it, otherwise loose in the hold
+                string arms = r.SectorRelicArms != null && relicIndex < r.SectorRelicArms.Count ? r.SectorRelicArms[relicIndex] : "";
+                if (r.Field && Fleet.IsItem(arms))
+                {
+                    Fleet.Add(r, c, arms, FlagshipIndex);
+                    r.Journal.Add($"{c.Relic(r.SectorRelics[relicIndex]).Name} brought its own gun: {ArmsLabel(arms)}.");
+                }
+            }
             r.SectorRelics.Clear();
+            r.SectorRelicArms?.Clear();
 
             var rng = Rng(r);
             // a gate that opens straight onto another fight: no new sector, no yard, the next battle is now
@@ -594,8 +607,184 @@ namespace Silence.Core.Run
 
         public static bool HasPerk(RunState r, RunContent c, string key) => r.Relics.Any(id => c.Relic(id).Perk == key);
 
-        public static List<RelicDef> RelicPool(RunState r, RunContent c) =>
-            c.Relics.Where(x => !x.Trophy && !x.Cursed && !r.Relics.Contains(x.Id) && (r.Field || !x.FieldOnly)).ToList();
+        /// <summary>
+        /// The relics that can still be offered: not a trophy or cursed, not owned, not a field relic on a hex run, and
+        /// not one built for something this faction can never fly (an ion relic for a fleet with no ion guns).
+        /// </summary>
+        public static List<RelicDef> RelicPool(RunState r, RunContent c)
+        {
+            var reach = ReachableKinds(c);
+            return c.Relics.Where(x => !x.Trophy && !x.Cursed && !r.Relics.Contains(x.Id) && (r.Field || !x.FieldOnly)
+                && (NeedsOf(x).Count == 0 || NeedsOf(x).Any(reach.Contains))).ToList();
+        }
+
+        /// <summary>Every weapon kind and hull role a faction could ever fly: its reward pool, its refits, and its hulls' fits and roles.</summary>
+        public static HashSet<string> ReachableKinds(RunContent c)
+        {
+            var kinds = new HashSet<string>();
+            var cards = c.Rewards.Select(x => x.Card).Concat(c.Hulls.SelectMany(h => h.Fit)).Concat(c.Modules.SelectMany(m => m.Cards));
+            foreach (string card in cards.Distinct())
+                if (FieldBattle.Works(card)) kinds.UnionWith(KindsOf(FieldBattle.Version(PaperCards.Get(card))));
+            foreach (var h in c.Hulls)
+                if (!string.IsNullOrEmpty(h.Role)) kinds.Add(h.Role);
+            return kinds;
+        }
+
+        /// <summary>How much likelier a relic built for something the fleet flies is to fill the fitting slot than one that suits any fleet.</summary>
+        public const int BuildRelicWeight = 3;
+
+        /// <summary>A relic's <see cref="RelicDef.Needs"/>, one entry each (empty when it suits any fleet).</summary>
+        public static List<string> NeedsOf(RelicDef x) =>
+            string.IsNullOrEmpty(x.Needs) ? new List<string>() : x.Needs.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+
+        /// <summary>
+        /// What an ability counts as for a relic's needs: its family, missile, mine, craft, its damage type if it does
+        /// damage, and "ionising" if it leaves a ship Ionised (an ion gun, or an ion torpedo that does no damage).
+        /// </summary>
+        public static List<string> KindsOf(OpenCard a)
+        {
+            var kinds = new List<string>();
+            if (a == null) return kinds;
+            if (a.Kind == OpenKind.Launch) kinds.Add("craft");
+            var w = a.Weapon;
+            if (w == null) return kinds;
+            if (!string.IsNullOrEmpty(w.Family)) kinds.Add(w.Family);
+            if (w.Missile) kinds.Add("missile");
+            if (w.Mine && w.Decoy == 0) kinds.Add("mine");
+            if (!w.NoDamage) kinds.Add(w.Type.ToString().ToLowerInvariant());
+            if ((w.Type == OpenDamage.Ion && !w.NoDamage) || w.Ionise > 0) kinds.Add("ionising");
+            return kinds;
+        }
+
+        /// <summary>
+        /// Every weapon kind and hull role the living fleet has: what it carries fitted or loose in the hold (on a
+        /// run from before the hold, its living ships' cards), and its hulls' roles.
+        /// </summary>
+        public static HashSet<string> FleetKinds(RunState r, RunContent c)
+        {
+            var kinds = new HashSet<string>();
+            foreach (var (_, item) in FleetGear(r, c)) kinds.UnionWith(KindsOf(Fleet.Ability(item)));
+            if (r.Hold.Count == 0)
+                foreach (var d in r.Deck)
+                    if (d.Ship >= 0 && d.Ship < r.Ships.Count && r.Ships[d.Ship].Alive && FieldBattle.Works(d.Card))
+                        kinds.UnionWith(KindsOf(FieldBattle.Version(PaperCards.Get(d.Card))));
+            foreach (var ship in r.Ships)
+                if (ship.Alive && !string.IsNullOrEmpty(Fleet.HullOf(c, ship).Role)) kinds.Add(Fleet.HullOf(c, ship).Role);
+            return kinds;
+        }
+
+        /// <summary>What the living ships carry, then what is loose in the hold.</summary>
+        static IEnumerable<(int ship, ItemState item)> FleetGear(RunState r, RunContent c)
+        {
+            foreach (var (ship, _, item) in Fleet.Fitted(r)) yield return (ship, item);
+            foreach (var item in Fleet.Loose(r)) yield return (-1, item);
+        }
+
+        /// <summary>Whether a relic does something for this fleet: it needs nothing, or the fleet flies one of the things it needs.</summary>
+        public static bool Serves(RunState r, RunContent c, RelicDef x) => Serves(x, FleetKinds(r, c));
+
+        static bool Serves(RelicDef x, HashSet<string> kinds)
+        {
+            var needs = NeedsOf(x);
+            return needs.Count == 0 || needs.Any(kinds.Contains);
+        }
+
+        /// <summary>The name of the first thing in the fleet a relic with needs is built for ("Rail Gun", a fire ship's hull), or null.</summary>
+        public static string ServedBy(RunState r, RunContent c, RelicDef x)
+        {
+            var needs = NeedsOf(x);
+            if (needs.Count == 0) return null;
+            foreach (var (_, item) in FleetGear(r, c))
+            {
+                var a = Fleet.Ability(item);
+                if (KindsOf(a).Any(needs.Contains)) return a.Name;
+            }
+            foreach (var ship in r.Ships)
+            {
+                var hull = ship.Alive ? Fleet.HullOf(c, ship) : null;
+                if (hull != null && needs.Contains(hull.Role)) return hull.Name;
+            }
+            return null;
+        }
+
+        /// <summary>A weapon a temptation brings, as the offer names it: "Rail Gun (M)".</summary>
+        public static string ArmsLabel(string card) => $"{FieldBattle.Version(PaperCards.Get(card)).Name} ({Fleet.SizeOf(card)})";
+
+        /// <summary>Whether some living ship has a free hardpoint this card would fit.</summary>
+        public static bool RoomForArms(RunState r, RunContent c, string card)
+        {
+            string size = Fleet.SizeOf(card);
+            for (int s = 0; s < r.Ships.Count; s++)
+                if (Fleet.RoomFor(r, c, s, size) == Fleet.Room.Free) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The weapon a temptation brings: one from the reward pool, of the first family it needs that the pool has,
+        /// that the fleet does not own, one that fits a free hardpoint first. Null when the pool has none.
+        /// </summary>
+        static string TemptationArms(RunState r, RunContent c, Pcg32 rng, RelicDef x)
+        {
+            foreach (string need in NeedsOf(x))
+            {
+                var guns = c.Rewards.Where(g => Available(r, g) && Fleet.IsItem(g.Card) && !Fleet.Has(r, g.Card)
+                        && KindsOf(FieldBattle.Version(PaperCards.Get(g.Card))).Contains(need))
+                    .Select(g => g.Card).Distinct().ToList();
+                if (guns.Count == 0) continue;
+                var room = guns.Where(g => RoomForArms(r, c, g)).ToList();
+                return rng.Pick(room.Count > 0 ? room : guns);
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Relics on offer after an elite or at a gate. The first always does something for the fleet (one built for
+        /// what it flies is <see cref="BuildRelicWeight"/> times likelier than one that suits any fleet). With
+        /// <paramref name="arms"/> (a gate, on a field run) the second is a temptation: a relic for a family the fleet
+        /// does not fly, which brings a weapon of that family (its card goes in <paramref name="arms"/>, beside it;
+        /// "" for the rest). The rest are drawn from the pool as before.
+        /// </summary>
+        public static List<string> RelicOffer(RunState r, RunContent c, Pcg32 rng, int count, List<string> arms = null)
+        {
+            var pool = RelicPool(r, c);
+            rng.Shuffle(pool);
+            var kinds = FleetKinds(r, c);
+            var offer = new List<string>();
+            arms?.Clear();
+            int Weight(RelicDef x) => NeedsOf(x).Count > 0 ? BuildRelicWeight : 1;
+            var fits = pool.Where(x => Serves(x, kinds)).ToList();
+            if (count > 0 && fits.Count > 0)
+            {
+                int roll = rng.NextInt(fits.Sum(Weight));
+                foreach (var x in fits)
+                {
+                    roll -= Weight(x);
+                    if (roll >= 0) continue;
+                    offer.Add(x.Id);
+                    arms?.Add("");
+                    pool.Remove(x);
+                    break;
+                }
+            }
+            if (arms != null && offer.Count < count)
+                foreach (var x in pool)
+                {
+                    if (NeedsOf(x).Count == 0 || Serves(x, kinds)) continue;
+                    string gun = TemptationArms(r, c, rng, x);
+                    if (gun == null) continue;
+                    offer.Add(x.Id);
+                    arms.Add(gun);
+                    pool.Remove(x);
+                    break;
+                }
+            while (offer.Count < count && pool.Count > 0)
+            {
+                offer.Add(pool[0].Id);
+                arms?.Add("");
+                pool.RemoveAt(0);
+            }
+            return offer;
+        }
 
         /// <summary>Add a relic and apply what it changes at once (hull, hangar space).</summary>
         public static void GainRelic(RunState r, RunContent c, string id)
@@ -1217,9 +1406,8 @@ namespace Silence.Core.Run
                 r.ElitesWon++;
                 // An elite carries something worth taking: one relic from the pool, never a commander's trophy.
                 // Two are offered and one is taken, so two runs through the same elite need not come out the same.
-                var pool = RelicPool(r, c);
-                rng.Shuffle(pool);
-                r.Reward.RelicChoices = pool.Take(2).Select(x => x.Id).ToList();
+                // The first always does something for the fleet; the second is any.
+                r.Reward.RelicChoices = RelicOffer(r, c, rng, 2);
             }
             if (cfg.RegrowAfterFight > 0)
                 foreach (var s in r.Ships.Where(s => s.Alive))

@@ -65,17 +65,49 @@ namespace Silence.Meta
             var d = OpenDialog(w, h);
             Ui.PopHeader(d, "", "From their hold");
             Ui.Body(d, "Two things worth carrying, and room for one. A relic changes a rule for the rest of the run.", 16, 40, 100, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
+            float ch = 270 + RelicFitHeight(offer.RelicChoices, null);
             for (int i = 0; i < offer.RelicChoices.Count; i++)
             {
                 var relic = content.Relic(offer.RelicChoices[i]);
                 int index = i;
-                var b = Ui.Btn(d, "", 40 + i * 490, 150, 470, 270, () => PickRelic(index));
+                var b = Ui.Btn(d, "", 40 + i * 490, 150, 470, ch, () => PickRelic(index));
                 Tip.Relic(b.targetGraphic, relic);
                 Ui.Art(b.transform, ArtOr(relic.Icon, "icon_relic"), 187, 22, 2f).raycastTarget = false;
                 Ui.Heading(b.transform, relic.Name, 16, 20, 134, 430, 20, TextAlignmentOptions.Center, Skin.Hex("ffc46a"));
                 Ui.Rules(b.transform, relic.Text, 16, 30, 170, 410, 80, TextAlignmentOptions.Top, Skin.Text);
+                RelicFit(b.transform, relic, "", 20, 258, 430);
             }
-            Ui.PopFooter(d, 420);
+            Ui.PopFooter(d, 150 + ch);
+        }
+
+        /// <summary>The room under the relic cards for <see cref="RelicFit"/>'s lines: none when no relic on offer has one.</summary>
+        float RelicFitHeight(List<string> relics, List<string> arms)
+        {
+            float most = 0;
+            for (int i = 0; i < relics.Count; i++)
+            {
+                string gun = arms != null && i < arms.Count ? arms[i] : "";
+                if (!string.IsNullOrEmpty(gun)) most = Mathf.Max(most, RunRules.RoomForArms(run, content, gun) ? 30 : 54);
+                else if (RunRules.ServedBy(run, content, content.Relic(relics[i])) != null) most = Mathf.Max(most, 30);
+            }
+            return most;
+        }
+
+        /// <summary>
+        /// Under a relic on offer: what in the fleet it is built for, in brass, or (a gate's temptation) the weapon it
+        /// brings, in cyan, and a warning when no ship has a free hardpoint for it.
+        /// </summary>
+        void RelicFit(Transform card, RelicDef relic, string arms, float x, float y, float w)
+        {
+            if (!string.IsNullOrEmpty(arms))
+            {
+                Ui.Stamp(card, "Comes with: " + RunRules.ArmsLabel(arms), 12, x, y, w, 14, TextAlignmentOptions.Center, Skin.Hex(Gloss.Shield));
+                if (!RunRules.RoomForArms(run, content, arms))
+                    Ui.Stamp(card, $"No free {Fleet.SizeOf(arms)} hardpoint", 12, x, y + 24, w, 14, TextAlignmentOptions.Center, Skin.Dim);
+                return;
+            }
+            string by = RunRules.ServedBy(run, content, relic);
+            if (by != null) Ui.Stamp(card, "Fits your " + by, 12, x, y, w, 14, TextAlignmentOptions.Center, Skin.Brass);
         }
 
         /// <summary>
@@ -107,17 +139,19 @@ namespace Silence.Meta
 
             if (run.SectorRelics.Count > 0) Ui.Stamp(d, "From the wreck of the gate fleet - take one", 12, 40, y, 800, 14, TextAlignmentOptions.Left, Skin.Brass);
             float ry = y + 26;
+            float ch = 250 + RelicFitHeight(run.SectorRelics, run.SectorRelicArms);
             for (int i = 0; i < run.SectorRelics.Count; i++)
             {
                 var relic = content.Relic(run.SectorRelics[i]);
                 int index = i;
-                var b = Ui.Btn(d, "", 40 + i * 478, ry, 464, 250, () => NextSector(index));
+                var b = Ui.Btn(d, "", 40 + i * 478, ry, 464, ch, () => NextSector(index));
                 Tip.Relic(b.targetGraphic, relic);
                 Ui.Art(b.transform, ArtOr(relic.Icon, "icon_relic"), 184, 18, 2f).raycastTarget = false;
                 Ui.Heading(b.transform, relic.Name, 16, 20, 126, 424, 20, TextAlignmentOptions.Center, Skin.Hex("ffc46a"));
                 Ui.Rules(b.transform, relic.Text, 16, 30, 160, 404, 80, TextAlignmentOptions.Top, Skin.Text);
+                RelicFit(b.transform, relic, run.SectorRelicArms != null && i < run.SectorRelicArms.Count ? run.SectorRelicArms[i] : "", 20, 248, 424);
             }
-            float end = run.SectorRelics.Count > 0 ? ry + 250 + 20 : y;
+            float end = run.SectorRelics.Count > 0 ? ry + ch + 20 : y;
             var note = Ui.Body(d, (run.SectorRelics.Count > 0 ? "Choosing one takes the fleet through the gate." : "Nothing in the wreck is worth taking.") + " The race carries over: nobody starts more than a node and a half apart.", 16, 40, end, w - 80, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
             end += Ui.TextHeight(note);
             if (run.SectorRelics.Count == 0) Ui.PopFooter(d, end, ("Jump", () => NextSector(-1)));

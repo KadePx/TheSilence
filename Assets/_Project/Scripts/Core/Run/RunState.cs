@@ -202,6 +202,8 @@ namespace Silence.Core.Run
         public List<string> SeenEvents = new List<string>();
         /// <summary>Relics on offer between sectors (take one).</summary>
         public List<string> SectorRelics = new List<string>();
+        /// <summary>Beside each relic on offer between sectors, the weapon it brings to the hold (a temptation's), or "".</summary>
+        public List<string> SectorRelicArms = new List<string>();
         public long Seed;
         /// <summary>This run fights its battles on the open field (<see cref="FieldBattle"/>) instead of the hex board.</summary>
         public bool Field;

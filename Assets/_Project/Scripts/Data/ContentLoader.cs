@@ -287,7 +287,7 @@ namespace Silence.Data
         [Serializable]
         class RelicDto
         {
-            public string id, name, text, icon, perk;
+            public string id, name, text, icon, perk, needs;
             public bool trophy, freeJumps, mineProof, cursed;
             public int firstTurnCommand, maxDarts, flagshipHull, heatCap, shields, rivalRate, scrapPercent, ordinalsPerVictory, fieldRepair;
             public int patchPercent, yardRepairDiscount, mendPerTurn, lowHullArmor;
@@ -324,7 +324,7 @@ namespace Silence.Data
                 content.Relics.Add(new RelicDef
                 {
                     Id = x.id, Name = x.name, Text = x.text ?? "", Trophy = x.trophy, Cursed = x.cursed, FreeJumps = x.freeJumps, MineProof = x.mineProof,
-                    Icon = string.IsNullOrEmpty(x.icon) ? "relic_" + x.id : x.icon, Perk = x.perk ?? "",
+                    Icon = string.IsNullOrEmpty(x.icon) ? "relic_" + x.id : x.icon, Perk = x.perk ?? "", Needs = x.needs ?? "",
                     FirstTurnCommand = x.firstTurnCommand, MaxDarts = x.maxDarts, FlagshipHull = x.flagshipHull, HeatCap = x.heatCap, Shields = x.shields,
                     RivalRate = x.rivalRate, ScrapPercent = x.scrapPercent, OrdinalsPerVictory = x.ordinalsPerVictory, FieldRepair = x.fieldRepair,
                     PatchPercent = x.patchPercent, YardRepairDiscount = x.yardRepairDiscount, MendPerTurn = x.mendPerTurn, LowHullArmor = x.lowHullArmor,

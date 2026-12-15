@@ -214,6 +214,12 @@ namespace Silence.Core.Run
         public bool LanceNoLong;
         /// <summary>A relic whose effect is a rule of its own: the key the rules look for (<see cref="Open.OpenPerks.Has"/>, <see cref="RunRules.HasPerk"/>); empty for none.</summary>
         public string Perk = "";
+        /// <summary>
+        /// What the fleet has to fly for it to do anything, any one of a comma-separated list: a weapon family or kind
+        /// ("rail", "arc", "graviton", "thermal", "missile", "mine", "lance", "plasma", "ion", "acid", "kinetic", "craft") or a
+        /// hull role ("brander", "tug"). Empty: it always does something (<see cref="RunRules.Serves"/>).
+        /// </summary>
+        public string Needs = "";
     }
 
     /// <summary>One way to answer a commander's hail. The effect is code, keyed by <see cref="Id"/>.</summary>
