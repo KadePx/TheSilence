@@ -422,7 +422,7 @@ namespace Silence.Tests
             b.Start();
             StringAssert.StartsWith("Ion lance", foe.IntentText, "4 damage would all go into 4 shields: the ion is worth more");
             b.EndTurn();
-            Assert.AreEqual(30, flag.Hull);
+            Assert.AreEqual(27, flag.Hull, "every gun that bears fires: the ion strips the shield, then the guns get through");
             Assert.AreEqual(1, flag.Ionised, "2, less 1 as your turn began");
             Assert.AreEqual(0, flag.ShieldArcs[(int)OpenArc.Fore], "and no shields came back");
             StringAssert.StartsWith("Guns", foe.IntentText, "shields down and already ionised: now the guns");

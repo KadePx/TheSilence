@@ -65,7 +65,7 @@ namespace Silence.Data
             public int withdrawalDelay, longBattleTurns, longBattleDelay, shipyardDelayPerPurchase;
             public int flagshipRebuildOrdinals, flagshipRebuildMaxHullLoss;
             public int jumpLanes, jumpHullCost, mineLead, mineDamage, nemesisSlow, nemesisDodgeDelay, nemesisFleePercent, nemesisRankHull;
-            public int hailEdictDamage, hailEdictScrapPercent, hailBoardTurns, sabotageCost, sabotageAmount, healOfficerCost, hazardChance, hazardScrapPercent, eventsPerSector, edictPenaltyOrdinals, sectors, sectorHullPercent, sectorDamage, deepHullPercent, deepDamage, deepBossHullPercent, deepBossDamagePercent, sectorRepairPercent, fieldEnemyDamagePercent, fieldEnemyHullPercent, chorusEnemyDamagePercent, chorusEnemyHullPercent, fieldRarePercent, rareBounty;
+            public int hailEdictDamage, hailEdictScrapPercent, hailBoardTurns, sabotageCost, sabotageAmount, healOfficerCost, hazardChance, hazardScrapPercent, eventsPerSector, edictPenaltyOrdinals, sectors, sectorHullPercent, sectorDamage, deepHullPercent, deepDamage, deepBossHullPercent, deepBossDamagePercent, sectorRepairPercent, fieldEnemyDamagePercent, fieldEnemyHullPercent, chorusEnemyDamagePercent, chorusEnemyHullPercent, fieldRarePercent, rareBounty, fieldSecondaryGunPercent;
             public string[] slots;
             public string[] starterModules;
             public int[] fleetCaps;
@@ -191,6 +191,7 @@ namespace Silence.Data
                 DeepHullPercent = c.deepHullPercent, DeepDamage = c.deepDamage,
                 DeepBossHullPercent = c.deepBossHullPercent, DeepBossDamagePercent = c.deepBossDamagePercent,
                 FieldEnemyDamagePercent = c.fieldEnemyDamagePercent > 0 ? c.fieldEnemyDamagePercent : 100,
+                FieldSecondaryGunPercent = c.fieldSecondaryGunPercent > 0 ? c.fieldSecondaryGunPercent : 100,
                 FieldEnemyHullPercent = c.fieldEnemyHullPercent > 0 ? c.fieldEnemyHullPercent : 100,
                 ChorusEnemyDamagePercent = c.chorusEnemyDamagePercent,
                 ChorusEnemyHullPercent = c.chorusEnemyHullPercent,

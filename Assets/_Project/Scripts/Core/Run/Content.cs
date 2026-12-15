@@ -310,6 +310,8 @@ namespace Silence.Core.Run
         /// <summary>Runs on the open field (<see cref="FieldBattle"/>): enemy gun damage and hull, in percent of what the
         /// hex unit converts to.</summary>
         public int FieldEnemyDamagePercent = 100, FieldEnemyHullPercent = 100;
+        /// <summary>On the field each enemy fires every gun that bears: what its guns but the hardest hitter deal, as a percent.</summary>
+        public int FieldSecondaryGunPercent = 100;
         /// <summary>The same two for a fleet of Chorus ships, which is not this faction's usual enemy (0: as the others).</summary>
         public int ChorusEnemyDamagePercent, ChorusEnemyHullPercent;
         /// <summary>Field runs: the chance in percent that an ordinary enemy capital is its rare variant, and the scrap

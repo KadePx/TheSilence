@@ -161,6 +161,7 @@ namespace Silence.Core.Run
                 s.MaxHull = s.Hull = Math.Max(1, s.Hull * hullPercent / 100);
                 int bonus = (enc.Tier != 3 ? deeper * cfg.SectorDamage : 0) + past * cfg.DeepDamage + hailDamage;
                 foreach (var w in s.Weapons) w.Damage = Math.Max(1, w.Damage * damagePercent / 100 + bonus);
+                Secondary(s, cfg.FieldSecondaryGunPercent);
                 if (!commander && !s.IsCraft && FleetLog.HasRare(s.Art) && rare.NextInt(100) < cfg.FieldRarePercent)
                     FleetLog.MakeRare(s, 3 * damagePercent / 100 + bonus);
                 if (commander)
@@ -452,6 +453,26 @@ namespace Silence.Core.Run
             return first
                 ? new OpenWeapon { Name = "Arc projector", Family = "arc", Fore = true, Sides = true, Range = 3 * RangeSpan, Damage = 3, Jumps = 2, JumpReach = 5 * OpenMath.Span, Source = "other" }
                 : new OpenWeapon { Name = "Graviton lance", Family = "graviton", Fore = true, Range = 4 * RangeSpan, Damage = 2, Push = 3 * OpenMath.Span, Source = "other" };
+        }
+
+        /// <summary>
+        /// Every gun that bears fires on the field, so a ship's guns but its hardest hitter deal a share of their
+        /// cycle damage (<see cref="RunConfig.FieldSecondaryGunPercent"/>). Missiles are left as they are.
+        /// </summary>
+        public static void Secondary(OpenShip s, int percent)
+        {
+            if (percent == 100) return;
+            OpenWeapon main = null;
+            int guns = 0;
+            foreach (var w in s.Weapons)
+            {
+                if (w.Missile || w.NoDamage) continue;
+                guns++;
+                if (main == null || w.Damage > main.Damage) main = w;
+            }
+            if (guns < 2) return;
+            foreach (var w in s.Weapons)
+                if (w != main && !w.Missile && !w.NoDamage) w.Damage = Math.Max(1, w.Damage * percent / 100);
         }
 
         /// <summary>

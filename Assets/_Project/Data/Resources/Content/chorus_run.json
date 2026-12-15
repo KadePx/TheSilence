@@ -191,7 +191,8 @@
   "deepBossDamagePercent": 15,
   "sectorHullPercent": 0,
   "sectorDamage": 0,
-  "fieldEnemyDamagePercent": 195,
+  "fieldEnemyDamagePercent": 165,
+  "fieldSecondaryGunPercent": 50,
   "fieldEnemyHullPercent": 175,
   "sectorRepairPercent": 100,
   "fleetCaps": [

@@ -5,8 +5,8 @@ using System.Linq;
 namespace Silence.Core.Open
 {
     /// <summary>
-    /// Enemy ships in the open battle. Each fires once from where it sits, then moves to the spot it declared and
-    /// turns to face. No dice: the same position always gives the same move.
+    /// Enemy ships in the open battle. Each fires every gun that bears from where it sits, then moves to the spot it
+    /// declared and turns to face. No dice: the same position always gives the same move.
     /// </summary>
     public static class OpenAi
     {
@@ -82,6 +82,11 @@ namespace Silence.Core.Open
             {
                 ship.IntentTargetId = t.Id;
                 ship.IntentText = ship.Feral ? $"FERAL  {w.Name} {w.Damage}" : $"{w.Name} {w.Damage}";
+                // the rest of its guns that bear from here, on the same target or the best other one
+                if (!OneGun(b, ship))
+                    foreach (var other in ship.Weapons)
+                        if (other != w && !other.Missile && other.Disabled == 0 && (BestShot(b, ship, t.Id, other).Item1 ?? BestShot(b, ship, -1, other).Item1) != null)
+                            ship.IntentText += $" + {other.Name} {other.Damage}";
                 b.Spot(ship, t);
                 return;
             }
@@ -173,6 +178,13 @@ namespace Silence.Core.Open
             return best;
         }
 
+        /// <summary>
+        /// Ships that fire one gun a turn: a Feral ship, a boss and its parts, and the Silence's Echoes (their numbers
+        /// are tuned for one shot). Every other enemy fires each gun that bears.
+        /// </summary>
+        public static bool OneGun(OpenBattle b, OpenShip ship)
+            => ship.Feral || ship.Echo || ship.CoreId >= 0 || (b.Boss != null && ship.Id == b.Boss.CoreId);
+
         static bool FireGuns(OpenBattle b, OpenShip ship)
         {
             if (ship.Feral)
@@ -187,6 +199,20 @@ namespace Silence.Core.Open
             if (w == null) (w, t) = BestShot(b, ship, -1);
             if (w == null) return false;
             b.Hit(ship, w, t);
+            if (OneGun(b, ship)) return true;
+            // then the rest of its guns, hardest first: at the declared target while it bears, otherwise the best shot each has
+            var rest = new List<OpenWeapon>();
+            foreach (var g in ship.Weapons)
+                if (g != w && !g.Missile) rest.Add(g);
+            rest.Sort((x, y) => y.Damage != x.Damage ? y.Damage.CompareTo(x.Damage) : ship.Weapons.IndexOf(x).CompareTo(ship.Weapons.IndexOf(y)));
+            foreach (var g in rest)
+            {
+                if (!ship.Alive || b.Outcome != OpenOutcome.Ongoing) break;
+                if (g.Disabled > 0) continue;
+                var (gw, gt) = BestShot(b, ship, ship.IntentTargetId, g);
+                if (gw == null) (gw, gt) = BestShot(b, ship, -1, g);
+                if (gw != null) b.Hit(ship, gw, gt);
+            }
             return true;
         }
 
@@ -207,7 +233,7 @@ namespace Silence.Core.Open
         }
 
         /// <summary>The gun shot that would take the most hull (only at <paramref name="only"/> if it is not -1).</summary>
-        static (OpenWeapon, OpenShip) BestShot(OpenBattle b, OpenShip ship, int only)
+        static (OpenWeapon, OpenShip) BestShot(OpenBattle b, OpenShip ship, int only, OpenWeapon onlyWeapon = null)
         {
             OpenWeapon bestWeapon = null;
             OpenShip bestTarget = null;
@@ -215,7 +241,7 @@ namespace Silence.Core.Open
             foreach (var w in ship.Weapons)
                 foreach (var t in b.Ships.ToArray())
                 {
-                    if (w.Missile || w.Disabled > 0 || !t.Alive || t.Side == ship.Side || (only >= 0 && t.Id != only) || b.Check(ship, w, t) != Shot.Clear) continue;
+                    if ((onlyWeapon != null && w != onlyWeapon) || w.Missile || w.Disabled > 0 || !t.Alive || t.Side == ship.Side || (only >= 0 && t.Id != only) || b.Check(ship, w, t) != Shot.Clear) continue;
                     // by the rules' own sum (band, focus fire, armor), and what the shot would leave behind: a fire where
                     // none burns as hard yet, or shields stripped from a ship that is not ionised yet
                     var r = b.Resolve(ship.Pos, ship, w.Damage, t, w.Source, false, w);

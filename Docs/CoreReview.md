@@ -21,6 +21,7 @@ The core is not locked yet. It is close, and the gap is specific. The game's mai
 ## Plan
 
 **Progress:** R3 (take back moves) done 2026-12-14: `OpenBattle.UndoMove`, `CanUndo`, `UndoShip`; Backspace, Ctrl+Z and a Back button beside Done; tests in `UndoMoveTests`.
+R1 step 1 (every gun that bears fires) done 2026-12-14: `OpenAi.FireGuns` fires each gun hardest first, `OpenAi.OneGun` keeps bosses, parts, Echoes and Feral ships to one; the callout lists every gun; `fieldSecondaryGunPercent` 50 and enemy damage cut to 85% (178/131 Ascendancy, 131 Concord, 165 Chorus). Bot runs, 40 each: Ascendancy 13, Concord 24, Chorus 23 (before: 10, 27, 24). Removing the first gate's reinforcement was tried and reverted: it is the race penalty. Step 2 (side-aware helm) waits for play.
 
 **Lock the core (about 8 days, in this order):** R3, R1 with R2(a), R2(b), R4, R8 clock. Also open the Chorus at Sector 2
 (one hour, from R9). Then tune The Anthem and Marshal Venn directly.
