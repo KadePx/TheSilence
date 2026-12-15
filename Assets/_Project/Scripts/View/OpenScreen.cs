@@ -90,6 +90,13 @@ namespace Silence.View
         bool faceMode;
         /// <summary>Where a click would move the helm ship to (the point under the pointer, inside its ring), if anywhere.</summary>
         Vector2? movePreview;
+        // what the enemy's guns will do if the turn ends now: worked out once per change to the battle
+        List<OpenAi.Threat> forecast;
+        bool forecastApprox, endHover;
+        int forecastAt = -1, forecastTurn = -1;
+        // the same, with the helm ship at the move under the pointer
+        List<OpenAi.Threat> ghostForecast;
+        (Vec, int, int) ghostKey = (default, -1, -1);
         /// <summary>A move being dragged out: pressed at the destination, the pointer since then picks the facing (-1: not yet).</summary>
         Vector2? dragMove;
         int dragHeading = -1;
@@ -256,7 +263,10 @@ namespace Silence.View
             endStatus = Ui.Label(bottom, "", Skin.Stencil, 12, Skin.Warn, 1636, 142, 258, 14, TextAlignmentOptions.Center);
             endStatus.textWrappingMode = TextWrappingModes.NoWrap;
             // the key is on hover, like every other key: nothing permanent on screen that is not needed each turn
-            Tip.On(endTurn.targetGraphic, "End turn", "The enemy fires and moves, then a new turn starts. Key Enter.");
+            Tip.On(endTurn.targetGraphic, "End turn", "The enemy fires and moves, then a new turn starts. While the pointer is here, each of your ships shows what their guns will take from it. Key Enter.");
+            var endRelay = endTurn.gameObject.AddComponent<PointerRelay>();
+            endRelay.Enter = () => { endHover = true; Redraw(); };
+            endRelay.Exit = () => { endHover = false; Redraw(); };
             overlayRoot = Ui.Box(root, "Overlay", 0, 0, Ui.RefW, Ui.RefH);
 
             Frame();
@@ -1037,19 +1047,24 @@ namespace Silence.View
                 Ring(under, c0, cl.Radius, new Color(tint.r, tint.g, tint.b, 0.55f), 1f, 3);
             }
 
-            // what each enemy has declared it will fire at: a faint red line to the ship it aims at
+            // what each enemy will fire at as things stand: a faint red line to each ship its guns will hit. A ship that
+            // has got clear of every gun aimed at it leaves a grey line, SLIPPED, so the dodge reads as the dodge it is.
+            var threats = !busy && mode != Mode.Over ? Threats() : null;
             if (!busy && mode != Mode.Over)
                 foreach (var en in battle.Ships)
                 {
                     if (!en.Alive || en.Side != OpenSide.Enemy || en.IsCraft || en.Id >= shown.Count || !shown[en.Id].Alive) continue;
                     var top = Model(shown[en.Id].Pos) + new Vector2(0f, -en.Radius * U * 0.9f - 26f);
-                    if (en.IntentTargetId >= 0 && battle.Get(en.IntentTargetId).Alive)
-                    {
-                        var aim = shown[en.IntentTargetId];
-                        under.Dashed(P(shown[en.Id].Pos), P(aim.Pos), en.Id == hoverShip ? 2f : 1f, new Color(EnemyCol.r, EnemyCol.g, EnemyCol.b, en.Id == hoverShip ? 0.9f : 0.45f), 10f, 8f);
-                        Callout(top, $"{en.IntentText.ToUpperInvariant()} AT {battle.Get(en.IntentTargetId).Name.ToUpperInvariant()}", EnemyCol);
-                    }
-                    else if (en.IntentText != "" && en.IntentText != "CLOSING") Callout(top, en.IntentText, EnemyCol);
+                    bool hotAim = en.Id == hoverShip;
+                    var mine = threats.Where(x => x.ShooterId == en.Id).ToList();
+                    bool slipped = OpenAi.Slipped(battle, en);
+                    if (slipped)
+                        under.Dashed(P(shown[en.Id].Pos), P(shown[en.IntentTargetId].Pos), 1f, WithA(Muted, hotAim ? 0.8f : 0.4f), 4f, 8f);
+                    foreach (int id in mine.Select(x => x.TargetId).Distinct())
+                        under.Dashed(P(shown[en.Id].Pos), P(shown[id].Pos), hotAim ? 2f : 1f, new Color(EnemyCol.r, EnemyCol.g, EnemyCol.b, hotAim ? 0.9f : 0.45f), 10f, 8f);
+                    if (mine.Count > 0) Callout(top, (slipped ? "SLIPPED  -  NOW " : "") + GunsText(mine), EnemyCol);
+                    else if (slipped) Callout(top, "SLIPPED  -  NO SHOT", Muted);
+                    else if (en.IntentTargetId < 0 && en.IntentText != "" && en.IntentText != "CLOSING") Callout(top, en.IntentText, EnemyCol);
                     // where it has declared it will move once it has fired: a dotted track to a ring its own size
                     if (en.IntentMoves)
                     {
@@ -1059,6 +1074,19 @@ namespace Silence.View
                         under.Dashed(P(shown[en.Id].Pos), P(dest), 2f, track, 4f, 6f);
                         Ring(under, dest, en.Radius, track, 2f, 2);
                     }
+                }
+
+            // End turn under the pointer: what their guns will take from each of your ships
+            if (endHover && threats != null)
+                foreach (var s in battle.Ships)
+                {
+                    if (!s.Alive || s.Side != OpenSide.Player || s.IsCraft || s.Id >= shown.Count) continue;
+                    int hull = 0, sh = 0;
+                    foreach (var x in threats) if (x.TargetId == s.Id) { hull += x.Hull; sh += x.Absorbed; }
+                    if (hull + sh == 0) continue;
+                    string what = hull >= s.Hull ? $"LOST  -{hull} HULL" : hull > 0 ? $"-{hull} HULL" : "";
+                    if (sh > 0) what += what == "" ? $"SHIELDS TAKE {sh}" : $"  -{sh} SHIELD";
+                    Callout(Model(shown[s.Id].Pos) + new Vector2(0f, s.Radius * U * 0.9f + 50f), (forecastApprox ? "ABOUT " : "") + what, hull > 0 ? Skin.Bad : Skin.Cyan);
                 }
 
             // a Cantor's synapse, yours or theirs: a faint teal ring, so you can see who is one mind and who is outside it
@@ -1376,6 +1404,19 @@ namespace Silence.View
                             WeaponArcs(to, face, s.Radius, a.Weapon, new Color(Lit.r, Lit.g, Lit.b, 0.08f), OpenBattle.Jam(s));
             }
             float spans = (to - c).magnitude / 1000f;
+            if (stop == Stop.None)
+            {
+                // how exposed it would be there when the turn ends
+                if (ghostKey != (toV, face, battle.Log.Count))
+                {
+                    ghostKey = (toV, face, battle.Log.Count);
+                    ghostForecast = OpenAi.Forecast(battle, out _, s.Id, toV, face);
+                }
+                int guns = 0, loss = 0, soak = 0;
+                foreach (var x in ghostForecast) if (x.TargetId == s.Id) { guns++; loss += x.Hull; soak += x.Absorbed; }
+                string cost = loss > 0 ? $"-{loss} HULL" : $"-{soak} SHIELD";
+                Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 44f), guns > 0 ? $"UNDER {guns} GUN{(guns > 1 ? "S" : "")}  {cost}" : "CLEAR OF THEIR GUNS", guns > 0 ? (loss > 0 ? Skin.Bad : Skin.Cyan) : Skin.Good);
+            }
             string how = dragMove != null ? "RELEASE" : "CLICK, OR DRAG TO FACE";
             Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 22f), mined ? $"MOVE {spans:0.#} SPANS  -  SETS OFF A MINE"
                 : stop != Stop.None ? (stop == Stop.Wreck ? "WRECKAGE IN THE WAY" : stop == Stop.Edge ? "OFF THE FIELD" : stop == Stop.Ship ? "AN ENEMY IN THE WAY" : stop == Stop.Tether ? "TETHERED: NO FURTHER" : "ONE OF YOURS IS THERE")
@@ -1585,6 +1626,27 @@ namespace Silence.View
             return words.Count == 0 ? "" : string.Join(", ", words) + ".  ";
         }
 
+        /// <summary>The forecast of the enemy's guns as things stand, worked out again only when the battle has changed.</summary>
+        List<OpenAi.Threat> Threats()
+        {
+            if (forecast == null || forecastAt != battle.Log.Count || forecastTurn != battle.Turn)
+            {
+                forecast = OpenAi.Forecast(battle, out forecastApprox);
+                forecastAt = battle.Log.Count;
+                forecastTurn = battle.Turn;
+            }
+            return forecast;
+        }
+
+        /// <summary>One enemy's guns in the forecast, by target: "LANCE 4 + BROADSIDE 3 AT SIXTH VERDICT".</summary>
+        string GunsText(List<OpenAi.Threat> shots)
+        {
+            var parts = new List<string>();
+            foreach (int id in shots.Select(x => x.TargetId).Distinct())
+                parts.Add(string.Join(" + ", shots.Where(x => x.TargetId == id).Select(x => $"{x.Weapon} {x.Damage}")) + " AT " + battle.Get(id).Name);
+            return string.Join(";  ", parts).ToUpperInvariant();
+        }
+
         void Callout(Vector2 at, string text, Color col)
         {
             float w = text.Length * 8f + 16f;
@@ -1750,6 +1812,7 @@ namespace Silence.View
             {
                 var sh = shown[s.Id];
                 bool aiming = sh.Alive && s.IntentTargetId >= 0 && battle.Get(s.IntentTargetId).Alive;
+                bool dodged = aiming && mode != Mode.Busy && OpenAi.Slipped(battle, s);
                 var box = Glass(panelRoot, s.Name, ex, 54, EW, EH, sh.Alive ? WithA(EnemyCol, s.Id == hoverShip ? 1f : 0.55f) : WithA(Muted, 0.25f), sh.Alive ? 0.72f : 0.45f);
                 if (sh.Alive) Ui.Tint(box, EnemyCol, s.Id == hoverShip ? 0.75f : 0.5f);
                 box.raycastTarget = true;
@@ -1773,10 +1836,10 @@ namespace Silence.View
                     if (aiming)
                     {
                         var target = battle.Get(s.IntentTargetId);
-                        var at = Ui.Label(b, "AT " + target.Name.ToUpperInvariant(), Skin.Stencil, 12, EnemyCol, 4, 89, EW - 8, 18, TextAlignmentOptions.Center);
+                        var at = Ui.Label(b, dodged ? "SLIPPED" : "AT " + target.Name.ToUpperInvariant(), Skin.Stencil, 12, dodged ? Muted : EnemyCol, 4, 89, EW - 8, 18, TextAlignmentOptions.Center);
                         at.textWrappingMode = TextWrappingModes.NoWrap;
                         at.overflowMode = TextOverflowModes.Ellipsis;
-                        aims[target.Id] = aims.TryGetValue(target.Id, out var n) ? n + 1 : 1;
+                        if (!dodged) aims[target.Id] = aims.TryGetValue(target.Id, out var n) ? n + 1 : 1;
                     }
                 }
                 else Ui.Label(b, "LOST", Skin.Stencil, 12, Muted, 0, 72, EW, 18, TextAlignmentOptions.Center);
@@ -4070,7 +4133,7 @@ namespace Silence.View
             ("Missiles", "A salvo can be launched at anything in range, whatever the arc, and flies its speed, 8 to 12 spans, each time your turn ends until it hits (the card says how far). Wrecks and rocks in its path stop it. Enemy cruisers and the battleship launch too: watch for INCOMING marks."),
             ("Guns", "Guns need the target in arc, in range and in sight. Pick a weapon and its arcs light up; where a wreck or rock stands in the way the arc goes dark behind it."),
             ("Flanking", "A hit lands on the side of the target that faces the shooter. Shields soak first, then the armor of that arc. Most ships have none aft. Each ship's shields are the cyan arcs round its base, one line per point; a red dash is a side with none."),
-            ("The enemy", "When you end the turn each enemy fires every gun that bears from where it sits (the callout over it lists them), then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do (unless Hushed or Snared), then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck."),
+            ("The enemy", "When you end the turn each enemy fires every gun that bears from where it sits (the callout over it lists them), then moves as your ships do: a dotted track shows the ring it will move to, and it goes there whatever you do (unless Hushed or Snared), then turns to face. Hover an enemy to see where its guns bear, and end your turn outside those arcs or behind a wreck. Hover End turn to see what their guns will take from each of your ships; a move under the pointer says how many guns it will be under there. If the ship an enemy aimed at gets clear of all its guns, its line turns grey: SLIPPED."),
             ("Range and focus", "A gun inside a third of its range is point blank, +2; past two thirds it is at long range, -1. Every hit on a ship after the first in a turn does +1. A ship that has not moved reaches a span further; one that moved its whole ring is evading, +1 armor until its next turn."),
             ("Breaches, marks and flak", "A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there. In an elite, gate or nemesis fight the enemy has both: its lead ship marks the ship it aims at every third turn, and its smallest ship is a picket whose flak takes one of your salvoes a turn and hits your craft within 4 spans."),
             ("Ordnance", "A salvo flies a set distance each turn and homes in; a wreck or rock in its path stops it. A Seeker steers round them, and takes the nearest enemy if its target is gone. A cluster torpedo Bursts where it lands: every other ship within 3 spans is hit, yours too. A Mine is laid astern and waits: it goes off when an enemy ship's move passes within 2 spans, and does its damage to every ship within 3 spans, yours too. Craft do not set mines off. At a gate, or against a commander, the enemy brings its own: seeker and cluster torpedoes, and a picket that lays mines astern. A move that would set one off is drawn in orange. Flak and a ship on guard stop salvoes."),

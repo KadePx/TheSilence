@@ -185,20 +185,26 @@ namespace Silence.Core.Open
         public static bool OneGun(OpenBattle b, OpenShip ship)
             => ship.Feral || ship.Echo || ship.CoreId >= 0 || (b.Boss != null && ship.Id == b.Boss.CoreId);
 
-        static bool FireGuns(OpenBattle b, OpenShip ship)
+        static bool FireGuns(OpenBattle b, OpenShip ship) => Volley(b, ship, (w, t) => b.Hit(ship, w, t));
+
+        /// <summary>
+        /// The guns a ship fires in the enemy's turn, in order, each handed to <paramref name="fire"/> (the real turn
+        /// hits; the forecast only works out what the hit would do). Returns whether any gun fired.
+        /// </summary>
+        static bool Volley(OpenBattle b, OpenShip ship, Action<OpenWeapon, OpenShip> fire)
         {
             if (ship.Feral)
             {
                 // Feral: no plan and no choice. Its best gun at the nearest ship it can hit.
                 var (gun, prey) = FeralShot(b, ship);
                 if (gun == null) return false;
-                b.Hit(ship, gun, prey);
+                fire(gun, prey);
                 return true;
             }
             var (w, t) = BestShot(b, ship, ship.IntentTargetId);
             if (w == null) (w, t) = BestShot(b, ship, -1);
             if (w == null) return false;
-            b.Hit(ship, w, t);
+            fire(w, t);
             if (OneGun(b, ship)) return true;
             // then the rest of its guns, hardest first: at the declared target while it bears, otherwise the best shot each has
             var rest = new List<OpenWeapon>();
@@ -211,9 +217,119 @@ namespace Silence.Core.Open
                 if (g.Disabled > 0) continue;
                 var (gw, gt) = BestShot(b, ship, ship.IntentTargetId, g);
                 if (gw == null) (gw, gt) = BestShot(b, ship, -1, g);
-                if (gw != null) b.Hit(ship, gw, gt);
+                if (gw != null) fire(gw, gt);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Has the ship this enemy declared it would fire at got clear of every gun it has? Then it fires at something
+        /// else, or at nothing, and the line it declared is no longer true.
+        /// </summary>
+        public static bool Slipped(OpenBattle b, OpenShip s)
+        {
+            if (s.IntentTargetId < 0 || !s.Alive) return false;
+            var t = b.Get(s.IntentTargetId);
+            if (t == null || !t.Alive) return false;
+            foreach (var w in s.Weapons)
+                if (!w.Missile && w.Disabled == 0 && b.Check(s, w, t) == Shot.Clear) return false;
+            return true;
+        }
+
+        /// <summary>One gun's shot in the coming enemy turn, as the forecast sees it.</summary>
+        public struct Threat
+        {
+            public int ShooterId, TargetId, Hull, Absorbed;
+            public string Weapon;
+            public int Damage;
+        }
+
+        /// <summary>
+        /// What the enemy's guns will do when you end the turn as things stand (or with one of your ships moved to
+        /// <paramref name="whatIfPos"/> facing <paramref name="whatIfHeading"/>): each gun's shot, in the order they
+        /// fire, by the same choice the real turn makes. Nothing changes. <paramref name="approx"/> is true where the
+        /// real turn can differ: a boss acts first, a salvo or craft lands first, or a gun hits more than one ship.
+        /// Missiles and craft are not counted.
+        /// </summary>
+        public static List<Threat> Forecast(OpenBattle b, out bool approx, int whatIfShip = -1, Vec whatIfPos = default, int whatIfHeading = -1)
+        {
+            var list = new List<Threat>();
+            approx = b.Boss != null || b.Missiles.Exists(m => m.Alive && !m.Mine);
+            bool spread = false;
+            if (b.Outcome != OpenOutcome.Ongoing) return list;
+            var ships = b.Ships.ToArray();
+            int n = ships.Length;
+            var pos = new Vec[n]; var heading = new int[n]; var hull = new int[n]; var hits = new int[n]; var evading = new int[n];
+            var marked = new int[n]; var moved = new int[n]; var feral = new bool[n]; var shields = new int[n][]; var reactive = new bool[n][]; var breached = new bool[n][]; var corroded = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                var s = ships[i];
+                pos[i] = s.Pos; heading[i] = s.Heading; hull[i] = s.Hull; hits[i] = s.HitsTaken; evading[i] = s.Evading;
+                marked[i] = s.Marked; moved[i] = s.MovedThisTurn; feral[i] = s.Feral;
+                shields[i] = (int[])s.ShieldArcs.Clone(); reactive[i] = (bool[])s.ReactiveUsed.Clone(); breached[i] = (bool[])s.Breached.Clone(); corroded[i] = s.Corroded;
+            }
+            try
+            {
+                var mover = whatIfShip >= 0 ? b.Get(whatIfShip) : null;
+                if (mover != null && mover.Alive)
+                {
+                    mover.MovedThisTurn += OpenMath.Dist(mover.Pos, whatIfPos);
+                    if (whatIfPos != mover.Pos) mover.Heading = OpenMath.Bearing(mover.Pos, whatIfPos);
+                    mover.Pos = whatIfPos;
+                    if (whatIfHeading >= 0) mover.Heading = OpenMath.Norm(whatIfHeading);
+                }
+                // as the turn ends: Patient Hull, focus fire afresh, and a whole ring moved is Evading
+                foreach (var s in ships)
+                {
+                    if (s.Side == OpenSide.Player && !s.IsCraft && s.Alive && b.Perks.Has("patient_hull") && !s.FiredThisTurn && s.MaxShields > 0)
+                        for (int i = 0; i < 4; i++) s.ShieldArcs[i] = Math.Max(s.ShieldArcs[i], Math.Min(s.MaxShields + s.ShieldOver, s.ShieldArcs[i] + 2));
+                    s.HitsTaken = 0;
+                    if (s.Side == OpenSide.Player && !s.IsCraft) s.Evading = b.Momentum && s.MovedThisTurn > 0 && s.MovedThisTurn >= OpenBattle.FullRing(s) - OpenMath.Span / 2 ? 1 + b.Perks.Evading : 0;
+                }
+                foreach (var s in ships)
+                {
+                    if (!s.Alive || s.Side != OpenSide.Enemy || s.IsCraft) continue;
+                    if (s.StunnedThroughTurn >= b.Turn || OpenBattle.Overheated(s)) continue;
+                    s.Feral = b.IsFeral(s);
+                    var shooter = s;
+                    bool alive = true;
+                    Volley(b, s, (w, t) =>
+                    {
+                        if (!alive) return;
+                        if (w.Sweep || w.Pierce > 0 || w.Jumps > 0 || w.Splash > 0 || w.Push > 0) spread = true;
+                        int arc = (int)OpenMath.ArcOf(t.Pos, t.Heading, shooter.Pos);
+                        var threat = new Threat { ShooterId = shooter.Id, TargetId = t.Id, Weapon = w.Name, Damage = w.Damage };
+                        for (int k = 0; k < Math.Max(1, w.Shots) && t.Alive; k++)
+                        {
+                            var r = b.Resolve(shooter.Pos, shooter, w.Damage, t, w.Source, false, w);
+                            t.ShieldArcs[arc] -= r.Absorbed;
+                            t.Hull -= r.Hull;
+                            if (t.Reactive > 0 && w.Damage > 0 && !w.NoDamage) t.ReactiveUsed[arc] = true;
+                            t.HitsTaken++;
+                            if (t.Marked > 0) t.Marked--;
+                            // what a hit leaves that the next gun meets: acid on the plating, and a critical's breach
+                            int ward = t.Side == OpenSide.Player ? b.Perks.StatusWard : 0;
+                            if (w.Type == OpenDamage.Acid && (r.Past || r.Armored > 0)) t.Corroded += Math.Max(0, w.Stacks - ward);
+                            if (t.Alive && r.Hull >= OpenBattle.CritThreshold && !t.IsCraft && t.Armor[arc] > 0) t.Breached[arc] = true;
+                            threat.Hull += r.Hull;
+                            threat.Absorbed += r.Absorbed;
+                        }
+                        list.Add(threat);
+                    });
+                }
+            }
+            finally
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    var s = ships[i];
+                    s.Pos = pos[i]; s.Heading = heading[i]; s.Hull = hull[i]; s.HitsTaken = hits[i]; s.Evading = evading[i];
+                    s.Marked = marked[i]; s.MovedThisTurn = moved[i]; s.Feral = feral[i];
+                    Array.Copy(shields[i], s.ShieldArcs, 4); Array.Copy(reactive[i], s.ReactiveUsed, 4); Array.Copy(breached[i], s.Breached, 4); s.Corroded = corroded[i];
+                }
+            }
+            approx |= spread;
+            return list;
         }
 
         /// <summary>A Feral ship's shot: the nearest of the other side's ships any of its guns can hit (ties by id), and its best gun for that.</summary>
