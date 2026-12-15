@@ -1407,6 +1407,7 @@ namespace Silence.Core.Run
             if (b.Outcome == BattleOutcome.Defeat)
             {
                 r.Journal.Add($"{enc.Name}: the fleet was destroyed on turn {b.Turns}.");
+                r.LastDefeat = new DefeatRecord { Encounter = enc.Name, Sector = r.Sector, Turn = b.Turns };
                 End(r, RunResult.Defeat);
                 Keep(r, rng);
                 return;

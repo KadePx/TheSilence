@@ -296,6 +296,8 @@ namespace Silence.Core.Open
         /// then this drops by 1. More plasma adds to it. Vent Plasma and repairs put it out.
         /// </summary>
         public int Burning;
+        /// <summary>The ship that last set it on fire (-1: none, or its own reactor): a fire that finishes it is that ship's kill.</summary>
+        public int BurnedBy = -1;
         /// <summary>
         /// Its shields do not come back while this is above 0; an enemy's guns do 1 less, and a ship of yours has an
         /// action fewer that turn (never less than 1). Drops by 1 at the start of each of its turns.
@@ -511,6 +513,8 @@ namespace Silence.Core.Open
         /// <summary>The fleet's orders: every one is there every turn, paid with command, and rests after use (<see cref="OpenCard.Cooldown"/>).</summary>
         public readonly List<OpenCard> Orders = new List<OpenCard>();
         public readonly List<OpenEvent> Log = new List<OpenEvent>();
+        /// <summary>Where each enemy turn begins in <see cref="Log"/> (everything before it in that round was yours), for the Log and the playback speed.</summary>
+        public readonly List<int> TheirTurnsFrom = new List<int>();
         public readonly List<OpenMissile> Missiles = new List<OpenMissile>();
         public int Turn, Command, MaxCommand = 3;
         /// <summary>The enemy marked by Concentrate Fire, and how much more every hit on it does, until your next turn.</summary>
@@ -1355,6 +1359,7 @@ namespace Silence.Core.Open
                         int stacks = Math.Max(0, fire - (s.Side == OpenSide.Player ? Perks.StatusWard : 0));
                         if (stacks == 0) continue;
                         s.Burning += stacks;
+                        s.BurnedBy = src.Id;
                         Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Burning, Text = $"BURNING {s.Burning}" });
                     }
                     break;
@@ -1516,6 +1521,7 @@ namespace Silence.Core.Open
             FlyMissiles(OpenSide.Player);
             if (CheckOver()) return;
 
+            TheirTurnsFrom.Add(Log.Count);
             // the enemy's turn: focus fire starts afresh, and your ships that moved their whole ring are harder to hit
             foreach (var s in Ships.ToArray())
             {
@@ -1905,7 +1911,7 @@ namespace Silence.Core.Open
             int hull = Math.Min(s.Hull, s.Burning);
             s.Hull -= hull;
             Log.Add(new OpenEvent { Kind = OpenEventKind.Burned, ShipId = s.Id, TargetId = -1, Amount = hull, Absorbed = s.Burning - 1 });
-            if (!s.Alive) Destroy(s); // still burning as it goes, so the fire can spread
+            if (!s.Alive) Destroy(s, s.BurnedBy); // still burning as it goes, so the fire can spread
             s.Burning--;
         }
 
@@ -1923,6 +1929,7 @@ namespace Silence.Core.Open
                     // the redline: a little over the cap sets the ship on fire, one Burning for each point over
                     int stacks = Math.Max(0, s.Heat - s.HeatCap - Perks.StatusWard);
                     s.Burning += stacks;
+                    if (stacks > 0) s.BurnedBy = -1; // its own reactor
                     if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Burning, Text = $"REDLINE  BURNING {s.Burning}" });
                     continue;
                 }
@@ -2123,6 +2130,7 @@ namespace Silence.Core.Open
                     int stacks = Math.Max(0, w.SplashBurn - (o.Side == OpenSide.Player ? Perks.StatusWard : 0));
                     if (stacks == 0) continue;
                     o.Burning += stacks;
+                    o.BurnedBy = from.Id;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = o.Id, TargetId = -1, Amount = o.Burning, Text = $"BURNING {o.Burning}" });
                 }
             return total;
@@ -2316,6 +2324,7 @@ namespace Silence.Core.Open
                 {
                     int stacks = Math.Max(0, weapon.Stacks + (mine ? Perks.PlasmaStacks : 0) - ward);
                     target.Burning += stacks;
+                    if (stacks > 0) target.BurnedBy = fromId;
                     if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Burning, Text = $"BURNING {target.Burning}" });
                 }
                 if (weapon.Type == OpenDamage.Acid && (r.Past || r.Armored > 0))
@@ -2339,7 +2348,7 @@ namespace Silence.Core.Open
                     }
                 }
             }
-            if (!target.Alive) Destroy(target);
+            if (!target.Alive) Destroy(target, fromId);
             else if (hull >= CritThreshold) Critical(target, (int)arc);
             return hull;
         }
@@ -2610,10 +2619,11 @@ namespace Silence.Core.Open
             }
         }
 
-        void Destroy(OpenShip ship)
+        /// <param name="killer">The ship that did it (for a salvo, the ship that launched it; for a fire, the ship that set it), or -1.</param>
+        void Destroy(OpenShip ship, int killer = -1)
         {
             if (ship.IsCommander && BarkDeath != "") Log.Add(new OpenEvent { Kind = OpenEventKind.Comms, ShipId = ship.Id, TargetId = -1, Text = BarkDeath });
-            Log.Add(new OpenEvent { Kind = OpenEventKind.Destroyed, ShipId = ship.Id, TargetId = -1 });
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Destroyed, ShipId = ship.Id, TargetId = killer == ship.Id ? -1 : killer });
             Bosses.Destroyed(this, ship);
             Telegraphs.RemoveAll(t => t.Width > 0 && t.ShipId == ship.Id); // its lane goes with it
             ship.Charging = false;
@@ -2627,6 +2637,7 @@ namespace Silence.Core.Open
                 if (heir != null)
                 {
                     heir.Burning += ship.Burning;
+                    if (ship.Burning > 0) heir.BurnedBy = ship.BurnedBy;
                     heir.Ionised += ship.Ionised;
                     heir.Corroded += ship.Corroded;
                     heir.Marked += ship.Marked;
@@ -2642,6 +2653,7 @@ namespace Silence.Core.Open
                     if (o == ship || !o.Alive || o.IsCraft || o.Side != OpenSide.Enemy) continue;
                     if (OpenMath.Dist(o.Pos, ship.Pos) - o.Radius - ship.Radius > BurnSpreadReach) continue;
                     o.Burning += Perks.BurnSpread;
+                    o.BurnedBy = ship.BurnedBy;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = o.Id, TargetId = -1, Amount = o.Burning, Text = $"BURNING {o.Burning}" });
                 }
         }

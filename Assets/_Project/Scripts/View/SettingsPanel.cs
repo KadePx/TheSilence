@@ -10,7 +10,7 @@ namespace Silence.View
     /// </summary>
     public static class SettingsPanel
     {
-        public const string ShakeKey = "silence_shake", FlashKey = "silence_flash", BurnAskKey = "silence_burn_ask", MotionKey = "silence_reduce_motion";
+        public const string ShakeKey = "silence_shake", FlashKey = "silence_flash", BurnAskKey = "silence_burn_ask", MotionKey = "silence_reduce_motion", EnemySpeedKey = "silence_enemy_speed";
 
         public static bool Shake => PlayerPrefs.GetInt(ShakeKey, 1) == 1;
         public static bool Flash => PlayerPrefs.GetInt(FlashKey, 1) == 1;
@@ -19,11 +19,26 @@ namespace Silence.View
         /// <summary>Off by default. On: nothing moves or blinks for show (cards that lift, pictures that zoom, markers that pulse).</summary>
         public static bool ReduceMotion => PlayerPrefs.GetInt(MotionKey, 0) == 1;
 
+        /// <summary>
+        /// How fast the enemy's turn plays: 1, 2 or 3 times. Until it is set, 1 while the field tutorial has not been
+        /// seen or Reduce motion is on, else 2. Holding Space during their turn plays it at 4.
+        /// </summary>
+        public static int EnemySpeed
+        {
+            get
+            {
+                int v = PlayerPrefs.GetInt(EnemySpeedKey, 0);
+                if (v >= 1 && v <= 3) return v;
+                return !ReduceMotion && PlayerPrefs.GetInt(OpenScreen.CoachSeenKey, 0) == 1 ? 2 : 1;
+            }
+            set => PlayerPrefs.SetInt(EnemySpeedKey, Mathf.Clamp(value, 1, 3));
+        }
+
         public static void Show(Transform root, System.Action closed = null)
         {
             var shade = Ui.Fill(root, "SettingsShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.8f));
             shade.raycastTarget = true;
-            const float w = 820, h = 712;
+            const float w = 820, h = 784;
             var d = Ui.Plate(shade.transform, "Settings", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
             Ui.PopHeader(d, "", "Settings", closable: true);
             Ui.PopClose(d, "Done", () => { PlayerPrefs.Save(); Object.Destroy(shade.gameObject); closed?.Invoke(); });
@@ -44,9 +59,11 @@ namespace Silence.View
                     "A move past the ring needs a Burn first. On: you are asked each time. Off: it burns without asking. Shift-click always burns without asking.");
                 Switch(rows, "Reduce motion", 568, ReduceMotion ? "On" : "Off", () => { PlayerPrefs.SetInt(MotionKey, ReduceMotion ? 0 : 1); Draw(); },
                     "On: cards do not lift, pictures do not zoom and markers do not pulse; they light up instead. Screen shake and hit flashes have their own switches above.");
+                Switch(rows, "Enemy turns", 640, EnemySpeed + "x", () => { EnemySpeed = EnemySpeed % 3 + 1; Draw(); },
+                    "How fast the enemy's turn plays out on the field: 1x, 2x or 3x. Hold Space during their turn for 4x. Every hit is in the Log (key L).");
             }
             Draw();
-            Ui.PopFooter(d, 632);
+            Ui.PopFooter(d, 704);
         }
 
         static void Volume(Transform parent, string label, float y, float value, System.Action<float> set, System.Action redraw)

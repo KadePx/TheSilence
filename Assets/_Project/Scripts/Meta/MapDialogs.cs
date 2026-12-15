@@ -444,10 +444,23 @@ namespace Silence.Meta
                 Ui.Body(d, stats[i].Item1, 16, 250, y + (score ? 8 : 0), 380, 20, TextAlignmentOptions.TopLeft, score ? Skin.BrassLight : Skin.Dim);
                 Ui.Number(d, stats[i].Item2, score ? 32 : 16, 630, y, 220, score ? 36 : 20, TextAlignmentOptions.Right, score ? Skin.BrassLight : Skin.Text);
                 Ui.Fill(d, "Rule", 250, y + (score ? 40 : 24), 600, 1, Skin.Alpha(Skin.Brass, score ? 0.6f : 0.2f));
+                // a score that beats the faction's last best says so beside it
+                if (score && run.NewBest)
+                {
+                    string fname = fx.Name.StartsWith("The ") ? "the " + fx.Name.Substring(4) : fx.Name;
+                    Ui.Stamp(d, $"Best for {fname}", 12, 330, y + 14, 290, 14, TextAlignmentOptions.Left, Skin.BrassLight);
+                }
             }
             Ui.Stamp(d, $"Seed {run.Seed}", 12, 880, 24, 180, 14, TextAlignmentOptions.Right, Skin.Faint);
 
             float ry = 496;
+            if (run.Result == RunResult.Defeat && run.LastDefeat != null && run.LastDefeat.Encounter != "")
+            {
+                var lost = run.LastDefeat;
+                Ui.Stamp(d, "Lost at", 12, 110, ry, 400, 14);
+                Ui.Body(d, $"{lost.Encounter}, Sector {lost.Sector}, turn {lost.Turn}", 16, 110, ry + 20, 880, 20, TextAlignmentOptions.TopLeft, Skin.Bad);
+                ry += 52;
+            }
             string fate = CommanderFate();
             if (fate != "")
             {

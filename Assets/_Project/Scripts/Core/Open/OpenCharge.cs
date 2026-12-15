@@ -111,6 +111,7 @@ namespace Silence.Core.Open
                 else if (w.Type == OpenDamage.Plasma && stacks > 0)
                 {
                     t.Burning += stacks;
+                    t.BurnedBy = s.Id;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = t.Burning, Text = $"BURNING {t.Burning}" });
                 }
                 else if (w.Type == OpenDamage.Acid && stacks > 0)

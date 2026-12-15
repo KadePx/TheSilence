@@ -142,6 +142,14 @@ namespace Silence.Core.Run
         public bool Wounded;
     }
 
+    /// <summary>The fight that ended a run: its name, the sector and the turn the fleet went down.</summary>
+    [Serializable]
+    public sealed class DefeatRecord
+    {
+        public string Encounter = "";
+        public int Sector, Turn;
+    }
+
     /// <summary>
     /// The rival commander hunting this run. Each meeting they survive leaves a mark: a rank, a grudge,
     /// a scar from whatever hurt them most and a refit against it.
@@ -291,6 +299,10 @@ namespace Silence.Core.Run
         public bool Recorded;
         /// <summary>Counting this run opened the Chorus as a fleet to command (<see cref="Unlocks.ChorusOpen"/>).</summary>
         public bool OpenedChorus;
+        /// <summary>Counting this run beat the faction's best score on the profile (<see cref="Profile.Best"/>).</summary>
+        public bool NewBest;
+        /// <summary>Where a lost run ended: set when the fleet is destroyed (Encounter empty otherwise).</summary>
+        public DefeatRecord LastDefeat = new DefeatRecord();
         public int TurnsFought;
         public int NodesVisited;
         public List<string> Journal = new List<string>();

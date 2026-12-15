@@ -107,6 +107,44 @@ namespace Silence.View
         static bool RangesOn => PlayerPrefs.GetInt(RangesKey, 1) == 1;
         static bool BurnAsk => SettingsPanel.BurnAsk;
         Button rangesBtn;
+
+        // ---------------------------------------------------------------- enemy turn speed
+        /// <summary>The enemy's half of the round is playing back (from <see cref="OpenBattle.TheirTurnsFrom"/> to the next turn).</summary>
+        bool theirPlayback;
+        /// <summary>The time scale this screen set, or 0 while it has set none (something else, the autopilot, may own it).</summary>
+        float speedSet;
+
+        /// <summary>Fast play: the enemy's turn at the chosen speed, 4x while Space is held. Never with the tutorial up.</summary>
+        float WantedSpeed()
+        {
+            if (!theirPlayback || coach != null || mode != Mode.Busy) return 1f;
+            var kb = Keyboard.current;
+            return kb != null && kb.spaceKey.isPressed ? 4f : SettingsPanel.EnemySpeed;
+        }
+
+        bool Fast => speedSet > 1f;
+
+        void ApplySpeed()
+        {
+            float want = WantedSpeed();
+            if (speedSet == 0f && Time.timeScale != 1f) return; // not ours to change
+            if (want <= 1f)
+            {
+                if (speedSet != 0f) Time.timeScale = 1f;
+                speedSet = 0f;
+                return;
+            }
+            if (Mathf.Approximately(speedSet, want)) return;
+            Time.timeScale = want;
+            speedSet = want;
+        }
+
+        void OnDisable()
+        {
+            theirPlayback = false;
+            if (speedSet != 0f) Time.timeScale = 1f;
+            speedSet = 0f;
+        }
         /// <summary>Aiming at a hovered enemy: the blink of what the shot would take off its hull and shields.</summary>
         bool previewBlink;
         float previewBlinkAt;
@@ -228,6 +266,8 @@ namespace Silence.View
             HoloBtn(topRight, "Quit", tx -= 96, 8, 96, 28, () => { if (quitField != null) quitField(); else SceneManager.LoadScene("Menu"); });
             if (createField == null) HoloBtn(topRight, "Restart", tx -= 104, 8, 96, 28, () => Begin(seed + 1));
             HoloBtn(topRight, "Help", tx -= 104, 8, 96, 28, ShowHelp);
+            var logBtn = HoloBtn(topRight, "Log", tx -= 104, 8, 96, 28, ShowLog);
+            Tip.On(logBtn.targetGraphic, "Log", "Every shot, fire and loss of this fight in plain words, newest turn first. Key L.");
             rangesBtn = HoloBtn(topRight, RangesOn ? "Ranges: on" : "Ranges: off", tx -= 152, 8, 144, 28, ToggleRanges);
             Tip.On(rangesBtn.targetGraphic, "Ranges", "While you plan a move, show the ship's gun arcs and reach from where it would end up. Key R.");
 
@@ -333,6 +373,9 @@ namespace Silence.View
         {
             StopAllCoroutines();
             hailing = false;
+            theirPlayback = false;
+            ApplySpeed();
+            CloseLog();
             seed = newSeed;
             battle = createField != null ? createField() : OpenContent.BreakersYard(seed);
             titleLabel.text = (battle.Title != "" ? battle.Title : "Breaker's Yard").ToUpperInvariant();
@@ -1720,16 +1763,17 @@ namespace Silence.View
                 for (int i = 1; i <= line.Length; i++)
                 {
                     said.text = line.Substring(0, i);
-                    yield return new WaitForSeconds(0.025f);
+                    yield return new WaitForSecondsRealtime(0.025f);
                 }
-            yield return new WaitForSeconds(1.2f);
+            // real time: a commander's line is read at the same pace however fast the turn plays
+            yield return new WaitForSecondsRealtime(1.2f);
             // the line stays up on its own while the fight goes on
             StartCoroutine(CloseComms(root0, 2.3f));
         }
 
         IEnumerator CloseComms(RectTransform which, float after)
         {
-            yield return new WaitForSeconds(after);
+            yield return new WaitForSecondsRealtime(after);
             if (which != null && which == commsRoot) { Destroy(which.gameObject); commsRoot = null; }
         }
 
@@ -2579,7 +2623,7 @@ namespace Silence.View
                 {
                     var from = shown[e.TargetId];
                     Hear("sfx_click", sh.Pos);
-                    for (float k = 0; k < 0.16f; k += Time.unscaledDeltaTime)
+                    for (float k = 0; k < 0.16f; k += Time.deltaTime)
                     {
                         Redraw();
                         over.Line(Model(from.Pos), Vector2.Lerp(Model(from.Pos), Model(sh.Pos), k / 0.16f), 2f, danger);
@@ -2975,7 +3019,14 @@ namespace Silence.View
                 Redraw();
             }
             if (kb.escapeKey.wasPressedThisFrame) Cancel();
-            if (mode == Mode.Busy || mode == Mode.Over || asking) return;
+            // hold Space while they act to play it at 4x (read before the busy return; Space centres the helm otherwise)
+            if (mode == Mode.Busy) ApplySpeed();
+            if (kb.lKey.wasPressedThisFrame && !asking)
+            {
+                if (logRoot == null) ShowLog();
+                else CloseLog();
+            }
+            if (mode == Mode.Busy || mode == Mode.Over || asking || logRoot != null) return;
             if (kb.rKey.wasPressedThisFrame) ToggleRanges();
             if (kb.enterKey.wasPressedThisFrame) OnEndTurn();
             if (kb.f9Key.wasPressedThisFrame) BotTurn();
@@ -3558,7 +3609,10 @@ namespace Silence.View
             Refresh();
             while (logCursor < battle.Log.Count)
             {
+                if (battle.TheirTurnsFrom.Contains(logCursor)) theirPlayback = true;
                 var e = battle.Log[logCursor++];
+                if (e.Kind == OpenEventKind.TurnStarted) theirPlayback = false;
+                ApplySpeed();
                 EnsureShown(false);
                 var sh = e.ShipId >= 0 ? shown[e.ShipId] : null;
                 switch (e.Kind)
@@ -3588,7 +3642,7 @@ namespace Silence.View
                         var grav = Skin.Hex("b48cff");
                         Hear("sfx_shield", a, 0.7f);
                         RingBurst(a, battle.Ships[e.ShipId].Radius + 400f, grav, 0.3f);
-                        for (float t = 0; t < 0.24f; t += Time.unscaledDeltaTime)
+                        for (float t = 0; t < 0.24f; t += Time.deltaTime)
                         {
                             float x = t / 0.24f, f = 1f - (1f - x) * (1f - x) * (1f - x);
                             sh.Pos = Vector2.Lerp(a, b, f);
@@ -3615,7 +3669,7 @@ namespace Silence.View
                             Hear("sfx_hit", b);
                             RebuildPanels();
                             Redraw();
-                            yield return new WaitForSecondsRealtime(0.08f);
+                            if (!Fast) yield return new WaitForSecondsRealtime(0.08f);
                             yield return new WaitForSeconds(0.3f);
                         }
                         else
@@ -3719,7 +3773,7 @@ namespace Silence.View
                         Hear("sfx_blast", where);
                         Floater(P(where) + new Vector2(0, -44), e.Style == "pulse" ? "LENS PULSE" : pyre ? "DETONATION" : e.Style == "mine" ? "MINE" : "BURST", pyre ? Color.white : bc, pyre ? 36 : 12, pyre);
                         Redraw();
-                        if (pyre) yield return new WaitForSecondsRealtime(0.12f);
+                        if (pyre && !Fast) yield return new WaitForSecondsRealtime(0.12f);
                         yield return new WaitForSeconds(0.25f);
                         break;
                     }
@@ -3836,7 +3890,7 @@ namespace Silence.View
                         RebuildPanels();
                         // the hit holds for a few frames before anything else happens: longer for a hard one
                         lastStruck = target.Pos;
-                        if (e.Amount > 0) yield return new WaitForSecondsRealtime(e.Amount >= OpenBattle.CritThreshold ? 0.1f : 0.06f);
+                        if (e.Amount > 0 && !Fast) yield return new WaitForSecondsRealtime(e.Amount >= OpenBattle.CritThreshold ? 0.1f : 0.06f);
                         // one weapon landing again at once (an autocannon's second shot, a sweep, a jump, a shot going through) follows on quickly
                         bool more = logCursor < battle.Log.Count && battle.Log[logCursor].Kind == OpenEventKind.Fired && battle.Log[logCursor].ShipId == e.ShipId && battle.Log[logCursor].Text == e.Text && !e.Missile;
                         yield return new WaitForSeconds(more ? 0.1f : 0.38f);
@@ -3944,7 +3998,7 @@ namespace Silence.View
                                 SparkBurst(sh.Pos, 10, Skin.Warn, 1.1f, 0.3f);
                             }
                         }
-                        yield return new WaitForSecondsRealtime(0.08f);
+                        if (!Fast) yield return new WaitForSecondsRealtime(0.08f);
                         for (float t = 0; t < 0.55f; t += Time.deltaTime)
                         {
                             // flickers white and red as it goes
@@ -3958,6 +4012,8 @@ namespace Silence.View
                         break;
                 }
             }
+            theirPlayback = false;
+            ApplySpeed();
             SyncShown();
             selected = null;
             helmPreview = -1;
@@ -4100,7 +4156,8 @@ namespace Silence.View
 
         IEnumerator FloatUp(TextMeshProUGUI t, Vector2 at, float size, Color? cool = null)
         {
-            for (float s = 0; s < 1.1f; s += Time.deltaTime)
+            // real time: at 2x or 4x a number still stays up long enough to read
+            for (float s = 0; s < 1.1f; s += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
             {
                 if (t == null) yield break;
                 if (cool != null) t.color = s < 0.18f ? Color.Lerp(Color.white, cool.Value, s / 0.18f) : cool.Value;
@@ -4129,6 +4186,107 @@ namespace Silence.View
             Ui.Body(d, $"Turn {battle.Turn}. This is a prototype of battle without a grid: one fight, no rewards.", 16, 50, 110, 500, 60, TextAlignmentOptions.Top, Skin.Dim);
             HoloBtn(d, "Again", 60, 200, 220, 60, () => Begin(seed + 1), 32);
             HoloBtn(d, "Menu", 320, 200, 220, 60, () => SceneManager.LoadScene("Menu"), 32);
+        }
+
+        /// <summary>
+        /// Up to two lines on a lost fight: the enemy gun that took the most hull, and (only past 40%) how much came in
+        /// through sides with no armor left.
+        /// </summary>
+        List<string> Debrief()
+        {
+            var lines = new List<string>();
+            var db = OpenDebrief.Of(battle);
+            if (db.KillerId < 0) return lines;
+            string ship = db.KillerShip.StartsWith("The ") ? "the " + db.KillerShip.Substring(4) : "the " + db.KillerShip;
+            lines.Add(string.IsNullOrEmpty(db.KillerWeapon)
+                ? $"Most of it came from {ship}: {db.KillerHull} hull."
+                : $"Most of it came from {ship}'s {db.KillerWeapon}: {db.KillerHull} hull.");
+            if (db.BareArcPercent > 40) lines.Add($"{db.BareArcPercent}% came through sides with no armor left.");
+            return lines;
+        }
+
+        // ---------------------------------------------------------------- the Log
+
+        RectTransform logRoot;
+        /// <summary>Which page of the Log is open: 0 is the newest.</summary>
+        int logPage;
+        const int LogRows = 20;
+
+        /// <summary>The fight in plain sentences, newest turn first: each half-round under its own heading, its lines in order.</summary>
+        void ShowLog()
+        {
+            logPage = 0;
+            OpenLog();
+        }
+
+        void OpenLog()
+        {
+            if (battle == null) return;
+            if (logRoot != null) CloseLog();
+            // newest half-round first; within one, what happened in the order it happened
+            var groups = new List<(int Turn, bool Theirs, List<string> Lines)>();
+            foreach (var l in OpenNarration.Lines(battle))
+            {
+                if (groups.Count == 0 || groups[groups.Count - 1].Turn != l.Turn || groups[groups.Count - 1].Theirs != l.Theirs)
+                    groups.Add((l.Turn, l.Theirs, new List<string>()));
+                groups[groups.Count - 1].Lines.Add(l.Text);
+            }
+            groups.Reverse();
+            var rows = new List<(bool Head, bool Theirs, string Text)>();
+            foreach (var g in groups)
+            {
+                if (rows.Count % LogRows == LogRows - 1) rows.Add((false, false, null)); // a heading never ends a page
+                rows.Add((true, g.Theirs, $"Turn {g.Turn}  -  {(g.Theirs ? "theirs" : "yours")}"));
+                foreach (string line in g.Lines) rows.Add((false, g.Theirs, line));
+            }
+            int pages = Mathf.Max(1, (rows.Count + LogRows - 1) / LogRows);
+            logPage = Mathf.Clamp(logPage, 0, pages - 1);
+
+            var shade = Shade("LogShade", 0.7f);
+            logRoot = (RectTransform)shade;
+            const float W = 1240f;
+            var d = Ui.Plate(shade, "Log", (Ui.RefW - W) / 2f, 80, W, 900).rectTransform;
+            Ui.PopHeader(d, "This fight", "Log", closable: true);
+            Ui.PopClose(d, "Close", CloseLog);
+            float y = 106f;
+            if (rows.Count == 0)
+            {
+                Ui.Body(d, "Nothing has happened yet.", 16, Ui.PopPad, y, W - 2 * Ui.PopPad, 22, TextAlignmentOptions.TopLeft, Skin.Dim);
+                y += 26f;
+            }
+            for (int i = logPage * LogRows; i < rows.Count && i < (logPage + 1) * LogRows; i++)
+            {
+                var row = rows[i];
+                if (row.Text == null) continue;
+                if (row.Head)
+                {
+                    if (i > logPage * LogRows) y += 6f;
+                    Ui.Stamp(d, row.Text, 12, Ui.PopPad, y + 6, W - 2 * Ui.PopPad, 14, TextAlignmentOptions.Left, row.Theirs ? Skin.Hex(Gloss.Danger) : Skin.BrassLight);
+                    Ui.Fill(d, "Rule", Ui.PopPad, y + 24, W - 2 * Ui.PopPad, 1, WithA(Holo, 0.18f));
+                }
+                else
+                {
+                    var t = Ui.Body(d, row.Text, 16, Ui.PopPad + 16, y + 2, W - 2 * Ui.PopPad - 16, 22, TextAlignmentOptions.TopLeft, Skin.Text);
+                    t.textWrappingMode = TextWrappingModes.NoWrap;
+                    t.overflowMode = TextOverflowModes.Ellipsis;
+                }
+                y += 26f;
+            }
+            if (pages > 1)
+            {
+                Ui.Stamp(d, $"Page {logPage + 1} of {pages}", 12, Ui.PopPad, y + 40, 300, 14, TextAlignmentOptions.Left, Skin.Dim);
+                Ui.PopFooterPlain(d, y,
+                    ("Older", () => { if (logPage < pages - 1) { logPage++; OpenLog(); } }),
+                    ("Newer", () => { if (logPage > 0) { logPage--; OpenLog(); } }));
+            }
+            else Ui.PopFooter(d, y);
+        }
+
+        void CloseLog()
+        {
+            if (logRoot == null) return;
+            Destroy(logRoot.gameObject);
+            logRoot = null;
         }
 
         /// <summary>What the player's fleet did in this fight, read from the battle's log.</summary>
@@ -4237,6 +4395,17 @@ namespace Silence.View
             if (boss != null && boss.Escaped) said += $" The {boss.Name} broke off: {battle.Title} will be back, knowing how you fight.";
             else if (boss != null && !boss.Alive) said += $" The {boss.Name} is destroyed: {battle.Title} is dead.";
             Ui.Body(d, said, 16, 60, 104, W - 120, 48, TextAlignmentOptions.Top, Skin.Dim);
+            float y = 168f;
+            if (!won && !standoff)
+            {
+                // the debrief: what did it, and one plain word on how
+                foreach (string why in Debrief())
+                {
+                    Ui.Body(d, why, 16, 60, y - 12, W - 120, 22, TextAlignmentOptions.Top, Skin.Dim);
+                    y += 26f;
+                }
+                if (y > 168f) y += 6f;
+            }
             for (float w = 0; w < 0.2f && !skip; w += Time.unscaledDeltaTime) yield return null;
 
             // the numbers, one row at a time
@@ -4251,7 +4420,6 @@ namespace Silence.View
                 ("Hull taken", st.Taken, "", Skin.Good),
                 ("Ships lost", st.Lost, st.Lost == 0 ? "" : $"of {st.Fleet}", st.Lost == 0 ? Skin.Good : Skin.Bad),
             };
-            float y = 168f;
             foreach (var row in rows)
             {
                 Ui.Fill(d, "Rule", 60, y + 38, W - 120, 1, WithA(Holo, 0.18f));
@@ -4288,6 +4456,11 @@ namespace Silence.View
 
             var done = battle;
             HoloBtn(d, "Continue", (W - 240f) / 2f, H - 84f, 240, 60, () => finishedField(done), 32);
+            if (!won && !standoff)
+            {
+                var replay = HoloBtn(d, "Log", 60, H - 74f, 140, 40, ShowLog, 16);
+                Tip.On(replay.targetGraphic, "Log", "Every shot of the fight, newest turn first. Key L.");
+            }
             Sfx.Play("sfx_click", 0.5f);
         }
 
@@ -4307,7 +4480,7 @@ namespace Silence.View
             ("Breaches, marks and flak", "A critical hit leaves the side it came through Breached: its armor counts as 0 until the ship is repaired. A Marked ship takes 1 more from each of the next so many hits; marks stack. Flak hits every enemy craft near the ship and shoots down every salvo there. In an elite, gate or nemesis fight the enemy has both: its lead ship marks the ship it aims at every third turn, and its smallest ship is a picket whose flak takes one of your salvoes a turn and hits your craft within 4 spans."),
             ("Ordnance", "A salvo flies a set distance each turn and homes in; a wreck or rock in its path stops it. A Seeker steers round them, and takes the nearest enemy if its target is gone. A cluster torpedo Bursts where it lands: every other ship within 3 spans is hit, yours too. A Mine is laid astern and waits: it goes off when an enemy ship's move passes within 2 spans, and does its damage to every ship within 3 spans, yours too. Craft do not set mines off. At a gate, or against a commander, the enemy brings its own: seeker and cluster torpedoes, and a picket that lays mines astern. A move that would set one off is drawn in orange. Flak and a ship on guard stop salvoes."),
             ("Fire and ion", "Plasma past the shields leaves a ship Burning: it loses that much hull as each of its turns begins, 1 less each time; Vent Plasma or repairs put it out. Ion takes shields, not hull, and leaves a ship Ionised: no shields come back while it lasts, and a ship of yours has an action fewer. Only an elite's lead ship, a gate's or a nemesis uses either on you. A lance ignores armor."),
-            ("Controls", "Drag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering. Tab goes to the next ship that can still act, F is done with this ship, Enter ends the turn."),
+            ("Controls", "Drag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering. Tab goes to the next ship that can still act, F is done with this ship, Enter ends the turn. L opens the Log: every shot of the fight in words. The enemy's turn plays at the speed set in Settings; hold Space while it plays for 4x."),
         };
 
         void ShowHelp() => ShowHelp(0);

@@ -13,6 +13,22 @@ namespace Silence.Core.Run
         /// <summary>The Fleet Log: sprite keys of every ship met in battle, on either side (rare variants end "_rare").</summary>
         public List<string> Seen = new List<string>();
         public int Runs, Wins;
+        /// <summary>The best score each faction has finished a run with (one entry per faction that has one).</summary>
+        public List<FactionBest> Bests = new List<FactionBest>();
+
+        /// <summary>The faction's best score so far, or -1 before its first counted run.</summary>
+        public int Best(string faction)
+        {
+            var b = Bests?.Find(x => x.Faction == faction);
+            return b == null ? -1 : b.Score;
+        }
+    }
+
+    [Serializable]
+    public sealed class FactionBest
+    {
+        public string Faction = "";
+        public int Score;
     }
 
     /// <summary>
@@ -72,6 +88,16 @@ namespace Silence.Core.Run
                 r.OpenedChorus = true;
             }
             if (r.Result == RunResult.Victory) p.Wins++;
+            // the faction's best score: beaten only if there was one to beat
+            if (p.Bests == null) p.Bests = new List<FactionBest>();
+            int score = RunRules.Score(r), best = p.Best(r.Faction);
+            if (score > best)
+            {
+                r.NewBest = best >= 0;
+                var entry = p.Bests.Find(x => x.Faction == r.Faction);
+                if (entry == null) p.Bests.Add(new FactionBest { Faction = r.Faction, Score = score });
+                else entry.Score = score;
+            }
             foreach (var h in c.Hulls)
                 if (!IsOpen(h, p) && Met(h.Goal, r))
                 {
