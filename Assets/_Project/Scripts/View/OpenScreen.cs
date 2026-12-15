@@ -1157,7 +1157,8 @@ namespace Silence.View
                     // its name under the base, and a bright ring and beam when one of its cards is under the pointer
                     var under0 = P(sh.Pos) + new Vector2(0f, ship.Radius * U * KY * 1.414f + 26f);
                     bool lit = i == cardShip;
-                    Callout(under0, ship.Name.ToUpperInvariant(), lit ? CallSignCol : NameCol);
+                    // the commander's quarry (the ship that hurt it most last time) carries the word in the race's pink
+                    Callout(under0, ship.Name.ToUpperInvariant() + (ship.Id == HuntedId() ? $"  <color=#{Gloss.Race}>HUNTED</color>" : ""), lit ? CallSignCol : NameCol);
                     if (Waiting(ship) && mode != Mode.Target)
                         Callout(Model(sh.Pos) + new Vector2(0f, -ship.Radius * U * 0.9f - 26f), $"{ship.AP} AP", ActionCol);
                     if (lit)
@@ -1725,9 +1726,17 @@ namespace Silence.View
             return string.Join(";  ", parts).ToUpperInvariant();
         }
 
+        /// <summary>The ship of yours the commander hunts (its quarry from your last meeting), or -1.</summary>
+        int HuntedId()
+        {
+            var hunter = battle.Ships.Find(x => x.IsCommander && x.Alive && x.HuntsId >= 0);
+            var quarry = hunter != null ? battle.Get(hunter.HuntsId) : null;
+            return quarry != null && quarry.Alive ? quarry.Id : -1;
+        }
+
         void Callout(Vector2 at, string text, Color col)
         {
-            float w = text.Length * 8f + 16f;
+            float w = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]*>", "").Length * 8f + 16f;
             var bg = Ui.Fill(labelRoot, "Callout", Mathf.Round(at.x - w / 2f), Mathf.Round(at.y - 9f), w, 18, new Color(0.04f, 0.05f, 0.07f, 0.9f));
             var t = Ui.Label(bg.transform, text, Skin.Stencil, 12, col, 0, 3, w, 14, TextAlignmentOptions.Center);
             t.textWrappingMode = TextWrappingModes.NoWrap;
@@ -1853,8 +1862,10 @@ namespace Silence.View
                 }
                 float tw = w - x0 - 12f, row = sel && sh.Alive ? 40f : 0f;
                 var guns = s.Abilities.Where(a => a.Kind == OpenKind.Fire).ToList();
-                var name = Ui.Label(p, (sh.Alive ? s.Name : s.Name + " - lost").ToUpperInvariant(), Skin.Stencil, 12, !sh.Alive ? Muted : sel ? Skin.Text : NameCol, x0, 8, tw - s.MaxAP * 18 - (sel ? 0 : guns.Count * 10 + 6) - 4, 18);
+                bool hunted = sh.Alive && s.Id == HuntedId();
+                var name = Ui.Label(p, (sh.Alive ? s.Name : s.Name + " - lost").ToUpperInvariant() + (hunted ? $"  <color=#{Gloss.Race}>HUNTED</color>" : ""), Skin.Stencil, 12, !sh.Alive ? Muted : sel ? Skin.Text : NameCol, x0, 8, tw - s.MaxAP * 18 - (sel ? 0 : guns.Count * 10 + 6) - 4, 18);
                 name.textWrappingMode = TextWrappingModes.NoWrap;
+                if (hunted) Tip.On(tag, "Hunted", $"{battle.CommanderName} wants this ship: it hurt them most when you last met. Their guns favour it: a shot at it wins unless another would take about 3 more hull.", Gloss.Race);
                 if (!sh.Alive) { y += h + 8; continue; }
                 if (sel)
                 {

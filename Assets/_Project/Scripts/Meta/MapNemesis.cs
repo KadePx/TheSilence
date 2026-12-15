@@ -17,16 +17,7 @@ namespace Silence.Meta
         static string Roman(int n) => n <= 1 ? "I" : n == 2 ? "II" : "III";
 
         /// <summary>What the commander says, chosen by what happened last time.</summary>
-        string HailLine(NemesisDef def)
-        {
-            var n = run.Nemesis;
-            string line = n.Meetings == 0 ? def.HailFirst
-                : n.Rank >= 3 ? def.HailFinal
-                : n.LastOutcome == NemesisOutcome.Standoff ? def.HailStandoff
-                : def.HailEscaped;
-            string scar = n.Scars.Count > 0 ? n.Scars[n.Scars.Count - 1] : "a week in dock";
-            return "\"" + line.Replace("{scar}", scar) + "\"";
-        }
+        string HailLine(NemesisDef def) => "\"" + RunRules.HailLine(run, def) + "\"";
 
         /// <summary>One line for the map's info bar and the node tooltip.</summary>
         string NemesisSummary()
@@ -52,6 +43,8 @@ namespace Silence.Meta
             }
             foreach (string scar in n.Scars) lines.Add("Scar: " + scar + ".");
             if (n.Adaptation != "") lines.Add("Refit: " + RunRules.AdaptationText(n.Adaptation) + ".");
+            var quarry = RunRules.Quarry(run);
+            if (quarry != null) lines.Add($"Hunted: the {quarry.Name}, which hurt them most. Their guns favour it.");
             lines.Add(n.Rank >= 3
                 ? "Rank III: this time the ship fights to the end."
                 : $"Breaks off at {content.Config.NemesisFleePercent} percent hull, after the enemy has acted. Take the ship from above that to nothing in one turn to finish it.");

@@ -161,6 +161,9 @@ namespace Silence.Core.Run
         public string Adaptation = "";
         public List<string> Scars = new List<string>();
         public NemesisOutcome LastOutcome;
+        /// <summary>The ship of yours that hurt the commander most when you last met: its index in <c>RunState.Ships</c> (-1: none yet), and its name.</summary>
+        public int QuarrySlot = -1;
+        public string QuarryName = "";
 
         public bool Hunting => Alive && !FellBack && !string.IsNullOrEmpty(Id);
     }

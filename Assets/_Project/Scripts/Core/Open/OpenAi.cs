@@ -348,6 +348,9 @@ namespace Silence.Core.Open
             return prey == null ? (null, null) : BestShot(b, ship, prey.Id);
         }
 
+        /// <summary>What a commander's quarry adds to a shot's score. A shot scores 4 a hull point, so this is three hull points.</summary>
+        public const int QuarryBias = 12;
+
         /// <summary>The gun shot that would take the most hull (only at <paramref name="only"/> if it is not -1).</summary>
         static (OpenWeapon, OpenShip) BestShot(OpenBattle b, OpenShip ship, int only, OpenWeapon onlyWeapon = null)
         {
@@ -362,6 +365,8 @@ namespace Silence.Core.Open
                     // none burns as hard yet, or shields stripped from a ship that is not ionised yet
                     var r = b.Resolve(ship.Pos, ship, w.Damage, t, w.Source, false, w);
                     int score = r.Hull * 4 + w.Damage + (t.Flagship ? 1 : 0);
+                    // a commander hunts the ship that hurt it most: worth three hull points of a better shot elsewhere
+                    if (t.Id == ship.HuntsId) score += QuarryBias;
                     if (w.Type == OpenDamage.Plasma && r.Past && t.Burning < w.Stacks) score += 10 + w.Stacks * 4;
                     if (w.Type == OpenDamage.Ion && r.Absorbed > 0) score += r.Absorbed + (t.Ionised == 0 ? 10 : 0); // ion takes hold only where it strips a shield
                     // the newer families: heat that brings on a strain, a shot that goes on to a second ship, a shove, a tether

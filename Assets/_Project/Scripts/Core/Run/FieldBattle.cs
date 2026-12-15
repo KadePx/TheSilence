@@ -184,6 +184,9 @@ namespace Silence.Core.Run
                     if (nem.Adaptation == "lance") s.LanceWard = 3;
                     if (nem.Adaptation == "craft") s.CraftWard = 1;
                     if (nem.Adaptation == "guns") { s.Armor[(int)OpenArc.Port] += 2; s.Armor[(int)OpenArc.Starboard] += 2; }
+                    // and it hunts the ship that hurt it most when you last met, if that ship is here
+                    var quarry = nemesisFight && RunRules.Quarry(r) != null ? mine.Find(x => x.Slot == nem.QuarrySlot) : null;
+                    if (quarry != null) s.HuntsId = quarry.Id;
                 }
                 else if (nemesisFight && r.PendingHail == "board") s.StunnedThroughTurn = cfg.HailBoardTurns;
                 var at = Place(b, s, 15000 + (u.Col - 5) * HexSpan, (u.Row - 3) * 5000);
@@ -380,6 +383,7 @@ namespace Silence.Core.Run
                 res.CommanderKilled = !commander.Escaped && commander.Hull <= 0;
                 res.CommanderHull = Math.Max(0, commander.Hull);
                 foreach (var kv in b.CommanderDamage) res.CommanderDamage[kv.Key] = kv.Value;
+                res.CommanderQuarry = b.CommanderQuarry();
             }
             return res;
         }

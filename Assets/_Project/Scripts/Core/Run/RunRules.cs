@@ -960,6 +960,32 @@ namespace Silence.Core.Run
             }
         }
 
+        /// <summary>The ship the commander hunts (R12): the one that hurt it most when you last met, while it is still afloat; else null.</summary>
+        public static ShipState Quarry(RunState r)
+        {
+            var n = r.Nemesis;
+            if (n == null || n.QuarrySlot < 0 || n.QuarrySlot >= r.Ships.Count) return null;
+            var ship = r.Ships[n.QuarrySlot];
+            return ship.Alive && ship.Name == n.QuarryName ? ship : null;
+        }
+
+        /// <summary>
+        /// What the commander says in the hail, chosen by what happened last time, with {scar} filled in. While it hunts a
+        /// ship of yours its quarry line follows, with {quarry} as that ship's name.
+        /// </summary>
+        public static string HailLine(RunState r, NemesisDef def)
+        {
+            var n = r.Nemesis;
+            string line = n.Meetings == 0 ? def.HailFirst
+                : n.Rank >= 3 ? def.HailFinal
+                : n.LastOutcome == NemesisOutcome.Standoff ? def.HailStandoff
+                : def.HailEscaped;
+            var quarry = Quarry(r);
+            if (quarry != null && def.HailQuarry != "") line += " " + def.HailQuarry;
+            string scar = n.Scars.Count > 0 ? n.Scars[n.Scars.Count - 1] : "a week in dock";
+            return line.Replace("{scar}", scar).Replace("{quarry}", quarry != null ? quarry.Name : "your fleet");
+        }
+
         /// <summary>After a fight the commander was in: dead and looted, or away and changed by it.</summary>
         static void ResolveNemesis(RunState r, RunContent c, BattleResult b, Pcg32 rng)
         {
@@ -993,6 +1019,12 @@ namespace Silence.Core.Run
                 n.Scars.Add(ScarText(worst));
             }
             n.Rank = n.Grudge >= 3 ? 3 : Math.Min(3, n.Rank + 1);
+            // the ship that hurt it most is the one it comes back for
+            if (b.CommanderQuarry >= 0 && b.CommanderQuarry < r.Ships.Count)
+            {
+                n.QuarrySlot = b.CommanderQuarry;
+                n.QuarryName = r.Ships[b.CommanderQuarry].Name;
+            }
             PlaceNemesis(r, c, rng, r.Current.Layer + 2);
             r.Journal.Add(b.CommanderEscaped
                 ? $"{def.Name} broke off with {b.CommanderHull} hull left. They will be back, refitted."

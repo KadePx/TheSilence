@@ -87,6 +87,8 @@ namespace Silence.View
                 Text = "Some fights are in bad space, and pay more salvage. Ion storm: no ship's shields come back. Nebula: a shot from or into a cloud reaches 3 spans less. Dense field: more rock and wreckage, which block moves and lines of fire." },
             new Term { Id = "nemesis", Colour = Danger, Title = "The commander hunting you", Pattern = @"nemesis|commander|grudge|rank III|rank II|rank I\b|breaks? off|broke off",
                 Text = "One rival commander hunts each run. Below rank III their ship breaks off when it is badly hurt, after the enemy has acted, and comes back a rank higher and refitted against whatever hurt it most. Kill it in one turn from above that line, or taunt a returning commander into staying. Rank III fights to the end." },
+            new Term { Id = "hunted", Colour = Race, Title = "Hunted", Pattern = @"Hunted(?! by)|HUNTED(?! BY)", CaseSensitive = true,
+                Text = "The commander hunting you remembers the ship of yours that hurt it most when you last met. Next time its guns favour that ship: a shot at it wins over a shot elsewhere unless the other would take about 3 more hull. Use it as bait, or keep it back." },
             new Term { Id = "edict", Colour = "fff0b8", Title = "Edict of the Prime", Pattern = @"Edicts? of the Prime|Edicts?|Inquisitor Aboard|Inquisitors?",
                 Text = "An order from the Prime for this sector, judged when you reach the gate. Two are read out and you take one. Obeyed, it pays what it promised. Broken, an Inquisitor comes aboard and audits the crew: Ordinals are taken." },
             new Term { Id = "elite", Colour = Danger, Title = "Elite", Pattern = @"elite",

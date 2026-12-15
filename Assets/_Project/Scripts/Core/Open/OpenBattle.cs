@@ -330,6 +330,8 @@ namespace Silence.Core.Open
         public int Slot = -1;
         /// <summary>A nemesis commander's ship.</summary>
         public bool IsCommander;
+        /// <summary>A commander's quarry: the id of the ship of yours that hurt it most when you last met (-1: none). Its guns favour that ship (<see cref="OpenAi.QuarryBias"/>).</summary>
+        public int HuntsId = -1;
         /// <summary>A rare variant (<see cref="Silence.Core.Run.FleetLog"/>): destroying it pays a bounty.</summary>
         public bool Rare;
         /// <summary>At or below this hull after the enemy has acted, it breaks off and leaves the field (0: fights on).</summary>
@@ -542,6 +544,17 @@ namespace Silence.Core.Open
         public int CloudRangePenalty = 3000;
         /// <summary>Damage the nemesis commander took, by source (see <see cref="OpenWeapon.Source"/>).</summary>
         public readonly Dictionary<string, int> CommanderDamage = new Dictionary<string, int>();
+        /// <summary>Hull damage the nemesis commander took, by the run slot of the ship of yours that dealt it (its guns and salvoes; not craft).</summary>
+        public readonly Dictionary<int, int> CommanderDamageBySlot = new Dictionary<int, int>();
+
+        /// <summary>The run slot of the ship that did the commander the most hull damage (ties: the lower slot), or -1.</summary>
+        public int CommanderQuarry()
+        {
+            int best = -1, most = 0;
+            foreach (var kv in CommanderDamageBySlot)
+                if (kv.Value > most || (kv.Value == most && most > 0 && kv.Key < best)) { most = kv.Value; best = kv.Key; }
+            return best;
+        }
 
         /// <summary>Hull damage in one hit that is a critical, the heat over the cap that strains the reactor, and what the strain costs.</summary>
         public const int CritThreshold = 5, StrainMargin = 4, StrainDamage = 6;
@@ -2245,6 +2258,12 @@ namespace Silence.Core.Open
             {
                 CommanderDamage.TryGetValue(source, out int sofar);
                 CommanderDamage[source] = sofar + hull;
+                var by = Get(fromId);
+                if (by != null && by.Side == OpenSide.Player && by.Slot >= 0)
+                {
+                    CommanderDamageBySlot.TryGetValue(by.Slot, out int slotSofar);
+                    CommanderDamageBySlot[by.Slot] = slotSofar + hull;
+                }
             }
             Log.Add(new OpenEvent
             {

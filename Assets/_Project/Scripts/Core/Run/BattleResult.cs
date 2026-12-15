@@ -35,6 +35,8 @@ namespace Silence.Core.Run
         public int CommanderHull;
         /// <summary>Damage the commander took, by source ("lance", "guns", "craft", "other").</summary>
         public Dictionary<string, int> CommanderDamage = new Dictionary<string, int>();
+        /// <summary>The run slot of the ship that did the commander the most hull damage (R12), or -1. The hex battle leaves it -1.</summary>
+        public int CommanderQuarry = -1;
 
         public bool Fought(int ship) => ship < Hull.Length && Hull[ship] >= 0;
         public bool Lost(int ship) => Fought(ship) && Hull[ship] == 0;
