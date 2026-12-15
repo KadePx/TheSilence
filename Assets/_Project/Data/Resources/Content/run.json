@@ -200,6 +200,7 @@
   "sectorDamage": 0,
   "fieldEnemyDamagePercent": 178,
   "fieldSecondaryGunPercent": 50,
+  "fieldEliteDamagePercent": 150,
   "fieldEnemyHullPercent": 188,
   "chorusEnemyDamagePercent": 131,
   "chorusEnemyHullPercent": 138,

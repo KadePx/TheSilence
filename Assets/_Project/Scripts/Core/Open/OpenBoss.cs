@@ -3,14 +3,21 @@ using System.Collections.Generic;
 
 namespace Silence.Core.Open
 {
-    /// <summary>Something a boss has declared it will do on its next turn, drawn on the table a turn ahead: a ring and a line of text.</summary>
+    /// <summary>
+    /// Something declared a turn ahead, drawn on the table: a boss's ring and a line of text, or (<see cref="Width"/>
+    /// above 0) a charged lane from <see cref="Pos"/> to <see cref="To"/> that hits every ship in it.
+    /// </summary>
     public sealed class OpenTelegraph
     {
         public Vec Pos;
         public int Radius;
         public string Text = "";
-        /// <summary>The ship it is about, when it is about one (the ring follows that ship); -1 for a place.</summary>
+        /// <summary>The ship it is about, when it is about one (the ring follows that ship); -1 for a place. A lane: the ship that charges it.</summary>
         public int ShipId = -1;
+        /// <summary>A lane: where it ends, how wide it is (0: a ring), what it does to each ship in it, and the weapon it fires.</summary>
+        public Vec To;
+        public int Width, Damage;
+        public OpenWeapon Weapon;
     }
 
     /// <summary>

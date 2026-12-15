@@ -216,6 +216,7 @@
   "sectorDamage": 0,
   "fieldEnemyDamagePercent": 131,
   "fieldSecondaryGunPercent": 50,
+  "fieldEliteDamagePercent": 130,
   "fieldEnemyHullPercent": 138,
   "sectorRepairPercent": 100,
   "fleetCaps": [

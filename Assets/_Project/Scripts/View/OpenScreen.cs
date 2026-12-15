@@ -1107,6 +1107,23 @@ namespace Silence.View
             // what a boss has declared for its turn: a ring on the table and what it will do
             foreach (var tele in battle.Telegraphs)
             {
+                if (tele.Width > 0)
+                {
+                    // a charged lane: a violet band from the bow as far as the weapon reaches, the warning at its middle
+                    var a0 = new Vector2(tele.Pos.X, tele.Pos.Y);
+                    var a1 = new Vector2(tele.To.X, tele.To.Y);
+                    var along = (a1 - a0).normalized;
+                    var side = new Vector2(-along.y, along.x) * (tele.Width / 2f);
+                    var violet = Skin.Hex(Gloss.Hazard);
+                    bool hotLane = tele.ShipId == hoverShip;
+                    under.Quad(P(a0 + side), P(a1 + side), P(a1 - side), P(a0 - side), Skin.Alpha(violet, hotLane ? 0.3f : 0.18f));
+                    under.Line(P(a0 + side), P(a1 + side), 2f, Skin.Alpha(violet, 0.9f));
+                    under.Line(P(a0 - side), P(a1 - side), 2f, Skin.Alpha(violet, 0.9f));
+                    under.Line(P(a1 + side), P(a1 - side), 2f, Skin.Alpha(violet, 0.9f));
+                    under.Dashed(P(a0), P(a1), 1f, Skin.Alpha(violet, 0.5f), 6f, 6f);
+                    Callout(P((a0 + a1) * 0.5f) + new Vector2(0f, -14f), tele.Text, violet);
+                    continue;
+                }
                 var where = tele.ShipId >= 0 && tele.ShipId < shown.Count ? shown[tele.ShipId].Pos : new Vector2(tele.Pos.X, tele.Pos.Y);
                 var warn = Skin.Alpha(Skin.Hex(Gloss.Hazard), 0.9f);
                 Ring(under, where, tele.Radius, warn, 2f, 2);
@@ -1421,9 +1438,11 @@ namespace Silence.View
                     ghostForecast = OpenAi.Forecast(battle, out _, s.Id, toV, face);
                 }
                 int guns = 0, loss = 0, soak = 0;
-                foreach (var x in ghostForecast) if (x.TargetId == s.Id) { guns++; loss += x.Hull; soak += x.Absorbed; }
+                bool laned = false;
+                foreach (var x in ghostForecast) if (x.TargetId == s.Id) { if (x.Lane) laned = true; else guns++; loss += x.Hull; soak += x.Absorbed; }
                 string cost = loss > 0 ? $"-{loss} HULL" : $"-{soak} SHIELD";
-                Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 44f), guns > 0 ? $"UNDER {guns} GUN{(guns > 1 ? "S" : "")}  {cost}" : "CLEAR OF THEIR GUNS", guns > 0 ? (loss > 0 ? Skin.Bad : Skin.Cyan) : Skin.Good);
+                string exposure = laned ? (guns > 0 ? $"IN THE LANE, UNDER {guns} GUN{(guns > 1 ? "S" : "")}" : "IN THE LANE") : $"UNDER {guns} GUN{(guns > 1 ? "S" : "")}";
+                Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 44f), guns > 0 || laned ? $"{exposure}  {cost}" : "CLEAR OF THEIR GUNS", guns > 0 || laned ? (loss > 0 ? Skin.Bad : Skin.Cyan) : Skin.Good);
             }
             string how = dragMove != null ? "RELEASE" : "CLICK, OR DRAG TO FACE";
             Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 22f), mined ? $"MOVE {spans:0.#} SPANS  -  SETS OFF A MINE"
@@ -2617,6 +2636,42 @@ namespace Silence.View
                 Flash($"The {lost} is laid to rest. " + Bosses.Short(battle), 8f);
                 hint.text = flash;
                 yield return new WaitForSeconds(0.9f);
+            }
+            else if (t == "CHARGING")
+            {
+                // a lead ship paints its lane: said once, and the rule kept in the hint line
+                var foe = battle.Ships[e.ShipId];
+                var w = foe.Weapons.Find(x => x.Charged);
+                Floater(at, "CHARGING", hazard, 24, true);
+                RingBurst(sh.Pos, radius + 900f, hazard, 0.6f);
+                Hear("sfx_shield", sh.Pos);
+                Flash($"The {foe.Name} is charging its {(w != null ? w.Name.ToLowerInvariant() : "signature weapon")}: {e.Amount} to every ship in the violet lane when you end the turn, its own too. Get clear, or put theirs in the way.", 8f);
+                hint.text = flash;
+                yield return new WaitForSeconds(0.35f);
+            }
+            else if (t == "CHARGE LOST")
+            {
+                Floater(at, t, Muted, 24);
+                yield return new WaitForSeconds(0.3f);
+            }
+            else if (t.EndsWith(" FIRES") && e.From != e.To)
+            {
+                // the lane goes off: the whole band flares violet, then white down its middle, and thins out
+                Vector2 a0 = new Vector2(e.From.X, e.From.Y), a1 = new Vector2(e.To.X, e.To.Y);
+                var along = (a1 - a0).normalized;
+                var violet = e.Type == OpenDamage.Plasma ? PlasmaCol : e.Type == OpenDamage.Acid ? AcidCol : hazard;
+                Floater(at, t, violet, 24, true);
+                Hear("sfx_lance", sh.Pos);
+                Jolt(0.5f);
+                for (float k = 0; k < 0.45f; k += Time.deltaTime)
+                {
+                    float f = k / 0.45f, half = e.Amount / 2f * (f < 0.3f ? f / 0.3f : 1f - (f - 0.3f) / 0.7f * 0.8f);
+                    var side = new Vector2(-along.y, along.x) * half;
+                    Redraw();
+                    over.Quad(P(a0 + side), P(a1 + side), P(a1 - side), P(a0 - side), Skin.Alpha(violet, 0.55f * (1f - f * 0.6f)));
+                    over.Line(P(a0), P(a1), Mathf.Max(1f, 6f * (1f - f)), Color.white);
+                    yield return null;
+                }
             }
             else if (t == "GRAPPLE FALLS SHORT")
             {

@@ -116,7 +116,7 @@ namespace Silence.Core.Open
             int shots = 0;
             foreach (var w in ship.Weapons)
             {
-                if (w.Missile) continue;
+                if (w.Missile || w.Charged) continue; // a charged weapon fires down its lane, not at what it is turned to
                 foreach (var t in b.Ships.ToArray())
                     if (t.Alive && t.Side != ship.Side && !t.IsCraft && b.Check(at, heading, w, t, -OpenBattle.Jam(ship)) == Shot.Clear) { shots += 600 + w.Damage * 10; break; }
             }
@@ -150,7 +150,7 @@ namespace Silence.Core.Open
             // stand off at well inside its guns' reach, not alongside
             int reach = 0;
             foreach (var w in ship.Weapons)
-                if (!w.Missile) reach = Math.Max(reach, w.Range);
+                if (!w.Missile && !w.Charged) reach = Math.Max(reach, w.Range);
             return Math.Max(ship.Broadsider ? 4000 : 3000, reach * 6 / 10);
         }
 
@@ -209,7 +209,7 @@ namespace Silence.Core.Open
             // then the rest of its guns, hardest first: at the declared target while it bears, otherwise the best shot each has
             var rest = new List<OpenWeapon>();
             foreach (var g in ship.Weapons)
-                if (g != w && !g.Missile) rest.Add(g);
+                if (g != w && !g.Missile && !g.Charged) rest.Add(g);
             rest.Sort((x, y) => y.Damage != x.Damage ? y.Damage.CompareTo(x.Damage) : ship.Weapons.IndexOf(x).CompareTo(ship.Weapons.IndexOf(y)));
             foreach (var g in rest)
             {
@@ -232,7 +232,7 @@ namespace Silence.Core.Open
             var t = b.Get(s.IntentTargetId);
             if (t == null || !t.Alive) return false;
             foreach (var w in s.Weapons)
-                if (!w.Missile && w.Disabled == 0 && b.Check(s, w, t) == Shot.Clear) return false;
+                if (!w.Missile && !w.Charged && w.Disabled == 0 && b.Check(s, w, t) == Shot.Clear) return false;
             return true;
         }
 
@@ -242,6 +242,8 @@ namespace Silence.Core.Open
             public int ShooterId, TargetId, Hull, Absorbed;
             public string Weapon;
             public int Damage;
+            /// <summary>A charged lane, not a gun: it hits everything in it.</summary>
+            public bool Lane;
         }
 
         /// <summary>
@@ -292,6 +294,24 @@ namespace Silence.Core.Open
                     if (s.StunnedThroughTurn >= b.Turn || OpenBattle.Overheated(s)) continue;
                     s.Feral = b.IsFeral(s);
                     var shooter = s;
+                    // its charged lane goes off first: what it does to each ship of yours in it
+                    var lane = b.LaneOf(s);
+                    if (lane != null && lane.Weapon != null && lane.Weapon.Disabled == 0)
+                        foreach (var t in ships)
+                        {
+                            if (!t.Alive || t.IsCraft || t.Side != OpenSide.Player || !OpenBattle.InLane(lane, t)) continue;
+                            bool ion = lane.Weapon.Type == OpenDamage.Ion;
+                            int arc = (int)OpenMath.ArcOf(t.Pos, t.Heading, lane.Pos);
+                            var r = b.Resolve(lane.Pos, shooter, OpenBattle.LaneDamage(lane, t), t, lane.Weapon.Source, ion);
+                            t.ShieldArcs[arc] -= r.Absorbed;
+                            t.Hull -= r.Hull;
+                            t.HitsTaken++;
+                            if (t.Marked > 0) t.Marked--;
+                            if (ion) t.Shields = 0;
+                            if (lane.Weapon.Type == OpenDamage.Acid) t.Corroded += Math.Max(0, lane.Weapon.Stacks - b.Perks.StatusWard);
+                            if (t.Alive && r.Hull >= OpenBattle.CritThreshold && t.Armor[arc] > 0) t.Breached[arc] = true;
+                            list.Add(new Threat { ShooterId = s.Id, TargetId = t.Id, Weapon = lane.Weapon.Name, Damage = lane.Damage, Hull = r.Hull, Absorbed = r.Absorbed, Lane = true });
+                        }
                     bool alive = true;
                     Volley(b, s, (w, t) =>
                     {
@@ -341,7 +361,7 @@ namespace Silence.Core.Open
             {
                 if (!t.Alive || t.Side == ship.Side) continue;
                 long d = OpenMath.Dist(ship.Pos, t.Pos);
-                if (d >= near || !ship.Weapons.Exists(w => !w.Missile && w.Disabled == 0 && b.Check(ship, w, t) == Shot.Clear)) continue;
+                if (d >= near || !ship.Weapons.Exists(w => !w.Missile && !w.Charged && w.Disabled == 0 && b.Check(ship, w, t) == Shot.Clear)) continue;
                 near = d;
                 prey = t;
             }
@@ -360,7 +380,7 @@ namespace Silence.Core.Open
             foreach (var w in ship.Weapons)
                 foreach (var t in b.Ships.ToArray())
                 {
-                    if ((onlyWeapon != null && w != onlyWeapon) || w.Missile || w.Disabled > 0 || !t.Alive || t.Side == ship.Side || (only >= 0 && t.Id != only) || b.Check(ship, w, t) != Shot.Clear) continue;
+                    if ((onlyWeapon != null && w != onlyWeapon) || w.Missile || w.Charged || w.Disabled > 0 || !t.Alive || t.Side == ship.Side || (only >= 0 && t.Id != only) || b.Check(ship, w, t) != Shot.Clear) continue;
                     // by the rules' own sum (band, focus fire, armor), and what the shot would leave behind: a fire where
                     // none burns as hard yet, or shields stripped from a ship that is not ionised yet
                     var r = b.Resolve(ship.Pos, ship, w.Damage, t, w.Source, false, w);
@@ -446,6 +466,9 @@ namespace Silence.Core.Open
         /// The bot's move for one ship: a point within what it has left to move (or staying put) and a facing within
         /// its turn, to bring the most guns to bear now, at a fighting range, clear of rocks and in sight of the enemy.
         /// </summary>
+        /// <summary>What a spot in a live charged lane costs the bot's helm (a gun that bears is worth 1000).</summary>
+        public const int LanePenalty = 3000;
+
         public static void Steer(OpenBattle b, OpenShip s)
         {
             var near = OpenAi.Nearest(b, s);
@@ -470,13 +493,17 @@ namespace Silence.Core.Open
                 bool stay = at == s.Pos;
                 if (!stay && b.PathTo(s, s.Pos, at) != Stop.None) continue;
                 if (!stay && b.MineOnPath(s, s.Pos, at)) continue; // it sees the ring as you do
+                // a charged lane is worth three guns to be out of
+                long laned = 0;
+                foreach (var lane in b.Telegraphs)
+                    if (OpenBattle.InLane(lane, at, s.Radius)) laned += LanePenalty;
                 int from = stay ? s.StartHeading : OpenMath.Bearing(s.Pos, at);
                 for (int off = -limit; off <= limit; off += OpenMath.HeadingStep)
                 {
                     if (limit >= 180 && off == limit) break;
                     int h = OpenMath.Norm(from + off);
                     int guns = Guns(b, s, at, h);
-                    long score = guns * 1000L;
+                    long score = guns * 1000L - laned;
                     score -= Math.Abs(OpenMath.Dist(at, near.Pos) - ideal) / 10;
                     if (b.Clear(at, near.Pos)) score += 150;
                     if (cantor != null && OpenMath.Dist(cantor.Pos, at) <= cantor.SynapseReach) score += 400;

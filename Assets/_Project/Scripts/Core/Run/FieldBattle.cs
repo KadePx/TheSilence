@@ -214,6 +214,14 @@ namespace Silence.Core.Run
                     if (s.Side == OpenSide.Enemy && !s.IsCraft && (lead == null || s.IsCommander && !lead.IsCommander || s.IsCommander == lead.IsCommander && s.MaxHull > lead.MaxHull)) lead = s;
                 if (lead != null)
                 {
+                    // scaled like every other enemy gun, and charged: it fires down a lane it declares a turn ahead
+                    signature.Damage = Math.Max(1, signature.Damage * damagePercent / 100);
+                    signature.Charged = true;
+                    // these fights lean on their guns: the charge is dodged more often than not
+                    if (cfg.FieldEliteDamagePercent != 100)
+                        foreach (var s in b.Ships)
+                            if (s.Side == OpenSide.Enemy && !s.IsCraft)
+                                foreach (var w in s.Weapons) w.Damage = Math.Max(1, w.Damage * cfg.FieldEliteDamagePercent / 100);
                     lead.Weapons.Add(signature);
                     // and it spots for its fleet: the ship it means to fire on is Marked
                     lead.Spotter = nemesisFight || enc.Tier == 3 ? 2 : 1;

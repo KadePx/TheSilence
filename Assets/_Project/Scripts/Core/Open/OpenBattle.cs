@@ -155,6 +155,11 @@ namespace Silence.Core.Open
         public int MinRange;
         /// <summary>What kind of damage it deals, for a nemesis commander's adaptation: "lance", "guns", "craft" or "other".</summary>
         public string Source = "guns";
+        /// <summary>
+        /// A signature weapon that is charged, not fired: it never fires as an ordinary gun. Its ship declares a lane a
+        /// turn ahead and fires down it, through every ship in it, either side (<see cref="OpenBattle.Charges"/>).
+        /// </summary>
+        public bool Charged;
 
         public bool Bears(OpenArc arc)
             => Missile || (arc == OpenArc.Fore ? Fore : arc == OpenArc.Aft ? Aft : Sides);
@@ -344,6 +349,10 @@ namespace Silence.Core.Open
         public int CraftWard;
         /// <summary>Does nothing in its turns up to and including this one (its relay was boarded).</summary>
         public int StunnedThroughTurn;
+        /// <summary>A ship with a <see cref="OpenWeapon.Charged"/> weapon: your turns until it may charge again (0: ready).</summary>
+        public int ChargeWait;
+        /// <summary>It has declared a charge this turn: it neither moves nor turns until its turn is over.</summary>
+        public bool Charging;
 
         /// <summary>
         /// Small craft (darts, gunships): no facing and no helm. When its side's turn ends it flies up to <see cref="Move"/>
@@ -488,7 +497,7 @@ namespace Silence.Core.Open
     /// abilities and plays fleet orders with the fleet's command, then the player's ships drift; each enemy fires from where it sits (the position the player saw all turn), then turns,
     /// changes speed and drifts.
     /// </summary>
-    public sealed class OpenBattle
+    public sealed partial class OpenBattle
     {
         /// <summary>Half the size of the field. Nothing may leave it.</summary>
         public int HalfWidth = 36000, HalfHeight = 22000;
@@ -1522,9 +1531,14 @@ namespace Silence.Core.Open
                 TurnStartSystems(s);
                 Statuses(s);
                 if (CheckOver()) return;
-                if (!s.Alive || s.StunnedThroughTurn >= Turn) continue;
+                if (!s.Alive || s.StunnedThroughTurn >= Turn)
+                {
+                    if (s.Alive) LoseCharge(s); // stunned: a charge it declared comes to nothing
+                    continue;
+                }
                 if (Overheated(s))
                 {
+                    LoseCharge(s);
                     // heat at its cap: the ship shuts its guns down for the turn and dumps the lot
                     s.Heat = 0;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Text = "OVERHEATED  HOLDS FIRE" });
@@ -1544,9 +1558,15 @@ namespace Silence.Core.Open
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = 1, Text = "REGROWS 1" });
                 }
                 if (s.Feral) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = 1, Text = "FERAL" });
+                // a charged lane goes off first, before its other guns
+                FireCharge(s);
+                if (CheckOver()) return;
+                if (!s.Alive) continue;
                 OpenAi.Fire(this, s);
                 if (CheckOver()) return;
             }
+            // a lane whose ship did not live to fire it is gone with it
+            Telegraphs.RemoveAll(t => t.Width > 0);
             // every enemy moves as your ships do, each to the spot it declared; then the fleet comes round to face; then your guards fire
             var facings = new List<(OpenShip Ship, int Heading)>();
             foreach (var s in Ships.ToArray())
@@ -1561,7 +1581,15 @@ namespace Silence.Core.Open
                         facings.Add((s, s.Heading));
                     }
                     else if (s.CoreId >= 0) facings.Add((s, s.Heading)); // a part of something bigger goes where that goes
+                    else if (s.Charging)
+                    {
+                        // it spent its turn on the charge: it held still and kept its heading
+                        s.IntentMoves = false;
+                        s.MovedThisTurn = 0;
+                        facings.Add((s, s.Heading));
+                    }
                     else facings.Add((s, OpenAi.Manoeuvre(this, s)));
+                    s.Charging = false;
                     s.Snared = 0;
                     WearOff(s);
                 }
@@ -1695,6 +1723,8 @@ namespace Silence.Core.Open
                     OpenAi.PlanMove(this, s);
                 }
             Bosses.Plan(this);
+            // after the boss's plan, which clears the table's telegraphs: a lead ship with a signature charge paints its lane
+            Charges();
         }
 
         /// <summary>Is this craft within 6 spans of a ship of its side that launches craft?</summary>
@@ -2583,6 +2613,8 @@ namespace Silence.Core.Open
             if (ship.IsCommander && BarkDeath != "") Log.Add(new OpenEvent { Kind = OpenEventKind.Comms, ShipId = ship.Id, TargetId = -1, Text = BarkDeath });
             Log.Add(new OpenEvent { Kind = OpenEventKind.Destroyed, ShipId = ship.Id, TargetId = -1 });
             Bosses.Destroyed(this, ship);
+            Telegraphs.RemoveAll(t => t.Width > 0 && t.ShipId == ship.Id); // its lane goes with it
+            ship.Charging = false;
             if (ship.Side == OpenSide.Enemy && !ship.IsCraft && Perks.Has("contagion_logic") && (ship.Burning > 0 || ship.Ionised > 0 || ship.Corroded > 0 || ship.Marked > 0))
             {
                 // Contagion Logic: what it carried passes to the nearest of its fleet within 4 spans

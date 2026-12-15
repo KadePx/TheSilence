@@ -316,6 +316,10 @@ namespace Silence.Core.Run
         public int FieldEnemyDamagePercent = 100, FieldEnemyHullPercent = 100;
         /// <summary>On the field each enemy fires every gun that bears: what its guns but the hardest hitter deal, as a percent.</summary>
         public int FieldSecondaryGunPercent = 100;
+        /// <summary>On the field, a fight whose lead carries a signature charge (an elite, a gate without a boss, a nemesis):
+        /// every enemy gun but the charge deals this percent. The charge is dodged more often than not, so these fights
+        /// lean on their guns.</summary>
+        public int FieldEliteDamagePercent = 100;
         /// <summary>The same two for a fleet of Chorus ships, which is not this faction's usual enemy (0: as the others).</summary>
         public int ChorusEnemyDamagePercent, ChorusEnemyHullPercent;
         /// <summary>Field runs: the chance in percent that an ordinary enemy capital is its rare variant, and the scrap
