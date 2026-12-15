@@ -34,6 +34,8 @@ namespace Silence.Core.Run
         public int ScatterAsteroids, ScatterDebris;
         public int Scrap;
         public int TurnLimit;
+        /// <summary>How the enemy comes on (<see cref="FieldBattle.Setups"/>): "line" (the default), "pincer", "flank" or "crossing".</summary>
+        public string Setup = "line";
         /// <summary>Units added when the Concord fleet reached the gate first or Venn is enraged.</summary>
         public List<EncounterUnit> Reinforcements = new List<EncounterUnit>();
         /// <summary>A boss of its own (<see cref="Open.Bosses"/>) that joins the units on the field; empty for none. The units are its escorts.</summary>

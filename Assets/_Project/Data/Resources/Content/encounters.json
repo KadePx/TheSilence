@@ -135,6 +135,7 @@
   },
   {
    "id": "wolfpack",
+   "setup": "pincer",
    "name": "Skiff Wolfpack",
    "tier": 1,
    "scrap": 30,
@@ -171,6 +172,7 @@
   },
   {
    "id": "tender_group",
+   "setup": "crossing",
    "name": "Repair Convoy",
    "tier": 1,
    "scrap": 32,
@@ -289,6 +291,7 @@
   },
   {
    "id": "hunters",
+   "setup": "pincer",
    "name": "Hunter Squadron",
    "tier": 2,
    "scrap": 56,
@@ -604,6 +607,7 @@
   },
   {
    "id": "drift_torpedo_run",
+   "setup": "flank",
    "name": "Torpedo Run",
    "tier": 1,
    "sector": 2,
@@ -682,6 +686,7 @@
   },
   {
    "id": "drift_wolves",
+   "setup": "flank",
    "name": "Grave Wolves",
    "tier": 1,
    "sector": 2,
@@ -945,6 +950,7 @@
   },
   {
    "id": "cho_brood",
+   "setup": "pincer",
    "name": "Budding Ground",
    "tier": 1,
    "scrap": 31,

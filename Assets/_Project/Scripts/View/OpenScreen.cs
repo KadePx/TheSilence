@@ -375,7 +375,7 @@ namespace Silence.View
             DrawFloor();
             mode = Mode.Idle;
             PickHelm();
-            Flash("Each ship: click in its ring to move it, click which way to face, then spend its actions on its abilities. Leftover actions can go on Guard. Fleet orders sit on the right.", 12f);
+            OpeningFlash();
             Refresh();
             // the first field battle ever: the coach walks through one turn
             if (coach == null && PlayerPrefs.GetInt(CoachSeenKey, 0) == 0) StartCoach();
@@ -465,7 +465,16 @@ namespace Silence.View
             }
             Destroy(shade.gameObject);
             hailing = false;
+            // the hail covered the opening line: say it again
+            if (battle.Turn == 1) OpeningFlash();
             if (helm >= 0) yield return GlideTo(helm, 0.6f);
+        }
+
+        /// <summary>The opening line: how the enemy came on (R6) when it is not a plain line ahead, else how to give orders.</summary>
+        void OpeningFlash()
+        {
+            if (battle.SetupLine != "") Flash($"<color=#d9573f>{battle.SetupLine}.</color> Turn and face before they close.", 10f);
+            else Flash("Each ship: click in its ring to move it, click which way to face, then spend its actions on its abilities. Leftover actions can go on Guard. Fleet orders sit on the right.", 12f);
         }
 
         /// <summary>Ease the camera to centre on a ship.</summary>

@@ -122,6 +122,7 @@
   },
   {
    "id": "asc_wolfpack",
+   "setup": "pincer",
    "name": "Blade Pack",
    "tier": 1,
    "scrap": 30,
@@ -242,6 +243,7 @@
   },
   {
    "id": "asc_tithe_fleet",
+   "setup": "crossing",
    "name": "Tithe Fleet",
    "tier": 2,
    "scrap": 52,
@@ -291,6 +293,7 @@
   },
   {
    "id": "asc_executioners",
+   "setup": "pincer",
    "name": "Executioners",
    "tier": 2,
    "scrap": 56,
@@ -603,6 +606,7 @@
   },
   {
    "id": "drift_asc_pack",
+   "setup": "flank",
    "name": "Reclaimers",
    "tier": 1,
    "sector": 2,
@@ -649,6 +653,7 @@
   },
   {
    "id": "drift_asc_vats",
+   "setup": "crossing",
    "name": "Vat Convoy",
    "tier": 1,
    "sector": 2,
@@ -727,6 +732,7 @@
   },
   {
    "id": "drift_asc_purge",
+   "setup": "flank",
    "name": "The Purge Detail",
    "tier": 2,
    "sector": 2,
@@ -951,6 +957,7 @@
   },
   {
    "id": "cho_brood",
+   "setup": "pincer",
    "name": "Budding Ground",
    "tier": 1,
    "scrap": 31,

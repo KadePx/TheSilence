@@ -528,6 +528,8 @@ namespace Silence.Core.Open
         /// <summary>The race: a fight that runs past <see cref="RaceTurn"/> moves both rivals on by <see cref="RaceDelay"/> (0: no such rule). A gate that reaches the turn limit ends the run.</summary>
         public int RaceTurn, RaceDelay, WithdrawalDelay;
         public bool IsGate;
+        /// <summary>How the enemy came on (<c>FieldBattle.Setups</c>): "line", "pincer", "flank" or "crossing"; and the line that says so as the fight opens (empty for a line).</summary>
+        public string Setup = "line", SetupLine = "";
         /// <summary>A nemesis commander's voice in the fight: who speaks, and its two lines (Comms events, each once).</summary>
         public string CommanderName = "", CommanderPortrait = "", BarkHurt = "", BarkDeath = "";
         bool saidHurt;

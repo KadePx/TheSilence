@@ -129,7 +129,7 @@ namespace Silence.Core.Run
                 // the flagship in the middle, the rest either side of it; closer together when the line is long
                 int step = r.Ships.Count(x => x.Alive) > 3 ? 5000 : 7500;
                 int y = k == 0 ? 0 : (k % 2 == 1 ? -1 : 1) * ((k + 1) / 2) * step;
-                mine.Add(b.Add(s, k == 0 ? -18000 : -19500, y, 0, 2));
+                mine.Add(b.Add(s, k == 0 ? StartX : StartBackX, y, 0, 2));
             }
 
             // ---- the enemy, on the right, coming the other way
@@ -158,6 +158,7 @@ namespace Silence.Core.Run
             // what the hail said: an Edict or a taunt hits harder, a boarded relay leaves the escorts idle, fire gives command
             int hailDamage = !nemesisFight ? 0 : r.PendingHail == "edict" ? cfg.HailEdictDamage : r.PendingHail == "taunt" ? cfg.HailTauntDamage : 0;
             if (nemesisFight && r.PendingHail == "fire") b.FirstTurnCommand++;
+            var foes = new List<(OpenShip s, EncounterUnit u)>();
             foreach (var u in units)
             {
                 var spec = UnitLibrary.Get(u.Unit);
@@ -189,9 +190,11 @@ namespace Silence.Core.Run
                     if (quarry != null) s.HuntsId = quarry.Id;
                 }
                 else if (nemesisFight && r.PendingHail == "board") s.StunnedThroughTurn = cfg.HailBoardTurns;
-                var at = Place(b, s, 15000 + (u.Col - 5) * HexSpan, (u.Row - 3) * 5000);
-                b.Add(s, at.X, at.Y, 180, Math.Max(1, Math.Min(s.MaxSpeed, u.Speed * 2)));
+                foes.Add((s, u));
             }
+            // where they come from: the encounter's setup
+            b.Setup = SetupFor(r, enc, nemesisFight);
+            b.SetupLine = Deploy(b, b.Setup, foes, enc.Boss != "" && Bosses.Known(enc.Boss), mine.Count > 0 ? mine[0].Pos : new Vec(StartX, 0), seed);
 
             // ---- a boss of its own joins its escorts; it takes the place of the lead ship's extras below
             if (enc.Boss != "" && Bosses.Known(enc.Boss))
@@ -680,15 +683,108 @@ namespace Silence.Core.Run
         /// <summary>Nudge a start point back until it clears every ship already placed.</summary>
         static Vec Place(OpenBattle b, OpenShip s, int x, int y)
         {
+            int x0 = x;
             y = Math.Max(-b.HalfHeight + s.Radius + 1500, Math.Min(b.HalfHeight - s.Radius - 1500, y));
             for (int tries = 0; tries < 20; tries++)
             {
                 var p = new Vec(Math.Min(b.HalfWidth - s.Radius - 1500, x), y);
                 if (b.Ships.All(o => OpenMath.Dist(o.Pos, p) >= o.Radius + s.Radius + 1500)) return p;
                 x += 2500;
-                if (x > b.HalfWidth - s.Radius - 1500) { x = 15000; y += y >= 0 ? -3000 : 3000; }
+                if (x > b.HalfWidth - s.Radius - 1500) { x = x0; y += y >= 0 ? -3000 : 3000; }
             }
             return new Vec(x, y);
+        }
+
+        // ------------------------------------------------------------ setups (R6)
+
+        /// <summary>How an encounter's enemy can come on: in a line ahead, from both edges, on one flank, or crossing your bows in a column.</summary>
+        public static readonly string[] Setups = { "line", "pincer", "flank", "crossing" };
+        /// <summary>Your flagship starts here, the rest of the line a little behind it, all heading east.</summary>
+        public const int StartX = -13000, StartBackX = -14500;
+        /// <summary>In a line, the nearest of the enemy's columns starts this far ahead of your flagship.</summary>
+        public const int LineGap = 25000;
+
+        /// <summary>
+        /// The setup this fight uses: the encounter's own, except that a boss or a nemesis always comes on in a line, and
+        /// nothing ambushes you in the first sector (a flank there is a line).
+        /// </summary>
+        public static string SetupFor(RunState r, EncounterDef enc, bool nemesisFight)
+        {
+            string s = enc.Setup ?? "line";
+            if (nemesisFight || enc.Boss != "" || Array.IndexOf(Setups, s) < 0) return "line";
+            if (s == "flank" && r.Sector <= 1) return "line";
+            return s;
+        }
+
+        /// <summary>
+        /// Put the enemy on the field by its setup, in roster order, each through <see cref="Place"/> so no two start on
+        /// top of each other (rocks are scattered after, clear of every start). Which edge a flank comes from and which
+        /// way a column crosses come from the seed on a stream of their own. Returns the line that names the setup.
+        /// </summary>
+        static string Deploy(OpenBattle b, string setup, List<(OpenShip s, EncounterUnit u)> foes, bool boss, Vec flag, ulong seed)
+        {
+            var lay = new Silence.Core.Random.Pcg32(seed, 101);
+            bool flip = lay.NextInt(2) == 1;
+            int n = foes.Count;
+            int minCol = n == 0 ? 0 : foes.Min(f => f.u.Col);
+            // a pincer: the rows above the middle come from the north edge, those below from the south, the middle row evens them up
+            var north = new List<int>();
+            var south = new List<int>();
+            if (setup == "pincer")
+            {
+                for (int i = 0; i < n; i++) if (foes[i].u.Row < 3) north.Add(i); else if (foes[i].u.Row > 3) south.Add(i);
+                for (int i = 0; i < n; i++) if (foes[i].u.Row == 3) (north.Count <= south.Count ? north : south).Add(i);
+                north.Sort();
+                south.Sort();
+            }
+            int Spread(int j, int m, int from, int to) => m <= 1 ? (from + to) / 2 : from + j * (to - from) / (m - 1);
+            for (int i = 0; i < n; i++)
+            {
+                var (s, u) = foes[i];
+                int x, y, heading = 180;
+                bool face = false;
+                switch (setup)
+                {
+                    case "pincer":
+                    {
+                        bool top = north.Contains(i);
+                        var group = top ? north : south;
+                        x = Spread(group.IndexOf(i), group.Count, -2000, 6000);
+                        y = (top ? -1 : 1) * (b.HalfHeight - 6000);
+                        face = true;
+                        break;
+                    }
+                    case "flank":
+                        x = Spread(i, n, -14000, -4000);
+                        y = (flip ? -1 : 1) * (b.HalfHeight - 5000);
+                        face = true;
+                        break;
+                    case "crossing":
+                    {
+                        // a column across your bows, its head (the encounter's first ship) leading
+                        int dir = flip ? -1 : 1;
+                        x = 2000;
+                        y = dir * ((n - 1) * 5000 / 2 - i * 5000);
+                        heading = dir > 0 ? 90 : 270;
+                        break;
+                    }
+                    default:
+                        // a boss's escorts keep station behind it; anyone else's line comes on within reach of a move
+                        x = boss ? 15000 + (u.Col - 5) * HexSpan : StartX + LineGap + (u.Col - minCol) * HexSpan;
+                        y = (u.Row - 3) * 5000;
+                        break;
+                }
+                var at = Place(b, s, x, y);
+                if (face) heading = OpenMath.Bearing(at, flag);
+                b.Add(s, at.X, at.Y, heading, Math.Max(1, Math.Min(s.MaxSpeed, u.Speed * 2)));
+            }
+            switch (setup)
+            {
+                case "pincer": return "PINCER: THEY COME IN FROM BOTH EDGES";
+                case "flank": return $"AMBUSH: THEY COME FROM THE {(flip ? "NORTH" : "SOUTH")} FLANK";
+                case "crossing": return "CROSSING: THEIR COLUMN CUTS ACROSS YOUR BOWS";
+                default: return "";
+            }
         }
 
         // ------------------------------------------------------------ cards
