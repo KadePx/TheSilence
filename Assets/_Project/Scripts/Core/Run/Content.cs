@@ -247,6 +247,8 @@ namespace Silence.Core.Run
         public Dictionary<string, string> Retorts = new Dictionary<string, string>();
         /// <summary>What is said over the wreck.</summary>
         public string Epitaph = "";
+        /// <summary>Said in the fight: once when the commander first falls below half its hull, and as it dies.</summary>
+        public string BarkHurt = "", BarkDeath = "";
         /// <summary>Relic id taken from the wreck.</summary>
         public string Trophy = "";
         public int Scrap;

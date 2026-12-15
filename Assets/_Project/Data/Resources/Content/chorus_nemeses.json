@@ -99,6 +99,8 @@
     }
    ],
    "epitaph": "The audit is closed. Nobody in the Ascendancy will be told how it balanced.",
+   "barkHurt": "An irregularity. It will be corrected.",
+   "barkDeath": "The figures do not reconcile.",
    "retortEdict": "You read me a charter. I have audited charters. They burn at the same temperature as everything else.",
    "retortFire": "Unprovoked fire on an officer of the Inquisition. Entered. Signed. Carried forward.",
    "retortBoard": "You jammed my relay by committee. How many of you did it take to agree?",
@@ -168,6 +170,8 @@
     }
    ],
    "epitaph": "Clean Hand's crew were found at their posts. They had not been given leave to abandon ship.",
+   "barkHurt": "You aim like a clerk. Again.",
+   "barkDeath": "No one gave me leave to...",
    "retortEdict": "Boarded under your charter. Come and board me. Bring all forty delegates.",
    "retortFire": "Finally. Somebody on that ship who does not need a second.",
    "retortBoard": "My Blades cannot hear me. They do not need to. They know what I would say.",
@@ -258,6 +262,8 @@
     }
    ],
    "epitaph": "The vats will be relit. It will be a month before anything walks out of them.",
+   "barkHurt": "Keep coming, little ones. I am still here.",
+   "barkDeath": "The vats. Someone light the vats.",
    "retortEdict": "Stand down? They would not know how. I never grew that into them.",
    "retortFire": "You fire on children. Mine are nine days old. I will make more.",
    "retortBoard": "You have cut me off from them. They will be so frightened. That is on you.",

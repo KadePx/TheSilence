@@ -276,7 +276,7 @@ namespace Silence.Data
         [Serializable]
         class NemesisDto
         {
-            public string id, name, title, ship, portrait, trait, tactic, hailFirst, hailEscaped, hailStandoff, hailFinal, trophy, epitaph, retortEdict, retortFire, retortBoard, retortSilence, retortTaunt;
+            public string id, name, title, ship, portrait, trait, tactic, hailFirst, hailEscaped, hailStandoff, hailFinal, trophy, epitaph, barkHurt, barkDeath, retortEdict, retortFire, retortBoard, retortSilence, retortTaunt;
             public int scrap;
             public UnitDto[] rank1, rank2, rank3;
         }
@@ -304,7 +304,7 @@ namespace Silence.Data
                 var def = new NemesisDef
                 {
                     Id = n.id, Name = n.name, Title = n.title ?? "", Ship = n.ship, Portrait = n.portrait ?? "", Trait = n.trait ?? "", Tactic = n.tactic ?? "",
-                    HailFirst = n.hailFirst ?? "", HailEscaped = n.hailEscaped ?? "", HailStandoff = n.hailStandoff ?? "", HailFinal = n.hailFinal ?? "", Epitaph = n.epitaph ?? "",
+                    HailFirst = n.hailFirst ?? "", HailEscaped = n.hailEscaped ?? "", HailStandoff = n.hailStandoff ?? "", HailFinal = n.hailFinal ?? "", Epitaph = n.epitaph ?? "", BarkHurt = n.barkHurt ?? "", BarkDeath = n.barkDeath ?? "",
                     Trophy = n.trophy ?? "", Scrap = n.scrap,
                 };
                 def.Retorts["edict"] = n.retortEdict ?? "";

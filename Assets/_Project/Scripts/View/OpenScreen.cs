@@ -119,6 +119,8 @@ namespace Silence.View
 
         float exX, exY;
         RectTransform topRoot, topRight, bottomRoot, room, backdrop, scanRoot, boardRoot, hintRoot, topShade, topRim, bottomShade, bottomScan, bottomRim, bottomGlow;
+        TextMeshProUGUI raceLabel;
+        RectTransform commsRoot;
         RectTransform root, spriteRoot, labelRoot, handRoot, panelRoot, overlayRoot, descRoot;
         ShapeGraphic floor, under, over;
         /// <summary>Ships with a model are drawn here as live pixel art; the rest stay sprites. Null when the models are not built.</summary>
@@ -212,6 +214,11 @@ namespace Silence.View
             topRim = Ui.Fill(top, "Rim", 0, TopH - 1, Ui.RefW, 1, HoloA(0.35f)).rectTransform;
             topRight = Ui.Box(top, "Buttons", 0, 0, Ui.RefW, TopH);
             turnLabel = Ui.Heading(top, "Turn 1", 16, 24, 13, 300, 20, TextAlignmentOptions.Left, Holo);
+            // the race clock: nothing until the fight is about to cost ground or close the gate
+            raceLabel = Ui.Label(top, "", Skin.Stencil, 12, Skin.Hex(Gloss.Race), 170, 17, 560, 16, TextAlignmentOptions.Left);
+            raceLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            raceLabel.raycastTarget = true;
+            Tip.On(raceLabel, "The race", () => RaceTip(), Gloss.Race);
             // A run's battle comes from the launcher and goes back to the map; the prototype fight can be replayed.
             createField = BattleLauncher.CreateField;
             finishedField = BattleLauncher.FinishedField;
@@ -1634,6 +1641,69 @@ namespace Silence.View
             return words.Count == 0 ? "" : string.Join(", ", words) + ".  ";
         }
 
+        /// <summary>
+        /// The race clock beside the turn: pink two turns before a long fight starts costing ground, red in the last
+        /// four turns before both fleets disengage (in a gate, before the gate closes and the run is lost).
+        /// </summary>
+        void RaceClock()
+        {
+            string text = "";
+            Color col = Skin.Hex(Gloss.Race);
+            int left = battle.TurnLimit > 0 ? battle.TurnLimit - battle.Turn + 1 : 99;
+            if (battle.Outcome == OpenOutcome.Ongoing && left <= 4)
+            {
+                text = battle.IsGate ? (left == 1 ? "LAST TURN: THE GATE CLOSES" : $"THE GATE CLOSES IN {left} TURNS") : (left == 1 ? "LAST TURN: BOTH FLEETS DISENGAGE" : $"BOTH FLEETS DISENGAGE IN {left} TURNS");
+                col = Skin.Bad;
+            }
+            else if (battle.RaceDelay > 0 && battle.Turn > battle.RaceTurn)
+                text = $"RAN LONG: RIVALS GAIN {battle.RaceDelay / 10f:0.0} NODE";
+            else if (battle.RaceDelay > 0 && battle.Turn >= battle.RaceTurn - 1)
+                text = $"WIN BY TURN {battle.RaceTurn} OR RIVALS GAIN {battle.RaceDelay / 10f:0.0} NODE";
+            raceLabel.text = text;
+            raceLabel.color = col;
+        }
+
+        string RaceTip()
+        {
+            string s = battle.RaceDelay > 0 ? $"A fight that runs past turn {battle.RaceTurn} lets both rivals gain {battle.RaceDelay / 10f:0.0} node." : "";
+            if (battle.TurnLimit > 0)
+                s += (s != "" ? " " : "") + (battle.IsGate ? $"At the end of turn {battle.TurnLimit} the gate closes: the rivals get through first and the run is lost."
+                    : $"At the end of turn {battle.TurnLimit} both fleets disengage: nothing is won, and the rivals gain {battle.WithdrawalDelay / 10f:0.0} node.");
+            return s;
+        }
+
+        /// <summary>A commander on the comms: portrait and line in a strip above the hint, for a few seconds.</summary>
+        IEnumerator Comms(string line)
+        {
+            if (commsRoot != null) Destroy(commsRoot.gameObject);
+            var plate = Ui.Plate(root, "Comms", 400, ConsoleY - 10 - 44 - 8 - 72, 1120, 72);
+            commsRoot = plate.rectTransform;
+            var face = ArtLibrary.Instance.Sprite(battle.CommanderPortrait);
+            float x = 12f;
+            if (face != null) { Ui.Img(plate.transform, "Face", face, 12, 10, 52, 52, Color.white); x = 76f; }
+            Ui.Label(plate.transform, battle.CommanderName.ToUpperInvariant(), Skin.Stencil, 12, Skin.Hex(Gloss.Danger), x, 12, 1100 - x, 16, TextAlignmentOptions.Left);
+            var said = Ui.Label(plate.transform, "", Skin.Body, 16, Skin.Text, x, 32, 1100 - x, 24, TextAlignmentOptions.Left);
+            said.textWrappingMode = TextWrappingModes.NoWrap;
+            var root0 = commsRoot;
+            Sfx.Play("sfx_click", 0.6f, 0f);
+            if (SettingsPanel.ReduceMotion) said.text = line;
+            else
+                for (int i = 1; i <= line.Length; i++)
+                {
+                    said.text = line.Substring(0, i);
+                    yield return new WaitForSeconds(0.025f);
+                }
+            yield return new WaitForSeconds(1.2f);
+            // the line stays up on its own while the fight goes on
+            StartCoroutine(CloseComms(root0, 2.3f));
+        }
+
+        IEnumerator CloseComms(RectTransform which, float after)
+        {
+            yield return new WaitForSeconds(after);
+            if (which != null && which == commsRoot) { Destroy(which.gameObject); commsRoot = null; }
+        }
+
         /// <summary>The forecast of the enemy's guns as things stand, worked out again only when the battle has changed.</summary>
         List<OpenAi.Threat> Threats()
         {
@@ -1669,6 +1739,7 @@ namespace Silence.View
         {
             EnsureShown(false); // a ship a boss has just made is on the roster before its arrival has played
             turnLabel.text = "TURN " + battle.Turn;
+            RaceClock();
             for (int i = 0; i < pips.Count; i++)
             {
                 sockets[i].gameObject.SetActive(i < battle.MaxCommand);
@@ -3750,6 +3821,9 @@ namespace Silence.View
                         hint.text = flash;
                         Hear("sfx_overheat", sh.Pos);
                         yield return new WaitForSeconds(0.45f);
+                        break;
+                    case OpenEventKind.Comms:
+                        yield return Comms(e.Text);
                         break;
                     case OpenEventKind.Escaped:
                         Floater(P(sh.Pos) + new Vector2(0, -40), "BREAKS OFF", Skin.Warn, 24);

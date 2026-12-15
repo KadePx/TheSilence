@@ -439,7 +439,7 @@ namespace Silence.Core.Open
         public int CloudHeat;
     }
 
-    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped, Spawned, Intent, Pivoted, Burned, MineLaid, Blast }
+    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped, Spawned, Intent, Pivoted, Burned, MineLaid, Blast, Comms }
 
     public struct OpenEvent
     {
@@ -514,6 +514,12 @@ namespace Silence.Core.Open
         public string Title = "";
         /// <summary>After this many turns neither side has won and both disengage (0: no limit).</summary>
         public int TurnLimit;
+        /// <summary>The race: a fight that runs past <see cref="RaceTurn"/> moves both rivals on by <see cref="RaceDelay"/> (0: no such rule). A gate that reaches the turn limit ends the run.</summary>
+        public int RaceTurn, RaceDelay, WithdrawalDelay;
+        public bool IsGate;
+        /// <summary>A nemesis commander's voice in the fight: who speaks, and its two lines (Comms events, each once).</summary>
+        public string CommanderName = "", CommanderPortrait = "", BarkHurt = "", BarkDeath = "";
+        bool saidHurt;
 
         /// <summary>The fleet's crew (Ordinals), spent by Expend; -1 when this fight does not track them. At 0 every order costs 1 more command.</summary>
         public int Ordinals = -1, OrdinalsExpended;
@@ -2230,6 +2236,11 @@ namespace Silence.Core.Open
             if (target.Reactive > 0 && damage > 0 && (weapon == null || !weapon.NoDamage)) target.ReactiveUsed[(int)arc] = true;
             target.HitsTaken++;
             if (target.Marked > 0) target.Marked--;
+            if (target.IsCommander && target.Alive && !saidHurt && BarkHurt != "" && target.Hull * 2 < target.MaxHull)
+            {
+                saidHurt = true;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Comms, ShipId = target.Id, TargetId = -1, Text = BarkHurt });
+            }
             if (target.IsCommander && hull > 0)
             {
                 CommanderDamage.TryGetValue(source, out int sofar);
@@ -2550,6 +2561,7 @@ namespace Silence.Core.Open
 
         void Destroy(OpenShip ship)
         {
+            if (ship.IsCommander && BarkDeath != "") Log.Add(new OpenEvent { Kind = OpenEventKind.Comms, ShipId = ship.Id, TargetId = -1, Text = BarkDeath });
             Log.Add(new OpenEvent { Kind = OpenEventKind.Destroyed, ShipId = ship.Id, TargetId = -1 });
             Bosses.Destroyed(this, ship);
             if (ship.Side == OpenSide.Enemy && !ship.IsCraft && Perks.Has("contagion_logic") && (ship.Burning > 0 || ship.Ionised > 0 || ship.Corroded > 0 || ship.Marked > 0))

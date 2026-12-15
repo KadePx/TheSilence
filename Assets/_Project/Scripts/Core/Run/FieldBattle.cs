@@ -139,6 +139,19 @@ namespace Silence.Core.Run
             var nem = r.Nemesis;
             bool nemesisFight = enc.Id == RunRules.NemesisEncounterId;
             string commanderShip = nemesisFight ? c.Nemesis(nem.Id).Ship : null;
+            // the race, for the clock on the battle screen
+            b.RaceTurn = cfg.LongBattleTurns;
+            b.RaceDelay = cfg.LongBattleDelay;
+            b.WithdrawalDelay = cfg.WithdrawalDelay;
+            b.IsGate = enc.Tier == 3;
+            if (nemesisFight)
+            {
+                var nd = c.Nemesis(nem.Id);
+                b.CommanderName = nd.Name;
+                b.CommanderPortrait = nd.Portrait;
+                b.BarkHurt = nd.BarkHurt;
+                b.BarkDeath = nd.BarkDeath;
+            }
             int deeper = Math.Max(0, r.Sector - 1);
             // a fight borrowed from the second sector by a later one is tougher for each sector past it
             int past = enc.Tier != 3 && enc.Sector == 2 ? Math.Max(0, r.Sector - 2) : 0;
