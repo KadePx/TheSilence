@@ -1507,6 +1507,14 @@ namespace Silence.View
             return true;
         }
 
+        /// <summary>What a critical would do through that side, for the hit preview.</summary>
+        string CritWord(OpenShip target, int arc)
+        {
+            string what = battle.CritOutcome(target, arc, out var gun);
+            return what == "ARMOR BREACHED" ? $", CRIT: BREACHES {ArcName((OpenArc)arc)}" : what == "ENGINE HIT" ? ", CRIT: ENGINES"
+                : what == "GUN OUT" ? $", CRIT: {gun.Name.ToUpperInvariant()} OUT" : ", CRITICAL";
+        }
+
         string Predict(OpenShip from, OpenWeapon w, OpenShip target)
         {
             var arc = OpenMath.ArcOf(target.Pos, target.Heading, from.Pos);
@@ -1516,7 +1524,7 @@ namespace Silence.View
             string after = w.Type == OpenDamage.Plasma && r.Past ? $", BURNING {target.Burning + w.Stacks}" : "";
             int plate = PlateOn(target, (int)arc);
             string armor = r.Armored > 0 ? $", ARMOR {plate} TAKES {r.Armored}" : w.Type == OpenDamage.Lance && r.Past && plate > 0 ? ", PAST ARMOR" : "";
-            return band + (r.Hull > 0 ? $"{r.Hull} HULL TO {ArcName(arc)}" + (r.Hull >= OpenBattle.CritThreshold ? ", CRITICAL" : "")
+            return band + (r.Hull > 0 ? $"{r.Hull} HULL TO {ArcName(arc)}" + (r.Hull >= OpenBattle.CritThreshold ? CritWord(target, (int)arc) : "")
                 : r.Armored > 0 ? $"ARMOR HOLDS {ArcName(arc)}" : "SHIELDS ONLY") + armor + after;
         }
 
@@ -1970,13 +1978,13 @@ namespace Silence.View
                             for (int k = 0; k < a.Cost; k++)
                                 Ui.Img(well.transform, "AP", Skin.Pip, SlotSize - 20 - k * 16, 5, 14, 14, ActionCol);
                         Effect(well.transform, a);
-                        if (a.Heat > 0) { Ui.Fill(well.transform, "Heat", 4, 24, 24, 16, ChipBg); Ui.Label(well.transform, $"+{a.Heat}", Skin.Stencil, 12, Skin.Warn, 4, 25, 24, 14, TextAlignmentOptions.Center); }
+                        if (a.Heat > 0) { Ui.Fill(well.transform, "Heat", 4, 24, 24, 16, ChipBg); Ui.Label(well.transform, $"+{a.Heat}", Skin.Stencil, 12, ship.Heat + a.Heat > ship.HeatCap ? Skin.Bad : Skin.Warn, 4, 25, 24, 14, TextAlignmentOptions.Center); } // red: it would redline
                         if (why != null)
                         {
                             // not usable now: dim the slot and say why in a word, in the colour of the cause; a spent gun is struck through
                             Ui.Fill(well.transform, "Off", 4, 4, SlotSize - 8, SlotSize - 8, new Color(0f, 0f, 0f, fired ? 0.6f : 0.45f));
                             if (fired) Ui.Fill(well.transform, "Struck", 6, Mathf.Round(SlotSize / 2f) - 1, SlotSize - 12, 2, WithA(Skin.Bad, 0.8f));
-                            Chip(well.transform, Short(ship, a), a.Wait > 0 ? NameCol : a.Heat > 0 && ship.Heat + a.Heat > ship.HeatCap ? Skin.Warn : ship.AP < System.Math.Max(1, a.Cost) ? ActionCol : Muted);
+                            Chip(well.transform, Short(ship, a), a.Wait > 0 ? NameCol : a.Kind == OpenKind.Fire && a.Weapon != null && a.Weapon.Disabled > 0 ? Skin.Bad : ship.AP < System.Math.Max(1, a.Cost) ? ActionCol : Muted);
                         }
                         else if (a.Kind == OpenKind.Fire)
                         {
@@ -2103,11 +2111,11 @@ namespace Silence.View
         /// <summary>Why an ability cannot be used, in a word or two.</summary>
         string Short(OpenShip s, OpenCard a)
         {
+            if (a.Kind == OpenKind.Fire && a.Weapon != null && a.Weapon.Disabled > 0) return "KNOCKED OUT";
             if (a.Wait > 0) return a.Cooldown == 0 ? "FIRED" : $"REST {a.Wait}";
             if (a.Kind == OpenKind.Passive) return "ALWAYS ON";
             if (a.Kind == OpenKind.Guard && s.Guarding) return "ON GUARD";
             if (s.AP < System.Math.Max(1, a.Cost)) return SlotSize < 80f ? "NO AP" : "NO ACTIONS";
-            if (a.Heat > 0 && s.Heat + a.Heat > s.HeatCap) return "TOO HOT";
             if (a.Kind == OpenKind.Burn) return "NO ROOM";
             if (a.Kind == OpenKind.Launch) return battle.Hangar <= 0 ? "EMPTY" : "MAX OUT";
             return "NOT NOW";
@@ -2294,6 +2302,7 @@ namespace Silence.View
             int over = ship != null && !order ? ship.Heat + c.Heat - ship.HeatCap : 0;
             if (why != null) { line = why.ToUpperInvariant(); col = Skin.Warn; }
             else if (over >= OpenBattle.StrainMargin) { line = $"THIS TAKES {ship.Name.ToUpperInvariant()} {over} OVER ITS HEAT CAP: REACTOR STRAIN, -{OpenBattle.StrainDamage} HULL, AT THE END OF THE TURN."; col = Skin.Bad; }
+            else if (over > 0 && c.Heat > 0) { line = $"REDLINE: {ship.Name.ToUpperInvariant()} ENDS THE TURN {over} OVER ITS HEAT CAP, BURNING {over}."; col = Skin.Bad; }
             else if (c == selected && mode == Mode.Target) { line = c.Target == OpenTarget.Ally ? "CLICK ONE OF YOUR SHIPS.  ESC PUTS IT BACK." : "CLICK AN ENEMY ON THE TABLE.  ESC PUTS IT BACK."; col = Skin.BrassLight; }
             else if (!order && c.Kind == OpenKind.Fire && ship != null)
             {

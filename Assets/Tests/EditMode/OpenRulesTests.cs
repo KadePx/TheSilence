@@ -84,22 +84,6 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void ACriticalOnYourShipLeavesJunkOrHitsTheEngines()
-        {
-            for (ulong seed = 1; seed <= 12; seed++)
-            {
-                var b = new OpenBattle(seed);
-                var flag = b.Add(OpenContent.Flagship(), 0, 0, 0, 2);
-                var foe = b.Add(OpenContent.Cruiser(), 4000, 0, 180, 0);
-                b.Start();
-                b.Hit(foe, new OpenWeapon { Name = "Test", Fore = true, Sides = true, Range = 9000, Damage = 20 }, flag);
-                var crit = b.Log.Last(e => e.Kind == OpenEventKind.Critical);
-                if (crit.Amount == 6) Assert.AreEqual(5, flag.MaxSpeed, "an engine hit costs a span of its move for the rest of the fight");
-                else Assert.AreEqual(1, b.Junk.Count, "anything else is a junk card");
-            }
-        }
-
-        [Test]
         public void ACommanderBreaksOffAfterTheEnemyHasActed()
         {
             var b = Duel(out var flag, out var target, hull: 30);
@@ -317,7 +301,6 @@ namespace Silence.Tests
             b.Start();
             b.Ordinals -= 3;
             b.OrdinalsExpended += 3;
-            b.Junk.Add("hull_breach");
             foreach (var e in b.Ships.Where(s => s.Side == OpenSide.Enemy)) e.Hull = 0;
             b.EndTurn();
             var res = FieldBattle.Result(b, r);

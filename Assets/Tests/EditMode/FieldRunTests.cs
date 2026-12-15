@@ -194,7 +194,6 @@ namespace Silence.Tests
             r.Deck.Add(new DeckCard("fire_on_deck", -1));
             var b = FieldBattle.Build(r, c);
             b.Start();
-            b.Junk.Add("hull_breach");
             foreach (var e in b.Ships.Where(s => s.Side == OpenSide.Enemy)) e.Hull = 0;
             b.EndTurn();
             RunRules.FinishBattle(r, c, FieldBattle.Result(b, r));

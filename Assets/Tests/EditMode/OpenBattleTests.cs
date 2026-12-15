@@ -258,7 +258,7 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void HeatALittlePastTheCapIsAllowedAndCostsNothing()
+        public void HeatALittlePastTheCapIsAllowedAndSetsTheShipOnFire()
         {
             var b = Duel(out var flag, out var target, 0, 4000);
             b.Start();
@@ -269,7 +269,8 @@ namespace Silence.Tests
             Assert.Less(flag.Heat - flag.HeatCap, OpenBattle.StrainMargin, "the test needs the ship over the cap but short of a strain");
             Assert.Greater(flag.Heat, flag.HeatCap);
             b.EndTurn();
-            Assert.IsFalse(b.Log.Any(e => e.Kind == OpenEventKind.Overheat), "short of a strain, nothing happens");
+            Assert.IsFalse(b.Log.Any(e => e.Kind == OpenEventKind.Overheat), "short of a strain, no strain");
+            Assert.IsTrue(b.Log.Any(e => e.Text != null && e.Text.StartsWith("REDLINE")), "but the redline sets it on fire");
             Assert.AreEqual(System.Math.Max(0, 6 - flag.Vent), flag.Heat, "and the heat stays, to drain as usual");
         }
 

@@ -173,6 +173,8 @@ namespace Silence.Core.Open
         public Vec Pos;
         public int Heading;
         public int Speed, MaxSpeed;
+        /// <summary>Its speed before any engine hit (set by the first one): engine hits never take it below half of this.</summary>
+        public int BaseSpeed;
         /// <summary>Size of the base, in thousandths of a span. Two bases never overlap.</summary>
         public int Radius;
         public int Hull, MaxHull;
@@ -532,8 +534,6 @@ namespace Silence.Core.Open
         public readonly List<OpenCloud> Clouds = new List<OpenCloud>();
         /// <summary>How much less far a shot reaches from or into a cloud.</summary>
         public int CloudRangePenalty = 3000;
-        /// <summary>Junk the fight left in the fleet's deck (card ids): crits and heat.</summary>
-        public readonly List<string> Junk = new List<string>();
         /// <summary>Damage the nemesis commander took, by source (see <see cref="OpenWeapon.Source"/>).</summary>
         public readonly Dictionary<string, int> CommanderDamage = new Dictionary<string, int>();
 
@@ -1197,6 +1197,8 @@ namespace Silence.Core.Open
             if (ability.Stolen) return $"The Grapple Crane has taken {ability.Name}. Destroy the crane to get it back.";
             if (ability.CrewCost > 0 && ability.CrewCost > Ordinals) return $"Needs {ability.CrewCost} {CrewName}.";
             if (ship.Silenced > 0 && ability.Kind != OpenKind.Fire) return $"{ship.Name} is Silenced: it can only move and fire this turn.";
+            if (ability.Kind == OpenKind.Fire && ability.Weapon != null && ability.Weapon.Disabled > 0)
+                return $"{ability.Name} is knocked out: ready in {ability.Weapon.Disabled} turn{(ability.Weapon.Disabled > 1 ? "s" : "")}.";
             if (ability.Wait > 0)
                 return ability.Wait == 1 && ability.Cooldown == 0 ? $"{ability.Name} has {(ability.Kind == OpenKind.Fire ? "fired" : "been used")} this turn." : $"{ability.Name} is ready in {ability.Wait} turn{(ability.Wait > 1 ? "s" : "")}.";
             if (ship.AP < Math.Max(1, ability.Cost) && ability.Kind == OpenKind.Guard) return $"{ship.Name} has no actions left.";
@@ -1864,8 +1866,15 @@ namespace Silence.Core.Open
         {
             foreach (var s in Ships.ToArray())
             {
-                // a little over the cap costs nothing yet: only the strain does
-                if (!s.Alive || s.Side != OpenSide.Player || s.HeatCap <= 0 || s.Heat < s.HeatCap + StrainMargin) continue;
+                if (!s.Alive || s.Side != OpenSide.Player || s.HeatCap <= 0 || s.Heat <= s.HeatCap) continue;
+                if (s.Heat < s.HeatCap + StrainMargin)
+                {
+                    // the redline: a little over the cap sets the ship on fire, one Burning for each point over
+                    int stacks = Math.Max(0, s.Heat - s.HeatCap - Perks.StatusWard);
+                    s.Burning += stacks;
+                    if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Burning, Text = $"REDLINE  BURNING {s.Burning}" });
+                    continue;
+                }
                 int hull = Math.Min(s.Hull, StrainDamage);
                 s.Hull -= hull;
                 s.Heat = s.HeatCap;
@@ -1886,33 +1895,61 @@ namespace Silence.Core.Open
         }
 
         /// <summary>
-        /// 5 or more hull in one hit, d6: 6 hits the engines (speed -1); on your ships 1-2 jam a mount, 3-4 start a
-        /// fire, 5 breach the hull, each a junk card in the fleet's deck.
+        /// 5 or more hull in one hit. No dice: the side it came through decides. Plating there that is still whole is
+        /// breached; otherwise a hit from astern hits the engines (a span less a turn, never below half its speed), and a
+        /// hit from any other side knocks out the hardest-hitting gun that bears on that side (it misses its next turn;
+        /// two if the side was already breached). A boss and its parts lose engines and plating but never a gun this way.
         /// </summary>
         void Critical(OpenShip s, int arc = -1)
         {
-            if (arc >= 0 && !s.IsCraft && s.Armor[arc] > 0 && !s.Breached[arc])
+            string text = CritOutcome(s, arc, out var gun);
+            if (text == "ARMOR BREACHED")
             {
                 // the hit opens the plating on the side it came through
                 s.Breached[arc] = true;
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED" });
             }
-            int roll = Rng.Range(1, 7);
-            string text;
-            if (roll == 6)
+            else if (text == "ENGINE HIT")
             {
-                // the ship moves a span less a turn for the rest of the fight
-                if (s.Side == OpenSide.Player) s.MaxSpeed = Math.Max(1, s.MaxSpeed - 1);
-                else s.MaxSpeed = Math.Max(1, s.MaxSpeed - 1);
-                text = "ENGINE HIT";
+                if (s.BaseSpeed == 0) s.BaseSpeed = s.MaxSpeed;
+                s.MaxSpeed = Math.Max(Math.Max(1, s.BaseSpeed / 2), s.MaxSpeed - 1);
             }
-            else if (s.Side == OpenSide.Player)
+            else if (gun != null)
             {
-                Junk.Add(roll <= 2 ? "jammed_mount" : roll <= 4 ? "fire_on_deck" : "hull_breach");
-                text = "CRITICAL"; // junk is never drawn on the field, so the hit is not named after it
+                gun.Disabled = Math.Max(gun.Disabled, arc >= 0 && s.Breached[arc] && s.Armor[arc] > 0 ? 2 : 1);
+                text = gun.Name.ToUpperInvariant() + " OUT";
             }
-            else text = "CRITICAL";
-            Log.Add(new OpenEvent { Kind = OpenEventKind.Critical, ShipId = s.Id, TargetId = -1, Amount = roll, Text = text });
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Critical, ShipId = s.Id, TargetId = -1, Amount = arc, Text = text });
+        }
+
+        /// <summary>
+        /// What a critical through this side would do, for the rule and for the hit preview: "ARMOR BREACHED",
+        /// "ENGINE HIT", "GUN OUT" (with the gun) or "CRITICAL" when there is nothing left there to break.
+        /// </summary>
+        public string CritOutcome(OpenShip s, int arc, out OpenWeapon gun)
+        {
+            gun = null;
+            if (arc < 0 || s.IsCraft) return "CRITICAL";
+            if (s.Armor[arc] > 0 && !s.Breached[arc]) return "ARMOR BREACHED";
+            if (arc == (int)OpenArc.Aft)
+            {
+                int floor = Math.Max(1, (s.BaseSpeed > 0 ? s.BaseSpeed : s.MaxSpeed) / 2);
+                return s.MaxSpeed > floor ? "ENGINE HIT" : "CRITICAL";
+            }
+            if (s.CoreId >= 0 || (Boss != null && s.Id == Boss.CoreId)) return "CRITICAL";
+            foreach (var g in Guns(s))
+                if (g.Disabled == 0 && g.Bears((OpenArc)arc) && (gun == null || g.Damage > gun.Damage)) gun = g;
+            return gun != null ? "GUN OUT" : "CRITICAL";
+        }
+
+        /// <summary>A ship's guns, not its missiles: an enemy's from its list, one of yours from its fire abilities.</summary>
+        public static List<OpenWeapon> Guns(OpenShip s)
+        {
+            var list = new List<OpenWeapon>();
+            foreach (var w in s.Weapons) if (!w.Missile && !w.NoDamage && !list.Contains(w)) list.Add(w);
+            foreach (var a in s.Abilities)
+                if (a.Kind == OpenKind.Fire && a.Weapon != null && !a.Weapon.Missile && !a.Weapon.NoDamage && !list.Contains(a.Weapon)) list.Add(a.Weapon);
+            return list;
         }
 
         // ------------------------------------------------------------ what actions are made of (the AI uses these too)

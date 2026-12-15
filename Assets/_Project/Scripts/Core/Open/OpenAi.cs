@@ -582,6 +582,13 @@ namespace Silence.Core.Open
                     if (s.Feral && t != only) continue;
                     if (a.Weapon.Missile && !a.Weapon.Seeker && b.Sight(s.Pos, t.Pos) != null) continue; // a salvo only along a clear line
                     int dmg = a.Weapon.Damage * (a.Weapon.Missile ? 1 : 2) + (t.Hull <= a.Weapon.Damage ? 20 : 0);
+                    if (!a.Weapon.Missile && !t.IsCraft)
+                    {
+                        // a critical that lands on the engines or a gun is worth a little more than one that only breaches
+                        int arc = (int)OpenMath.ArcOf(t.Pos, t.Heading, s.Pos);
+                        if (b.Resolve(s.Pos, s, a.Weapon.Damage, t, a.Weapon.Source, false, a.Weapon).Hull >= OpenBattle.CritThreshold
+                            && b.CritOutcome(t, arc, out _) is "ENGINE HIT" or "GUN OUT") dmg += 5;
+                    }
                     if (dmg <= bestDmg) continue;
                     bestDmg = dmg;
                     bestA = a;
