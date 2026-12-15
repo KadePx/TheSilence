@@ -247,10 +247,22 @@ namespace Silence.Core.Open
                 case "silence":
                     if (boss.Clock == 1)
                     {
-                        // its first Echoes: your two smallest ships
+                        // its first Echoes: the ships your run lost (or the rival's, if it got here first), then your two smallest
                         var mine = Yours(b, core.Pos);
                         mine.Sort((x, y) => x.MaxHull != y.MaxHull ? x.MaxHull.CompareTo(y.MaxHull) : x.Id.CompareTo(y.Id));
-                        for (int i = 0; i < Math.Min(2, mine.Count); i++) Echo(b, core, mine[i]);
+                        int made = 0;
+                        bool rivalSaid = false;
+                        foreach (var dead in boss.Fallen)
+                        {
+                            if (made >= 2) break;
+                            if (dead.Role != "rival") Say(b, core, "IT WEARS THE " + dead.Name.ToUpperInvariant());
+                            else if (!rivalSaid) Say(b, core, "IT WEARS THE " + dead.Name.ToUpperInvariant() + "'S DEAD");
+                            rivalSaid |= dead.Role == "rival";
+                            Echo(b, core, dead, FallenCap(mine, dead));
+                            made++;
+                        }
+                        if (rivalSaid) Renumber(b, "Echo of the " + boss.Fallen.Find(f => f.Role == "rival").Name);
+                        for (int i = 0; made < 2 && i < mine.Count; i++, made++) Echo(b, core, mine[i]);
                     }
                     break;
             }
@@ -259,14 +271,42 @@ namespace Silence.Core.Open
         /// <summary>Which side of the core a slab stands on now (0 fore, 1 starboard, 2 aft, 3 port).</summary>
         static int SlabArc(OpenBoss boss, OpenShip slab) => (slab.Role[4] - '0' + boss.Count) % 4;
 
-        /// <summary>The Silence's copy of one of your ships: its guns, half its hull, on the other side.</summary>
-        static OpenShip Echo(OpenBattle b, OpenShip core, OpenShip of)
+        /// <summary>
+        /// The most hull an Echo of a lost ship may have: half the lost ship's, but never more than the larger of the
+        /// two Echoes your smallest living ships would make, so a lost battleship is no harder than the Echoes before R13.
+        /// </summary>
+        public static int FallenCap(List<OpenShip> smallestFirst, OpenShip dead)
         {
+            int half = Math.Max(1, dead.MaxHull / 2);
+            if (smallestFirst.Count == 0) return half;
+            int cap = Math.Max(1, smallestFirst[Math.Min(1, smallestFirst.Count - 1)].MaxHull / 2);
+            return Math.Min(half, cap);
+        }
+
+        /// <summary>
+        /// The Silence's copy of a ship: its guns, half its hull (or <paramref name="hull"/>), on the other side. A ship
+        /// of yours on the table, a ship your run lost, or one of the rival's (see <see cref="OpenBoss.Fallen"/>).
+        /// </summary>
+        static OpenShip Echo(OpenBattle b, OpenShip core, OpenShip of, int hull = -1)
+        {
+            bool worn = of.Role.StartsWith("fallen:") || of.Role == "rival";
+            if (hull <= 0) hull = Math.Max(1, of.MaxHull / 2);
             var e = new OpenShip
             {
-                Name = "Echo of " + of.Name, Art = of.Art, Side = OpenSide.Enemy, Echo = true, MaxSpeed = Math.Max(2, of.MaxSpeed), Agility = Math.Max(45, of.Agility),
-                Radius = of.Radius, Hull = Math.Max(1, of.MaxHull / 2), MaxHull = Math.Max(1, of.MaxHull / 2),
+                Name = (worn ? "Echo of the " : "Echo of ") + of.Name, Art = of.Art, Side = OpenSide.Enemy, Echo = true, MaxSpeed = Math.Max(2, of.MaxSpeed), Agility = Math.Max(45, of.Agility),
+                Radius = of.Radius, Hull = hull, MaxHull = hull, Role = worn ? of.Role : "",
             };
+            // a rival's ship carries its guns as weapons, as any enemy does
+            if (of.Side == OpenSide.Enemy)
+                foreach (var w0 in of.Weapons)
+                {
+                    if (w0.NoDamage || w0.Mine) continue;
+                    var w = w0.Clone();
+                    w.Source = "other";
+                    w.Disabled = 0;
+                    if (w.Missile && w.Reload <= 0) w.Reload = 2;
+                    e.Weapons.Add(w);
+                }
             foreach (var a in of.Abilities)
             {
                 if (a.Kind != OpenKind.Fire || a.Weapon == null || a.Weapon.NoDamage || a.Weapon.Mine) continue;
@@ -588,6 +628,9 @@ namespace Silence.Core.Open
                     }
                     break;
                 case "silence":
+                    // an Echo of a ship your run lost, destroyed again: it is laid to rest
+                    if (ship.Echo && ship.Role.StartsWith("fallen:"))
+                        b.Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = ship.Id, TargetId = -1, Amount = 1, Text = "LAID TO REST" });
                     if (ship.Id != boss.CoreId) break;
                     foreach (var e in b.Ships.ToArray())
                         if (e.Alive && e.Echo) b.Scuttle(e);
@@ -697,7 +740,7 @@ namespace Silence.Core.Open
                 case "anthem": return boss.Phase >= 1 ? "Its synapse is 8 spans now, and its new Choristers are Feral." : "Half of every hit on a Chorus ship in its synapse goes to the Anthem.";
                 case "quarry": return "Each arm throws a rock a turn where it shows. Kill the arms, or leave the rings.";
                 case "last_door": return !boss.Awake ? "Dormant until it is shot at, or the third round." : boss.Phase >= 1 ? "The ring turns two places a round now, and the core has a beam." : "The core can be hit only through the side with no slab; the ring turns a place a round.";
-                case "silence": return boss.Phase >= 2 ? "The Mouth is open: it unmakes an order every turn. Kill it." : boss.Phase >= 1 ? "Its Eyes paint Silence fields a turn ahead. Leave the rings." : "Its Echoes are your own ships at half hull, with your guns.";
+                case "silence": return boss.Phase >= 2 ? "The Mouth is open: it unmakes an order every turn. Kill it." : boss.Phase >= 1 ? "Its Eyes paint Silence fields a turn ahead. Leave the rings." : boss.Fallen.Count > 0 ? "Its first Echoes wear the dead, with their guns. Then your own ships, at half hull." : "Its Echoes are your own ships at half hull, with your guns.";
             }
             return "";
         }
@@ -723,7 +766,8 @@ namespace Silence.Core.Open
                 case "last_door":
                     return "The Door: its slabs stand on three sides of the core and turn one place a round. The core takes hits only on a side with no slab. Destroy slabs to open more sides; with one left the ring turns twice as fast and the core fires a beam.";
                 case "silence":
-                    return "Echoes: copies of your ships with your guns and half the hull. Its Hands fire lances. At two thirds its Eyes paint Silence fields a turn ahead; at one third the Mouth unmakes an order every turn. Destroy the Mouth and everything else goes with it.";
+                    return (boss.Fallen.Count > 0 ? "Echoes: first the ships lost before you got here, with their guns, then copies of your own. Each has half the hull, never more than your second smallest ship's half. " : "Echoes: copies of your ships with your guns and half the hull. ")
+                         + "Its Hands fire lances. At two thirds its Eyes paint Silence fields a turn ahead; at one third the Mouth unmakes an order every turn. Destroy the Mouth and everything else goes with it.";
             }
             return "";
         }

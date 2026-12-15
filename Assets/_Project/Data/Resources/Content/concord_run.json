@@ -11,6 +11,7 @@
   "craftName": "gunships",
   "rivalName": "Ascendancy",
   "thirdName": "Chorus",
+  "rivalEchoes": ["asc_cruiser", "asc_blade"],
   "sectorName": "Sector I - The Ion Reef",
   "openingJournal": "The broadcast reached everyone at once. The Council voted nine to four: the Long Promise makes for the Ion Reef gate.",
   "bossName": "High Inquisitor Calix Mor",

@@ -2596,6 +2596,17 @@ namespace Silence.View
                 Hear("sfx_shield", sh.Pos);
                 yield return new WaitForSeconds(0.3f);
             }
+            else if (t == "LAID TO REST")
+            {
+                // an Echo of a ship this run lost, destroyed again: said quietly, and kept in the hint line a while
+                string role = battle.Ships[e.ShipId].Role;
+                string lost = role.StartsWith("fallen:") ? role.Substring(7) : battle.Ships[e.ShipId].Name;
+                Floater(Model(sh.Pos) + new Vector2(0, -110), t, Skin.Text, 24, true);
+                RingBurst(sh.Pos, radius + 1800f, WithA(Skin.Text, 0.5f), 1.2f);
+                Flash($"The {lost} is laid to rest. " + Bosses.Short(battle), 8f);
+                hint.text = flash;
+                yield return new WaitForSeconds(0.9f);
+            }
             else if (t == "GRAPPLE FALLS SHORT")
             {
                 Floater(at, t, Skin.Good, 12);

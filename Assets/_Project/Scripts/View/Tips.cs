@@ -139,6 +139,8 @@ namespace Silence.View
                 Text = "Its guns reach 3 spans less for each stack, never less than 1 span. Missiles are not affected. Drops by 1 at the end of each of its turns." },
             new Term { Id = "silenced", Colour = Hazard, Title = "Silenced", Pattern = @"Silenced|SILENCED", CaseSensitive = true,
                 Text = "For its next turn a Silenced ship can only move and fire: no other abilities, no Guard. While your flagship is Silenced the fleet gives no orders." },
+            new Term { Id = "echo", Colour = Hazard, Title = "Echo", Pattern = @"Echoes|Echo|ECHOES|ECHO|LAID TO REST|laid to rest", CaseSensitive = true,
+                Text = "The Silence's copies of ships, fighting for it with their guns and half their hull. Its first two wear the ships your run has lost, the latest first, never with more hull than half your second smallest ship's. Lose fewer than two with the {rival} there first, and it wears the {rival}'s dead. The rest copy your two smallest ships. Destroy the Echo of a lost ship and it is laid to rest." },
             new Term { Id = "shoved", Colour = Danger, Title = "Shoved", Pattern = @"[Ss]hoved?|SHOVED|[Ss]hoves", CaseSensitive = true,
                 Text = "Pushed or pulled in a straight line, at once. It stops short of the edge, a rock or a ship in its way. Shoved into a rock it takes 2 damage, straight through shields and armor." },
             new Term { Id = "spores", Colour = Hazard, Title = "Spore cloud", Pattern = @"spore cloud|SPORE CLOUD", CaseSensitive = false,

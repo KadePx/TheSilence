@@ -410,6 +410,8 @@ namespace Silence.Core.Run
         public List<string> YardLines = new List<string>();
         /// <summary>The rival on the top race marker (its fleet guards the gate) and the other one.</summary>
         public string RivalName = "Concord", ThirdName = "Chorus";
+        /// <summary>Unit ids of the rival's ships the Silence wears when the rival reached it first and too few of yours are lost (R13).</summary>
+        public List<string> RivalEchoes = new List<string>();
         public string SectorName = "", OpeningJournal = "";
         /// <summary>The opening briefing, shown once before the first jump.</summary>
         public string Briefing = "";

@@ -198,6 +198,8 @@ namespace Silence.Core.Run
                 Bosses.Build(b, enc.Boss, hullPercent * (100 + late * cfg.DeepBossHullPercent) / 100, damagePercent * (100 + late * cfg.DeepBossDamagePercent) / 100);
                 // reach the Silence first and it is still waking: its Eyes never open
                 b.Boss.Waking = enc.Boss == "silence" && !RunRules.ConcordAhead(r);
+                // the Silence wears your run: the ships you lost, or the rival's if it got here first
+                if (enc.Boss == "silence") b.Boss.Fallen.AddRange(Fallen(r, c, b.Boss.DamagePercent));
             }
 
             // ---- an elite, a gate fight or a nemesis: the lead ship carries its fleet's signature weapon
@@ -368,6 +370,8 @@ namespace Silence.Core.Run
             var flag = b.Ships.Find(s => s.Side == OpenSide.Player && s.Slot == RunRules.FlagshipIndex);
             res.RareKills = b.Ships.Count(s => s.Side == OpenSide.Enemy && s.Rare && s.Hull <= 0 && !s.Escaped);
             if (flag != null) res.FlagshipCrits = b.Log.Count(e => e.Kind == OpenEventKind.Critical && e.ShipId == flag.Id);
+            foreach (var s in b.Ships)
+                if (s.Echo && s.Side == OpenSide.Enemy && s.Hull <= 0 && s.Role.StartsWith(FallenRole)) res.LaidToRest.Add(s.Role.Substring(FallenRole.Length));
             var commander = b.Ships.Find(s => s.IsCommander);
             if (commander != null)
             {
@@ -379,6 +383,70 @@ namespace Silence.Core.Run
             }
             return res;
         }
+
+        // ------------------------------------------------------------ the Silence wears your run (R13)
+
+        /// <summary>The role an Echo of a lost ship carries, before the lost ship's name.</summary>
+        public const string FallenRole = "fallen:";
+        /// <summary>How many of its first Echoes the Silence may take from the dead.</summary>
+        public const int MaxFallen = 2;
+
+        /// <summary>The escorts this run has lost, most recent first (the later slot first within one fight), at most <see cref="MaxFallen"/>.</summary>
+        public static List<ShipState> LostShips(RunState r)
+            => Enumerable.Range(0, r.Ships.Count).Where(i => i != RunRules.FlagshipIndex && !r.Ships[i].Alive)
+                .OrderByDescending(i => r.Ships[i].LostOrder).ThenByDescending(i => i).Take(MaxFallen).Select(i => r.Ships[i]).ToList();
+
+        /// <summary>
+        /// What the Silence wears first (<see cref="OpenBoss.Fallen"/>): each ship the run lost, with the guns fitted to
+        /// it when it went down; with fewer than two lost and the rival there first, the rival's ships from the faction's
+        /// <see cref="FactionDef.RivalEchoes"/>, their guns at <paramref name="damagePercent"/>. Patterns only: nothing here
+        /// is on the table, and nothing in the run changes.
+        /// </summary>
+        public static List<OpenShip> Fallen(RunState r, RunContent c, int damagePercent = 100)
+        {
+            var list = new List<OpenShip>();
+            foreach (var ship in LostShips(r))
+            {
+                var s = Ship(UnitLibrary.Get(ship.Unit), OpenSide.Player);
+                var hull = Fleet.HullOf(c, ship);
+                if (hull.Art != "") s.Art = hull.Art;
+                if (hull.Speed > 0) s.MaxSpeed = hull.Speed;
+                s.Name = ship.Name;
+                s.Role = FallenRole + ship.Name;
+                s.MaxHull = s.Hull = Math.Max(1, ship.MaxHull);
+                foreach (int id in ship.Fit)
+                {
+                    var item = id >= 0 ? Fleet.Item(r, id) : null;
+                    var a = item != null ? Fleet.Ability(item) : null;
+                    if (a != null && a.Kind == OpenKind.Fire && a.Weapon != null) s.Abilities.Add(a);
+                }
+                list.Add(s);
+            }
+            if (list.Count < MaxFallen && RunRules.ConcordAhead(r))
+                foreach (string unit in c.Faction.RivalEchoes)
+                {
+                    if (list.Count >= MaxFallen) break;
+                    var s = Ship(UnitLibrary.Get(unit), OpenSide.Enemy);
+                    s.Name = c.Faction.RivalName;
+                    s.Role = "rival";
+                    foreach (var w in s.Weapons) w.Damage = Math.Max(1, w.Damage * damagePercent / 100);
+                    list.Add(s);
+                }
+            return list;
+        }
+
+        /// <summary>The Silence's briefing line for what it wears ("It wears the Needle and the Brand. "); empty when it wears nothing of yours.</summary>
+        public static string FallenIntro(RunState r, RunContent c)
+        {
+            var worn = Fallen(r, c);
+            var names = worn.Where(s => s.Role != "rival").Select(s => "the " + s.Name).ToList();
+            if (worn.Any(s => s.Role == "rival")) names.Add($"the {c.Faction.RivalName}'s dead");
+            return names.Count == 0 ? "" : "It wears " + string.Join(" and ", names) + ". ";
+        }
+
+        /// <summary>An encounter's briefing with the run filled in: the Silence's {fallen}.</summary>
+        public static string Intro(RunState r, RunContent c, EncounterDef enc)
+            => enc.Intro.Contains("{fallen}") ? enc.Intro.Replace("{fallen}", enc.Boss == "silence" ? FallenIntro(r, c) : "") : enc.Intro;
 
         // ------------------------------------------------------------ ships
 

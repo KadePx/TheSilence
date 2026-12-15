@@ -47,6 +47,13 @@ namespace Silence.Core.Open
         public List<Vec> Fields = new List<Vec>();
         /// <summary>Gallows Reach: what the crane has taken, and the copy the hulk fires back.</summary>
         public List<OpenStolen> Stolen = new List<OpenStolen>();
+        /// <summary>
+        /// The Silence: what it wears first, most recent loss first. Each is a pattern, never on the table: a ship your
+        /// run lost (<see cref="OpenShip.Role"/> "fallen:" and its name, its guns as abilities) or the rival's (role
+        /// "rival", its guns as weapons, named for the rival). Filled by the run; empty, its first Echoes are your
+        /// two smallest ships as before.
+        /// </summary>
+        public List<OpenShip> Fallen = new List<OpenShip>();
     }
 
     /// <summary>A rock the Quarry Engine has picked up, and where it will come down.</summary>

@@ -108,7 +108,7 @@ namespace Silence.Data
             public string winAhead, winBehind, winThirdAhead, outpaced, lostAhead, lostBehind;
             public bool hasCouncil;
             public int startApproval, maxApproval, maxOfficers;
-            public string[] starterOfficers;
+            public string[] starterOfficers, rivalEchoes;
             public SectorDto[] laterSectors;
         }
 
@@ -143,6 +143,7 @@ namespace Silence.Data
                 LostAhead = f.lostAhead ?? "", LostBehind = f.lostBehind ?? "",
                 HasCouncil = f.hasCouncil, StartApproval = f.startApproval, MaxApproval = f.maxApproval > 0 ? f.maxApproval : 6,
                 MaxOfficers = f.maxOfficers > 0 ? f.maxOfficers : 4, StarterOfficers = new List<string>(f.starterOfficers ?? new string[0]),
+                RivalEchoes = new List<string>(f.rivalEchoes ?? new string[0]),
             };
             foreach (var s in f.laterSectors ?? new SectorDto[0])
                 content.Faction.LaterSectors.Add(new SectorDef

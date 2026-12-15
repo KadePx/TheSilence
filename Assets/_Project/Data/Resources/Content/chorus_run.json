@@ -16,6 +16,7 @@
   "craftName": "motes",
   "rivalName": "Ascendancy",
   "thirdName": "Concord",
+  "rivalEchoes": ["asc_cruiser", "asc_blade"],
   "sectorName": "Sector I - The Ion Reef",
   "openingJournal": "The broadcast reached all of us at once. We heard it longer than the others did. We turn toward the Ion Reef.",
   "bossName": "High Inquisitor Calix Mor",

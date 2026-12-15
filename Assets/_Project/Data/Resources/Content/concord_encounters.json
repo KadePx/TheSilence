@@ -1409,7 +1409,7 @@
    "sector": 4,
    "scrap": 0,
    "turnLimit": 50,
-   "intro": "It is not a ship. Its Echoes are your own ships at half hull, with your guns. Its Hands fire lances; its Eyes paint Silence fields; at a third of its hull the Mouth opens and unmakes your orders. Destroy the Mouth.",
+   "intro": "It is not a ship. {fallen}Its Echoes are your own ships at half hull, with your guns. Its Hands fire lances; its Eyes paint Silence fields; at a third of its hull the Mouth opens and unmakes your orders. Destroy the Mouth.",
    "units": [],
    "terrain": [],
    "scatterAsteroids": 2,

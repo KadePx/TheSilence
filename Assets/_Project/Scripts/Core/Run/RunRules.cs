@@ -1056,8 +1056,14 @@ namespace Silence.Core.Run
                     ship.Hull = 1;
                     r.Journal.Add($"{ship.Name} was lost, and rebuilt on the spare keel.");
                 }
-                else if (b.Lost(i)) ship.Alive = false;
+                else if (b.Lost(i))
+                {
+                    ship.Alive = false;
+                    ship.LostOrder = r.NodesVisited;
+                }
             }
+            // the Silence's Echoes of ships this run lost, destroyed again
+            foreach (string name in b.LaidToRest) r.Journal.Add($"The {name} was laid to rest at the Last Door.");
 
             // Officers: every critical hit on the flagship puts one in the sickbay; losing the flagship puts them all there.
             if (b.Fought(FlagshipIndex) && r.Officers.Count > 0)

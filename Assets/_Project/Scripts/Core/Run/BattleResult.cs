@@ -28,6 +28,8 @@ namespace Silence.Core.Run
         public int Salvage;
         /// <summary>Junk card ids still in the deck at the end.</summary>
         public List<string> Junk = new List<string>();
+        /// <summary>Names of lost ships whose Echoes the Silence wore and the fleet destroyed (R13).</summary>
+        public List<string> LaidToRest = new List<string>();
 
         public bool CommanderPresent, CommanderKilled, CommanderEscaped;
         public int CommanderHull;

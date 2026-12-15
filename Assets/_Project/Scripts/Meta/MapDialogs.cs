@@ -53,7 +53,7 @@ namespace Silence.Meta
                 y += speechH + 12;
             }
 
-            var intro = Ui.Body(d, enc.Intro, 20, textX, y, textW, 70, TextAlignmentOptions.TopLeft, Skin.Text);
+            var intro = Ui.Body(d, FieldBattle.Intro(run, content, enc), 20, textX, y, textW, 70, TextAlignmentOptions.TopLeft, Skin.Text);
             y += Ui.TextHeight(intro) + 18;
 
             var units = roster;

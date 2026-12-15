@@ -29,6 +29,8 @@ namespace Silence.Core.Run
         public List<string> Perks = new List<string>();
         /// <summary>A rank earned and its perk not yet chosen: the ids on offer. Empty: nothing to choose.</summary>
         public List<string> PerkChoices = new List<string>();
+        /// <summary>When it was lost: <see cref="RunState.NodesVisited"/> at the fight that destroyed it (0 while it is alive, or lost in a save from before).</summary>
+        public int LostOrder;
     }
 
     /// <summary>A card in the run deck: the card id and the ship that provides it (-1 for junk).</summary>

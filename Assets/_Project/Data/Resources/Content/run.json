@@ -11,6 +11,7 @@
   "craftName": "darts",
   "rivalName": "Concord",
   "thirdName": "Chorus",
+  "rivalEchoes": ["line_frigate", "frigate"],
   "sectorName": "Sector I - The Ion Reef",
   "openingJournal": "The broadcast reached everyone at once. The Sixth Verdict makes for the Ion Reef gate.",
   "bossName": "Marshal Oru Venn",

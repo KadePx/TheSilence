@@ -324,7 +324,7 @@ namespace Silence.Meta
                     string color = n.Kind == NodeKind.Battle ? "c9a24a" : "d9573f";
                     string hazard = string.IsNullOrEmpty(n.Hazard) ? "" : $"   <color=#b48cf0>{Hazards.Name(n.Hazard).ToUpperInvariant()}:</color> {Hazards.Text(n.Hazard)} Salvage x{content.Config.HazardScrapPercent / 100f:0.0}.";
                     string relics = n.Kind == NodeKind.Elite ? "   <color=#ffc46a>Carries a relic.</color>" : "";
-                    return $"<color=#{color}>{tag}</color>  {enc.Name}: {enc.Intro}{relics}{hazard}";
+                    return $"<color=#{color}>{tag}</color>  {enc.Name}: {FieldBattle.Intro(run, content, enc)}{relics}{hazard}";
                 }
             }
         }
