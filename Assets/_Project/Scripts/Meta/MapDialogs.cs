@@ -466,6 +466,12 @@ namespace Silence.Meta
                 }
                 ry += 74;
             }
+            if (run.OpenedChorus)
+            {
+                Ui.Stamp(d, "Unlocked", 12, 110, ry, 400, 14, TextAlignmentOptions.Left, Skin.BrassLight);
+                Ui.Body(d, "The Chorus answers: a new fleet to command, from the menu's New run.", 16, 110, ry + 20, 880, 20, TextAlignmentOptions.TopLeft, Skin.BrassLight);
+                ry += 52;
+            }
             if (unlockedNow.Count > 0)
             {
                 Ui.Stamp(d, "Unlocked", 12, 110, ry, 400, 14, TextAlignmentOptions.Left, Skin.BrassLight);

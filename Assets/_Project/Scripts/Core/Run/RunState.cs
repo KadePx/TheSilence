@@ -277,6 +277,8 @@ namespace Silence.Core.Run
         public string Starter = "";
         /// <summary>The finished run has been counted on the profile (<see cref="Unlocks.Record"/>).</summary>
         public bool Recorded;
+        /// <summary>Counting this run opened the Chorus as a fleet to command (<see cref="Unlocks.ChorusOpen"/>).</summary>
+        public bool OpenedChorus;
         public int TurnsFought;
         public int NodesVisited;
         public List<string> Journal = new List<string>();

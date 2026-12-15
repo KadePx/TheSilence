@@ -147,8 +147,8 @@ namespace Silence.Meta
                 var content = ContentLoader.Load(id);
                 var f = content.Faction;
                 string faction = id;
-                // the Chorus answers only after a first win
-                bool locked = id == ContentLoader.Chorus && Game.Profile.Wins == 0;
+                // the Chorus answers once a run has reached the second sector
+                bool locked = id == ContentLoader.Chorus && !Unlocks.ChorusOpen(Game.Profile);
                 var b = Ui.Btn(d, "", x, 120, 570, 640, () => ShowStarterPicker(seedValue, faction, 0, shade.gameObject));
                 b.interactable = !locked;
                 // each fleet's card is framed in its own colour, the one its whole run will wear
@@ -205,7 +205,7 @@ namespace Silence.Meta
                 Ui.Fill(b.transform, "Rule", 24, 584, 522, 1, Skin.Alpha(tone, 0.35f));
                 // lights up in the fleet's colour under the pointer
                 card.Face = Ui.Fill(b.transform, "Call", 24, 590, 522, 34, Skin.Alpha(tone, 0f));
-                card.Call = Ui.Heading(b.transform, locked ? "Locked - win a run to hear it" : "Take command", 16, 24, 596, 522, 24, TextAlignmentOptions.Center, locked ? Skin.Bad : tone);
+                card.Call = Ui.Heading(b.transform, locked ? "Locked - reach Sector 2 to hear it" : "Take command", 16, 24, 596, 522, 24, TextAlignmentOptions.Center, locked ? Skin.Bad : tone);
                 x += 590;
             }
         }

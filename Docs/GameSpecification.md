@@ -40,7 +40,7 @@ The last great civilization (*the Antecessors*) vanished in a single event tied 
 
 ## Factions
 
-Three factions share the rules but each has its own core resource. The Ascendancy and Concord are available from the start; the Chorus unlocks after the first win.
+Three factions share the rules but each has its own core resource. The Ascendancy and Concord are available from the start; the Chorus unlocks once any run reaches Sector 2 (or any run is won).
 
 ### The Ascendancy (Empire)
 
@@ -275,7 +275,7 @@ Also: *Jammed Mount* (a weapon in hand costs +1), *Reactor Breach* from heat, an
 ### Meta-progression and difficulty
 
 - **No permanent power** (Slay the Spire model): unlocks widen the pools of hulls, modules, relics, events, officers and mutations.
-- **Factions:** Ascendancy and Concord from the start; the Chorus after the first win (or on reaching Sector 3; to be tuned).
+- **Factions:** Ascendancy and Concord from the start; the Chorus once any run reaches Sector 2 (or any run is won).
 - **Threat Level 1–20** per faction, each adding a modifier: faster rivals, stronger nemeses, extra junk, costlier rebuilds.
 - A **codex** of lore fills as you play. Seeded and daily runs are a stretch goal.
 
@@ -436,7 +436,7 @@ The next step is the paper prototype (M0); nothing goes into Unity until combat 
 - Flagship rebuildable only after a win with a capital ship left, at a high cost.
 - Enemies: mostly the two rival factions, plus pirates and hazards; named nemeses.
 - Visible race track; endings: faction wins, rival wins, hidden true ending.
-- Ascendancy: sleek and ruthless; Edicts mandatory. Chorus: sentient collective, unlocked after the first win.
+- Ascendancy: sleek and ruthless; Edicts mandatory. Chorus: sentient collective, unlocked once a run reaches Sector 2.
 - Meta: no permanent power, plus difficulty tiers.
 - Modules: 3 visible tiers; per-module damage states with junk cards.
 - Pre-battle hails with tagged replies; nemeses show scars and refits.

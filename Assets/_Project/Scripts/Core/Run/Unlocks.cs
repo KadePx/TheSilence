@@ -22,6 +22,12 @@ namespace Silence.Core.Run
     /// </summary>
     public static class Unlocks
     {
+        /// <summary>Kept in <see cref="Profile.Unlocked"/> once the Chorus answers.</summary>
+        public const string ChorusKey = "faction_chorus";
+
+        /// <summary>The Chorus can be commanded once any run has reached the second sector (or any run has been won).</summary>
+        public static bool ChorusOpen(Profile p) => p.Wins > 0 || p.Unlocked.Contains(ChorusKey);
+
         public static bool IsOpen(HullDef h, Profile p) => string.IsNullOrEmpty(h.Goal) || p.Unlocked.Contains(h.Id);
 
         public static List<HullDef> Starters(RunContent c) => c.Hulls.Where(h => h.Starter).ToList();
@@ -60,6 +66,11 @@ namespace Silence.Core.Run
             if (r.Recorded || r.Phase != RunPhase.Over) return opened;
             r.Recorded = true;
             p.Runs++;
+            if (!ChorusOpen(p) && (Met("sector2", r) || r.Result == RunResult.Victory))
+            {
+                p.Unlocked.Add(ChorusKey);
+                r.OpenedChorus = true;
+            }
             if (r.Result == RunResult.Victory) p.Wins++;
             foreach (var h in c.Hulls)
                 if (!IsOpen(h, p) && Met(h.Goal, r))
