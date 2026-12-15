@@ -193,7 +193,7 @@
   "sectors": 4,
   "deepHullPercent": 15,
   "deepDamage": 1,
-  "deepBossHullPercent": 35,
+  "deepBossHullPercent": 20,
   "deepBossDamagePercent": 15,
   "sectorHullPercent": 0,
   "sectorDamage": 0,

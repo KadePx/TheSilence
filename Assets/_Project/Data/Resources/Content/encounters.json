@@ -339,7 +339,7 @@
      "facing": "W"
     },
     {
-     "unit": "frigate",
+     "unit": "skiff",
      "col": 7,
      "row": 1,
      "speed": 2,
