@@ -990,6 +990,8 @@ namespace Silence.Core.Open
                 return stop == Stop.Edge ? "That is off the field." : stop == Stop.Wreck ? "Wreckage is in the way." : stop == Stop.Ship ? "An enemy ship is in the way."
                     : stop == Stop.Tether ? $"{ship.Name} is Tethered to the {Get(ship.TetheredBy).Name}: it cannot move further from it." : "Another of your ships is there.";
             var from = ship.Pos;
+            undo.Add(new MoveRecord { ShipId = ship.Id, Pos = from, MoveLeft = ship.MoveLeft, MovedThisTurn = ship.MovedThisTurn, StartHeading = ship.StartHeading, Heading = ship.Heading });
+            int logAt = Log.Count;
             ship.Pos = to;
             ship.MoveLeft -= dist;
             ship.MovedThisTurn += dist;
@@ -998,6 +1000,41 @@ namespace Silence.Core.Open
             SetHeading(ship, ship.StartHeading);
             Collect(ship);
             if (CheckMines(ship, from, to)) CheckOver();
+            // a move that picked something up or set something off has happened for good
+            for (int i = logAt; i < Log.Count; i++)
+                if (Log[i].Kind != OpenEventKind.Moved && Log[i].Kind != OpenEventKind.Turned) { undo.Clear(); break; }
+            return null;
+        }
+
+        /// <summary>Where a ship of yours was before one of this turn's moves, so the move can be taken back.</summary>
+        struct MoveRecord { public int ShipId, MoveLeft, MovedThisTurn, StartHeading, Heading; public Vec Pos; }
+        readonly List<MoveRecord> undo = new List<MoveRecord>();
+
+        /// <summary>
+        /// Can the last move be taken back? Moves (and the turns after them) can, newest first, until any ship acts,
+        /// the turn ends, or a move picks up salvage or sets off a mine. Nothing has reacted to them yet, so taking
+        /// one back gives nothing away.
+        /// </summary>
+        public bool CanUndo => undo.Count > 0 && Outcome == OpenOutcome.Ongoing;
+
+        /// <summary>The ship whose move <see cref="UndoMove"/> would take back, or -1.</summary>
+        public int UndoShip => CanUndo ? undo[undo.Count - 1].ShipId : -1;
+
+        /// <summary>Take back the last move: the ship goes back where it was, facing as it did, with its move restored. Null on success, otherwise why not.</summary>
+        public string UndoMove()
+        {
+            if (!CanUndo) return "There is no move to take back.";
+            var rec = undo[undo.Count - 1];
+            undo.RemoveAt(undo.Count - 1);
+            var ship = Get(rec.ShipId);
+            if (ship == null || !ship.Alive) { undo.Clear(); return "There is no move to take back."; }
+            var from = ship.Pos;
+            ship.Pos = rec.Pos;
+            ship.MoveLeft = rec.MoveLeft;
+            ship.MovedThisTurn = rec.MovedThisTurn;
+            ship.StartHeading = rec.StartHeading;
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = ship.Id, TargetId = -1, From = from, To = rec.Pos, Path = new[] { from, rec.Pos }, Text = "UNDO" });
+            SetHeading(ship, rec.Heading);
             return null;
         }
 
@@ -1180,6 +1217,7 @@ namespace Silence.Core.Open
             if (card == null) return "Not one of the fleet's orders.";
             string why = WhyNot(card) ?? Aim(card, null, choice, out _);
             if (why != null) return why;
+            undo.Clear();
             Command -= CostOf(card);
             card.Wait = card.Cooldown + 1; // once a turn, and then it rests
 
@@ -1204,6 +1242,7 @@ namespace Silence.Core.Open
                 else if (Ordinals < ability.ExpendCost) why = $"Needs {ability.ExpendCost} {CrewName}.";
             }
             if (why != null) return why;
+            undo.Clear();
             if (choice.Expend)
             {
                 Ordinals -= ability.ExpendCost;
@@ -1427,6 +1466,7 @@ namespace Silence.Core.Open
         public void EndTurn()
         {
             if (Outcome != OpenOutcome.Ongoing) return;
+            undo.Clear();
             CheckHeat();
             if (CheckOver()) return;
             foreach (var s in Live(OpenSide.Player)) WearOff(s);
@@ -1530,6 +1570,7 @@ namespace Silence.Core.Open
 
         void BeginPlayerTurn()
         {
+            undo.Clear();
             if (TurnLimit > 0 && Turn >= TurnLimit)
             {
                 Outcome = OpenOutcome.Withdrawal;

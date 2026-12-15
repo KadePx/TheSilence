@@ -2085,9 +2085,17 @@ namespace Silence.View
             Ui.Label(card, $"{s.AP} OF {s.MaxAP} LEFT", Skin.Stencil, 12, ActionCol, 230 + s.MaxAP * 20, 152, 130, 16);
             if (live)
             {
-                var done = HoloBtn(card, "Done  -  F", 12, 134, 128, 36, DoneWithShip, 16);
+                // a move that can still be taken back puts Back beside Done
+                bool back = battle.CanUndo;
+                var done = HoloBtn(card, back ? "Done" : "Done  -  F", back ? 78 : 12, 134, back ? 62 : 128, 36, DoneWithShip, 16);
                 done.interactable = !doneShips.Contains(s.Id) && !s.Guarding;
                 Tip.On(done.targetGraphic, "Done", "Finish with this ship for the turn, leaving any actions unspent. Key F.");
+                if (back)
+                {
+                    var undoBtn = HoloBtn(card, "Back", 12, 134, 62, 36, TakeBack, 16);
+                    string who = battle.Get(battle.UndoShip)?.Name ?? "the ship";
+                    Tip.On(undoBtn.targetGraphic, "Back", $"Take back the last move: {who} slides back where it was, facing as it did. Moves can be taken back until any ship acts or the turn ends, or a move picks up salvage or sets off a mine. Backspace or Ctrl+Z.");
+                }
             }
         }
 
@@ -2742,7 +2750,9 @@ namespace Silence.View
             if (kb.rKey.wasPressedThisFrame) ToggleRanges();
             if (kb.enterKey.wasPressedThisFrame) OnEndTurn();
             if (kb.f9Key.wasPressedThisFrame) BotTurn();
-            if (kb.zKey.wasPressedThisFrame) Zoom(new Vector2(Cx, Cy));
+            bool ctrl = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
+            if (kb.backspaceKey.wasPressedThisFrame || (ctrl && kb.zKey.wasPressedThisFrame)) TakeBack();
+            else if (kb.zKey.wasPressedThisFrame) Zoom(new Vector2(Cx, Cy));
             if (kb.spaceKey.wasPressedThisFrame) Centre(helm);
             if (kb.eKey.wasPressedThisFrame && mode == Mode.Target && selected != null && selected.ExpendCost > 0 && battle.Ordinals >= selected.ExpendCost)
             {
@@ -3175,6 +3185,21 @@ namespace Silence.View
             if (next != null) helm = next.Id;
         }
 
+        /// <summary>Take back the last move (Backspace, Ctrl+Z): the ship slides back and takes the helm again.</summary>
+        void TakeBack()
+        {
+            if (mode != Mode.Idle || !battle.CanUndo) return;
+            int id = battle.UndoShip;
+            string why = battle.UndoMove();
+            if (why == null)
+            {
+                helm = id;
+                doneShips.Remove(id);
+                faceMode = false;
+            }
+            Act(why);
+        }
+
         /// <summary>Done: this ship is finished for the turn (its actions are left unspent).</summary>
         void DoneWithShip()
         {
@@ -3309,6 +3334,24 @@ namespace Silence.View
                 var sh = e.ShipId >= 0 ? shown[e.ShipId] : null;
                 switch (e.Kind)
                 {
+                    case OpenEventKind.Moved when e.Text == "UNDO":
+                    {
+                        // a move taken back: no engines and no turn, it just slides back where it was
+                        Vector2 a = new Vector2(e.From.X, e.From.Y), b = new Vector2(e.To.X, e.To.Y);
+                        float slide = SettingsPanel.ReduceMotion ? 0f : 0.18f;
+                        for (float t = 0; t < slide; t += Time.unscaledDeltaTime)
+                        {
+                            float x = t / slide, f = 1f - (1f - x) * (1f - x);
+                            sh.Pos = Vector2.Lerp(a, b, f);
+                            PlaceShips();
+                            Redraw();
+                            yield return null;
+                        }
+                        sh.Pos = b;
+                        PlaceShips();
+                        Redraw();
+                        break;
+                    }
                     case OpenEventKind.Moved when e.Text == "SHOVED":
                     {
                         // shoved: no engines and no turn, just thrown along the line, fast at first and settling
