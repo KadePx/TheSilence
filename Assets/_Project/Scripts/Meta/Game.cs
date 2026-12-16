@@ -113,7 +113,9 @@ namespace Silence.Meta
                     Debug.LogWarning($"[Save] could not load {SavePath}: {e.Message}");
                 }
             }
+            // a field run, like every run the menu starts: the hex board is off the menu
             Run = RunRules.NewRun(RandomSeed(), Content);
+            Run.Field = true;
             Save();
             return Run;
         }
