@@ -2132,7 +2132,19 @@ namespace Silence.View
                             for (int k = 0; k < a.Cost; k++)
                                 Ui.Img(well.transform, "AP", Skin.Pip, SlotSize - 20 - k * 16, 5, 14, 14, ActionCol);
                         Effect(well.transform, a);
-                        if (a.Heat > 0) { Ui.Fill(well.transform, "Heat", 4, 24, 24, 16, ChipBg); Ui.Label(well.transform, $"+{a.Heat}", Skin.Stencil, 12, ship.Heat + a.Heat > ship.HeatCap ? Skin.Bad : Skin.Warn, 4, 25, 24, 14, TextAlignmentOptions.Center); } // red: it would redline
+                        if (a.Heat > 0)
+                        {
+                            // it would take the ship over its heat cap: a red chip, and the plate burns red, so it reads before it is hovered
+                            bool redline = why == null && ship.Heat + a.Heat > ship.HeatCap;
+                            Ui.Fill(well.transform, "Heat", 4, 24, 24, 16, redline ? Skin.Bad : ChipBg);
+                            Ui.Label(well.transform, $"+{a.Heat}", Skin.Stencil, 12, redline ? Color.white : Skin.Warn, 4, 25, 24, 14, TextAlignmentOptions.Center);
+                            if (redline && well.transform.parent != handRoot)
+                            {
+                                var plate = well.transform.parent.GetComponent<Image>();
+                                Ui.Strip(plate, Skin.Bad);
+                                Ui.Tint(plate, Skin.Bad, 0.35f);
+                            }
+                        }
                         if (why != null)
                         {
                             // not usable now: dim the slot and say why in a word, in the colour of the cause; a spent gun is struck through
@@ -2417,16 +2429,21 @@ namespace Silence.View
             if (was != tooltipShown) ShowHint();
             if (!tooltipShown) return; // with nothing hovered, the hint line says what the steered ship can do
             bool order = c.IsOrder;
-            // a tooltip of glass rising from the slot, with a stem down to it
+            // a tooltip of glass rising from the slot, with a stem down to it; as tall as what it has to say
             float sx = slotX.TryGetValue(c, out var at) ? at : AbilityX;
-            float x = Mathf.Round(Mathf.Clamp(sx - 20f, 20f, Ui.RefW - DescW - 20f)), y = ConsoleY - DescH - 12f;
+            float x = Mathf.Round(Mathf.Clamp(sx - 20f, 20f, Ui.RefW - DescW - 20f));
             var edge = order ? WithA(CommandCol, 0.8f) : HoloA(0.8f);
-            Ui.Fill(descRoot, "Stem", Mathf.Round(sx + (slotW.TryGetValue(c, out var sw) ? sw : SlotSize) / 2f) - 1, y + DescH, 2, SlotY - y - DescH, WithA(edge, 0.5f)).transform.SetAsFirstSibling();
-            var well = Glass(descRoot, "Description", x, y, DescW, DescH, edge, 0.94f).transform;
+            var stem = Ui.Fill(descRoot, "Stem", Mathf.Round(sx + (slotW.TryGetValue(c, out var sw) ? sw : SlotSize) / 2f) - 1, 0, 2, 2, WithA(edge, 0.5f));
+            stem.transform.SetAsFirstSibling();
+            var pane = Glass(descRoot, "Description", x, 0, DescW, DescH, edge, 0.94f);
+            var well = pane.transform;
             well.SetAsFirstSibling();
             const float W = DescW - 28f;
             string why = order ? battle.WhyNot(c) : ship != null ? AbilityWhyNot(ship, c) : null;
-            Ui.Label(well, c.Name.ToUpperInvariant(), Skin.Stencil, 12, order ? CommandCol : NameCol, 14, 10, 260, 18);
+
+            // the name, and what it costs on the same line when both fit; otherwise the costs go under the name
+            var name = Ui.Label(well, c.Name.ToUpperInvariant(), Skin.Stencil, 12, order ? CommandCol : NameCol, 14, 10, W, 18);
+            name.textWrappingMode = TextWrappingModes.NoWrap;
             var costs = new List<string>();
             if (order) costs.Add(Cmd + (battle.CostOf(c) == 0 ? "FREE" : $"{battle.CostOf(c)} COMMAND") + E);
             else if (c.Kind == OpenKind.Guard) costs.Add(A + "TAKES THE ACTIONS LEFT" + E);
@@ -2434,29 +2451,44 @@ namespace Silence.View
             if (c.Heat > 0) costs.Add(Ht + $"+{c.Heat} HEAT" + E);
             if (c.Kind == OpenKind.Fire) costs.Add(c.Cooldown > 0 ? $"RESTS {c.Cooldown} TURN{(c.Cooldown == 1 ? "" : "S")} AFTER" : "ONCE A TURN");
             else if (c.Cooldown > 0) costs.Add($"RESTS {c.Cooldown} TURN{(c.Cooldown == 1 ? "" : "S")} AFTER");
-            Ui.Label(well, (order ? "FLEET ORDER  -  " : (ship != null ? ship.Name.ToUpperInvariant() + "  -  " : "")) + string.Join("   ", costs), Skin.Stencil, 12, Muted, 200, 12, W - 186, 14, TextAlignmentOptions.Right);
-            Ui.Body(well, Tint(c.Text), 16, 14, 34, W, 38);
-            Ui.Body(well, HowItWorks(c), 16, 14, 74, W, 38, TextAlignmentOptions.TopLeft, Muted);
-            if (!order && c.ExpendCost > 0 && c == selected && ship != null && battle.Ordinals >= 0 && mode == Mode.Target)
+            var cost = Ui.Label(well, (order ? "FLEET ORDER  -  " : (ship != null ? ship.Name.ToUpperInvariant() + "  -  " : "")) + string.Join("   ", costs), Skin.Stencil, 12, Muted, 14, 10, W, 18, TextAlignmentOptions.Right);
+            cost.textWrappingMode = TextWrappingModes.NoWrap;
+            float ty = 34f;
+            if (Mathf.Ceil(name.GetPreferredValues(name.text).x) + 24f + Mathf.Ceil(cost.GetPreferredValues(cost.text).x) > W)
             {
-                // Expend: a toggle that rides along with the next use of this ability
-                bool can = battle.Ordinals >= c.ExpendCost;
-                var btn = HoloBtn(well, expend ? "Expend: on" : "Expend: off", W - 136, 108, 150, 24, () => { expend = !expend; DrawDescription(); RebuildHand(); }, 12, Skin.Hex(Gloss.CrewColour));
-                btn.interactable = can;
-                Tip.On(btn.targetGraphic, "Expend", $"Spend {c.ExpendCost} {battle.CrewName} for +{c.ExpendBonus} damage{(c.ExpendIgnoresShields ? ", past shields" : "")}. You have {battle.Ordinals}. Key E.");
+                cost.alignment = TextAlignmentOptions.Left;
+                Ui.Place(cost.rectTransform, 14, 30, W, 18);
+                ty = 54f;
             }
-            if (!order && c == selected && ship != null && mode == Mode.Target && c.Weapon != null && c.Weapon.Push > 0 && !c.Weapon.PullOnly)
-            {
-                // Push or pull: a toggle that rides along with the next shot of this weapon
-                var btn = HoloBtn(well, pull ? "Pull: on" : "Pull: off", W - 136, 108, 150, 24, () => { pull = !pull; DrawDescription(); RebuildHand(); }, 12, Skin.Hex(Gloss.Danger));
-                btn.gameObject.name = "PullToggle";
-                Tip.On(btn.targetGraphic, "Push or pull", $"Off: the target is shoved {c.Weapon.Push / 1000} spans away from this ship. On: it is shoved that far toward this ship. Shoved into a rock it takes {OpenBattle.ShoveRockDamage} damage. Key P.");
-            }
-            string line; Color col;
+
+            // what it does, then how it works, each as tall as its lines
+            ty += Fit(Ui.Body(well, Tint(c.Text), 16, 14, ty, W, 20), W) + 8f;
+            string how = HowItWorks(c);
+            if (how != "") ty += Fit(Ui.Body(well, how, 16, 14, ty, W, 20, TextAlignmentOptions.TopLeft, Muted), W) + 8f;
+
+            // the line that says what happens now; heat past the cap gets a red band of its own above it
             int over = ship != null && !order ? ship.Heat + c.Heat - ship.HeatCap : 0;
+            bool hot = why == null && c.Heat > 0 && over > 0;
+            if (hot)
+            {
+                bool strain = over >= OpenBattle.StrainMargin;
+                string head = strain ? "REACTOR STRAIN" : "REDLINE";
+                string say = strain
+                    ? $"This takes {ship.Name} to {ship.Heat + c.Heat} of {ship.HeatCap} Heat. Ending the turn {over} over the cap strains the reactor: -{OpenBattle.StrainDamage} hull, straight through shields."
+                    : $"This takes {ship.Name} to {ship.Heat + c.Heat} of {ship.HeatCap} Heat. Ending the turn {over} over the cap sets it Burning {over}. Vent first, or end the turn cooler.";
+                var band = Ui.Fill(well, "Overheat", 8, ty, DescW - 16, 20, WithA(Skin.Bad, 0.2f));
+                var bar = Ui.Fill(well, "Overheat bar", 8, ty, 4, 20, Skin.Bad);
+                Ui.Label(well, "!  " + head, Skin.Stencil, 12, Color.white, 20, ty + 6, W - 8, 18);
+                float sh = Fit(Ui.Body(well, say, 16, 20, ty + 28, W - 8, 20), W - 8);
+                float bh = 28f + sh + 8f;
+                band.rectTransform.sizeDelta = new Vector2(DescW - 16, bh);
+                bar.rectTransform.sizeDelta = new Vector2(4, bh);
+                ty += bh + 8f;
+            }
+
+            string line; Color col;
             if (why != null) { line = why.ToUpperInvariant(); col = Skin.Warn; }
-            else if (over >= OpenBattle.StrainMargin) { line = $"THIS TAKES {ship.Name.ToUpperInvariant()} {over} OVER ITS HEAT CAP: REACTOR STRAIN, -{OpenBattle.StrainDamage} HULL, AT THE END OF THE TURN."; col = Skin.Bad; }
-            else if (over > 0 && c.Heat > 0) { line = $"REDLINE: {ship.Name.ToUpperInvariant()} ENDS THE TURN {over} OVER ITS HEAT CAP, BURNING {over}."; col = Skin.Bad; }
+            else if (hot) { line = c == selected && mode == Mode.Target ? "CLICK A TARGET TO USE IT ANYWAY.  ESC PUTS IT BACK." : "YOU CAN STILL USE IT: THE HEAT ONLY COUNTS WHEN THE TURN ENDS."; col = Skin.Warn; }
             else if (c == selected && mode == Mode.Target) { line = c.Target == OpenTarget.Ally ? "CLICK ONE OF YOUR SHIPS.  ESC PUTS IT BACK." : "CLICK AN ENEMY ON THE TABLE.  ESC PUTS IT BACK."; col = Skin.BrassLight; }
             else if (!order && c.Kind == OpenKind.Fire && ship != null)
             {
@@ -2465,7 +2497,58 @@ namespace Silence.View
                 col = list.Count > 0 ? Skin.Good : Muted;
             }
             else { line = "READY.  CLICK IT" + (order ? "." : " OR PRESS " + (ship.Abilities.IndexOf(c) + 1) + "."); col = Skin.Good; }
-            Ui.Label(well, line, Skin.Stencil, 12, col, 14, 116, W - 160, 14);
+
+            // a toggle that rides along with the next use sits at the right of that line
+            bool toggle = false;
+            if (!order && c.ExpendCost > 0 && c == selected && ship != null && battle.Ordinals >= 0 && mode == Mode.Target)
+            {
+                // Expend: a toggle that rides along with the next use of this ability
+                bool can = battle.Ordinals >= c.ExpendCost;
+                var btn = HoloBtn(well, expend ? "Expend: on" : "Expend: off", W - 136, ty - 4, 150, 24, () => { expend = !expend; DrawDescription(); RebuildHand(); }, 12, Skin.Hex(Gloss.CrewColour));
+                btn.interactable = can;
+                Tip.On(btn.targetGraphic, "Expend", $"Spend {c.ExpendCost} {battle.CrewName} for +{c.ExpendBonus} damage{(c.ExpendIgnoresShields ? ", past shields" : "")}. You have {battle.Ordinals}. Key E.");
+                toggle = true;
+            }
+            if (!order && c == selected && ship != null && mode == Mode.Target && c.Weapon != null && c.Weapon.Push > 0 && !c.Weapon.PullOnly)
+            {
+                // Push or pull: a toggle that rides along with the next shot of this weapon
+                var btn = HoloBtn(well, pull ? "Pull: on" : "Pull: off", W - 136, ty - 4, 150, 24, () => { pull = !pull; DrawDescription(); RebuildHand(); }, 12, Skin.Hex(Gloss.Danger));
+                btn.gameObject.name = "PullToggle";
+                Tip.On(btn.targetGraphic, "Push or pull", $"Off: the target is shoved {c.Weapon.Push / 1000} spans away from this ship. On: it is shoved that far toward this ship. Shoved into a rock it takes {OpenBattle.ShoveRockDamage} damage. Key P.");
+                toggle = true;
+            }
+            float lw = toggle ? W - 160 : W;
+            var status = Ui.Label(well, line, Skin.Stencil, 12, col, 14, ty, lw, 18);
+            ty += Mathf.Max(toggle ? 20f : 0f, Fit(status, lw)) + 12f;
+
+            // now the height is known: the pane rises from the console by that much, and the stem reaches down to the slot
+            float h = Mathf.Max(DescH - 40f, Mathf.Ceil(ty));
+            float y = ConsoleY - h - 12f;
+            Ui.Place(pane.rectTransform, x, y, DescW, h);
+            var paneEdge = well.Find("Edge") as RectTransform;
+            if (paneEdge != null && paneEdge.anchorMin == paneEdge.anchorMax) paneEdge.sizeDelta = new Vector2(DescW, h);
+            Ui.Place(stem.rectTransform, stem.rectTransform.anchoredPosition.x, y + h, 2, SlotY - y - h);
+            if (hot) HeatPreview(ship, c);
+        }
+
+        /// <summary>Makes a label as tall as its wrapped lines and returns that height.</summary>
+        static float Fit(TextMeshProUGUI t, float w)
+        {
+            float h = Mathf.Max(18f, Mathf.Ceil(t.GetPreferredValues(t.text, w, 0).y));
+            t.rectTransform.sizeDelta = new Vector2(w, h);
+            return h;
+        }
+
+        /// <summary>
+        /// While an ability that would take the steered ship over its heat cap is hovered, its heat bar on the ship card
+        /// shows where the heat would go: the bar red and the number it would reach.
+        /// </summary>
+        void HeatPreview(OpenShip s, OpenCard c)
+        {
+            int after = s.Heat + c.Heat;
+            Ui.Fill(descRoot, "Heat over", 196, ConsoleY + 65, 130, 6, Skin.Bad);
+            Ui.Fill(descRoot, "Heat number", 328, ConsoleY + 59, 60, 18, new Color(ChipBg.r, ChipBg.g, ChipBg.b, 1f));
+            Ui.Label(descRoot, $"{after}/{s.HeatCap}", Skin.Mono, 12, Skin.Bad, 330, ConsoleY + 60, 56, 16, TextAlignmentOptions.Right);
         }
 
         /// <summary>What the steered ship can do right now, in a sentence: the hint line when no ability is hovered.</summary>

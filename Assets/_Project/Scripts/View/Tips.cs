@@ -511,8 +511,15 @@ namespace Silence.View
                 title.text = $"<color=#{colour}>{heading.ToUpperInvariant()}</color>";
                 // The explanation is itself colour-coded, without links: a tooltip has no tooltips.
                 body.text = Gloss.Mark(text, false);
-                body.ForceMeshUpdate();
-                float h = (string.IsNullOrEmpty(text) ? 30 : 34 + Mathf.Ceil(body.preferredHeight)) + 14;
+                // a long title wraps: the text starts under its last line
+                float w = Width - Pad * 2;
+                float th = Mathf.Max(14f, Mathf.Ceil(title.GetPreferredValues(title.text, w, 0).y));
+                title.rectTransform.sizeDelta = new Vector2(w, th);
+                float top = 12 + th + 8;
+                body.rectTransform.anchoredPosition = new Vector2(Pad, -top);
+                float bh = Mathf.Ceil(body.GetPreferredValues(body.text, w, 0).y);
+                body.rectTransform.sizeDelta = new Vector2(w, Mathf.Max(bh, 16f));
+                float h = (string.IsNullOrEmpty(text) ? 12 + th + 4 : top + bh) + 14;
                 panel.sizeDelta = new Vector2(Width, h);
                 panel.gameObject.SetActive(true);
             }
