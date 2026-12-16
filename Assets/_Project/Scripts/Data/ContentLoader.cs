@@ -16,8 +16,6 @@ namespace Silence.Data
     {
         public const string Ascendancy = "ascendancy", Concord = "concord", Chorus = "chorus";
         public static readonly string[] Factions = { Ascendancy, Concord, Chorus };
-        /// <summary>The factions that can still be played on the old hex board (the Chorus only ever fought on the field).</summary>
-        public static readonly string[] HexFactions = { Ascendancy, Concord };
 
         static readonly Dictionary<string, RunContent> cached = new Dictionary<string, RunContent>();
 

@@ -85,12 +85,10 @@ namespace Silence.Meta
             return opened;
         }
 
-        /// <param name="field">Fight this run's battles on the open field. False is the old hex board, which nothing in the game asks for any more.</param>
         /// <param name="starter">The starter capital (a hull id), or null for the faction's own flagship.</param>
-        public static void NewRun(long seed, string faction = ContentLoader.Ascendancy, bool field = true, string starter = null)
+        public static void NewRun(long seed, string faction = ContentLoader.Ascendancy, string starter = null)
         {
             Run = RunRules.NewRun(seed, ContentLoader.Load(faction), starter);
-            Run.Field = field;
             Save();
             SceneManager.LoadScene(MapScene);
         }
@@ -113,9 +111,7 @@ namespace Silence.Meta
                     Debug.LogWarning($"[Save] could not load {SavePath}: {e.Message}");
                 }
             }
-            // a field run, like every run the menu starts: the hex board is off the menu
             Run = RunRules.NewRun(RandomSeed(), Content);
-            Run.Field = true;
             Save();
             return Run;
         }
@@ -182,35 +178,23 @@ namespace Silence.Meta
             var run = Run;
             var content = Content;
             var enc = RunRules.PendingEncounterDef(run, content);
-            if (run.Field)
+            BattleLauncher.CreateField = () =>
             {
-                BattleLauncher.OpenPrototype = true;
-                BattleLauncher.CreateField = () =>
-                {
-                    var b = FieldBattle.Build(run, content);
-                    // the Fleet Log: every ship in this fight, yours and theirs
-                    if (FleetLog.See(Profile, b).Count > 0) SaveProfile();
-                    return b;
-                };
-                BattleLauncher.FinishedField = battle =>
-                {
-                    RunRules.FinishBattle(run, content, FieldBattle.Result(battle, run));
-                    Save();
-                    BattleLauncher.Clear();
-                    SceneManager.LoadScene(MapScene);
-                };
-            }
-            BattleLauncher.Create = () => RunRules.BuildBattle(run, content);
-            BattleLauncher.HailSpeaker = enc.Speaker;
-            BattleLauncher.HailLine = enc.Taunt.Replace("{flagship}", run.Flagship.Name);
-            BattleLauncher.Subtitle = enc.Tier == 3 ? "Sector boss" : enc.Tier == 5 ? "Nemesis" : enc.Tier == 2 ? "Elite" : "";
-            BattleLauncher.Finished = battle =>
+                var b = FieldBattle.Build(run, content);
+                // the Fleet Log: every ship in this fight, yours and theirs
+                if (FleetLog.See(Profile, b).Count > 0) SaveProfile();
+                return b;
+            };
+            BattleLauncher.FinishedField = battle =>
             {
-                RunRules.FinishBattle(run, content, battle);
+                RunRules.FinishBattle(run, content, FieldBattle.Result(battle, run));
                 Save();
                 BattleLauncher.Clear();
                 SceneManager.LoadScene(MapScene);
             };
+            BattleLauncher.HailSpeaker = enc.Speaker;
+            BattleLauncher.HailLine = enc.Taunt.Replace("{flagship}", run.Flagship.Name);
+            BattleLauncher.Subtitle = enc.Tier == 3 ? "Sector boss" : enc.Tier == 5 ? "Nemesis" : enc.Tier == 2 ? "Elite" : "";
             BattleLauncher.Quit = () =>
             {
                 Save();

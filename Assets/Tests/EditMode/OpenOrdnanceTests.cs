@@ -175,7 +175,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load();
             var r = RunRules.NewRun(3, c);
-            r.Field = true;
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             var plain = FieldBattle.Build(r, c);
             Assert.IsFalse(plain.Ships.Any(s => s.MineEvery > 0 || s.Weapons.Any(w => w.Seeker || w.Blast > 0)), "an ordinary fight has plain torpedoes and no mines");
@@ -193,7 +192,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load(faction);
             var r = RunRules.NewRun(3, c);
-            r.Field = true;
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             var b = FieldBattle.Build(r, c);
             var escort = b.Ships.Where(s => s.Side == OpenSide.Player && !s.IsCraft).ElementAt(1);

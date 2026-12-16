@@ -395,7 +395,7 @@ namespace Silence.Core.Battle
             foreach (var (c, _) in Rewards) yield return c;
         }
 
-        // ---- cards of the field-only modules. On the hex board they are plain guns; FieldBattle gives them their ion and plasma.
+        // ---- cards of the field-only modules: FieldBattle gives them their ion and plasma.
 
         public static readonly CardDef IonLance = new CardDef
         {
@@ -418,7 +418,7 @@ namespace Silence.Core.Battle
             Effects = new Effect[] { new AttackEffect { Damage = 3, Arcs = Arc.Fore | Arc.Aft | Arc.Port | Arc.Starboard, Range = 3, Heat = 1 } },
         };
 
-        // The three below are field weapons (FieldBattle gives each its own rules); on the hex board they are plain guns.
+        // The three below are field weapons: FieldBattle gives each its own rules.
         public static readonly CardDef SeekerSalvo = new CardDef
         {
             Id = "seeker_salvo", Name = "Seeker Salvo", Cost = 1, Type = CardType.Weapon, Tags = "Weapon · Ordnance", Module = "Racks",
@@ -462,103 +462,6 @@ namespace Silence.Core.Battle
             foreach (var c in Silence.Core.Open.Arsenal.Cards)
                 if (c.Id == id) return c;
             throw new System.ArgumentException($"unknown card '{id}'");
-        }
-    }
-
-    /// <summary>The paper-prototype scenarios, built in code.</summary>
-    public static class Scenarios
-    {
-        /// <summary>
-        /// Scenario 1, Intercept at the Ring: flagship and escort on the left edge facing E at Speed 1;
-        /// 2 frigates and a gunship wing of 3 on the right edge; two asteroids in the centre.
-        /// Units: 1 flagship, 2 escort, 3-4 frigates, 5-7 gunships.
-        /// </summary>
-        public static Battle InterceptAtTheRing(ulong seed, IEnumerable<(CardDef card, int source)> extraCards = null)
-        {
-            var b = new Battle(seed) { Title = "Intercept at the Ring" };
-            b.Board.Set(4, 2, Terrain.Asteroid);
-            b.Board.Set(4, 4, Terrain.Asteroid);
-
-            var flag = b.AddUnit(PaperUnits.LanceCruiser, Side.Player, 0, 2, HexDirection.E, 1, flagship: true);
-            var escort = b.AddUnit(PaperUnits.Blade, Side.Player, 0, 4, HexDirection.E, 1);
-            b.AddUnit(PaperUnits.Frigate, Side.Enemy, 8, 2, HexDirection.W, 2);
-            b.AddUnit(PaperUnits.Frigate, Side.Enemy, 8, 4, HexDirection.W, 2);
-            b.AddUnit(PaperUnits.Gunship, Side.Enemy, 8, 1, HexDirection.W, 0);
-            b.AddUnit(PaperUnits.Gunship, Side.Enemy, 8, 3, HexDirection.W, 0);
-            b.AddUnit(PaperUnits.Gunship, Side.Enemy, 8, 5, HexDirection.W, 0);
-
-            AddDeck(b, PaperCards.Starter, flag, escort);
-            if (extraCards != null) AddDeck(b, extraCards, flag, escort);
-            return b;
-        }
-
-        /// <summary>
-        /// The tutorial: the flagship alone against one stationary Concord picket whose only order is a light
-        /// broadside. The deck is not shuffled, so the first two hands are fixed: turn 1 teaches orders, drift,
-        /// the lance and Brace; turn 2 teaches turning, side arcs and darts; after that the discard reshuffles
-        /// and the player finishes the picket unaided. Units: 1 flagship, 2 picket.
-        /// </summary>
-        public static Battle Tutorial(ulong seed = 1)
-        {
-            var b = new Battle(seed) { Title = "Tutorial: first contact", ShuffleAtStart = false, DartsInHangar = 4 };
-            var flag = b.AddUnit(PaperUnits.LanceCruiser, Side.Player, 1, 3, HexDirection.E, 1, flagship: true);
-            b.AddUnit(PaperUnits.Picket, Side.Enemy, 5, 3, HexDirection.NW, 0);
-            foreach (var card in TutorialDeck) b.AddCard(card, flag.Id);
-            return b;
-        }
-
-        /// <summary>Draw order of the tutorial deck: the first five cards are turn 1's hand, the next five turn 2's.</summary>
-        public static readonly CardDef[] TutorialDeck =
-        {
-            PaperCards.LanceVolley, PaperCards.Brace, PaperCards.Burn, PaperCards.BroadsideBattery, PaperCards.HardAbout,
-            PaperCards.HardAbout, PaperCards.BroadsideBattery, PaperCards.LaunchDarts, PaperCards.LanceVolley, PaperCards.VentPlasma,
-        };
-
-        /// <summary>Scenario 2, The Long Promise: the carrier and one frigate.</summary>
-        public static Battle TheLongPromise(ulong seed, IEnumerable<(CardDef card, int source)> extraCards = null)
-        {
-            var b = new Battle(seed) { Title = "The Long Promise" };
-            b.Board.Set(4, 3, Terrain.Asteroid);
-            b.Board.Set(5, 1, Terrain.Debris);
-
-            var flag = b.AddUnit(PaperUnits.LanceCruiser, Side.Player, 0, 2, HexDirection.E, 1, flagship: true);
-            var escort = b.AddUnit(PaperUnits.Blade, Side.Player, 0, 4, HexDirection.E, 1);
-            b.AddUnit(PaperUnits.Carrier, Side.Enemy, 8, 3, HexDirection.W, 1);
-            b.AddUnit(PaperUnits.Frigate, Side.Enemy, 7, 1, HexDirection.W, 2);
-
-            AddDeck(b, PaperCards.Starter, flag, escort);
-            if (extraCards != null) AddDeck(b, extraCards, flag, escort);
-            return b;
-        }
-
-        /// <summary>
-        /// Carry damage, junk, Ordinals and dart losses from a finished battle into one that has not started:
-        /// hull by ship name, junk cards into the deck, a lost ship stays lost (with its cards).
-        /// </summary>
-        public static void CarryOver(Battle from, Battle to)
-        {
-            to.Ordinals = from.Ordinals;
-            if (from.DartsInHangar >= 0) to.DartsInHangar = from.DartsInHangar + from.PlayerCraftCount();
-            foreach (var u in to.Units.FindAll(x => x.Side == Side.Player && x.IsCapital))
-            {
-                var old = from.Units.Find(x => x.Side == Side.Player && x.IsCapital && x.Name == u.Name);
-                if (old == null) continue;
-                if (!old.Alive)
-                {
-                    u.Alive = false;
-                    u.Hull = 0;
-                    foreach (var pile in to.Deck.AllPiles()) pile.RemoveAll(c => c.SourceId == u.Id);
-                }
-                else u.Hull = System.Math.Min(u.MaxHull, old.Hull);
-            }
-            foreach (var pile in from.Deck.AllPiles())
-                foreach (var c in pile)
-                    if (c.Def.IsJunk) to.AddCard(c.Def, -1);
-        }
-
-        static void AddDeck(Battle b, IEnumerable<(CardDef card, int source)> cards, Unit flag, Unit escort)
-        {
-            foreach (var (card, source) in cards) b.AddCard(card, source == 1 ? escort.Id : flag.Id);
         }
     }
 }

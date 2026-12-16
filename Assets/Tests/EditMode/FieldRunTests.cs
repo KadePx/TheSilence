@@ -16,7 +16,6 @@ namespace Silence.Tests
         static RunState AtFirstBattle(RunContent c, long seed = 5)
         {
             var r = RunRules.NewRun(seed, c);
-            r.Field = true;
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             Assert.AreEqual(RunPhase.Battle, r.Phase);
             return r;
@@ -140,7 +139,6 @@ namespace Silence.Tests
             for (long seed = 1; seed <= 15; seed++)
             {
                 var r = RunRules.NewRun(seed, c);
-                r.Field = true;
                 RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
                 if (r.Phase != RunPhase.Battle) continue;
                 var b = FieldBattle.Build(r, c);
@@ -252,31 +250,13 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void TheHexResultReadsTheSameAsTheBattle()
-        {
-            var c = ContentLoader.Load();
-            var r = RunRules.NewRun(5, c);
-            RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
-            var b = RunRules.BuildBattle(r, c);
-            b.Start();
-            var escort = b.Units.First(u => u.Side == Side.Player && u.IsCapital && !u.IsFlagship);
-            b.Destroy(escort);
-            foreach (var e in b.Units.Where(u => u.Side == Side.Enemy && u.IsCapital).ToList()) b.Destroy(e);
-            var res = BattleResult.From(b, r.Ships.Count);
-            Assert.AreEqual(BattleOutcome.Victory, res.Outcome);
-            Assert.IsTrue(res.Lost(RunRules.EscortIndex));
-            Assert.IsFalse(res.Lost(RunRules.FlagshipIndex));
-            Assert.IsTrue(res.EscortLost);
-        }
-
-        [Test]
         public void FieldRunsAreNeitherHopelessNorFree([Values("ascendancy", "concord")] string faction)
         {
             var c = ContentLoader.Load(faction);
             int wins = 0;
             const int runs = 20;
             for (long seed = 1; seed <= runs; seed++)
-                if (RunBot.Play(seed, c, 500, true).Result == RunResult.Victory) wins++;
+                if (RunBot.Play(seed, c, 500).Result == RunResult.Victory) wins++;
             TestContext.WriteLine($"{faction} field bot runs: {wins} won of {runs}");
             Assert.That(wins, Is.InRange(runs * 10 / 100, runs * 75 / 100), "the stand-in bot should win some field runs, not most");
         }
@@ -304,10 +284,10 @@ namespace Silence.Tests
             var c = ContentLoader.Load(faction);
             for (long seed = 1; seed <= 3; seed++)
             {
-                var r = RunBot.Play(seed, c, 500, true);
+                var r = RunBot.Play(seed, c, 500);
                 Assert.AreEqual(RunPhase.Over, r.Phase, $"seed {seed} did not finish");
                 Assert.Greater(r.BattlesWon, 0);
-                var again = RunBot.Play(seed, c, 500, true);
+                var again = RunBot.Play(seed, c, 500);
                 Assert.AreEqual(r.Result, again.Result);
                 Assert.AreEqual(r.TurnsFought, again.TurnsFought);
                 Assert.AreEqual(r.Flagship.Hull, again.Flagship.Hull);

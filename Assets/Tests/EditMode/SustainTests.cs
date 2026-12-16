@@ -17,10 +17,9 @@ namespace Silence.Tests
     {
         static readonly string[] RepairRelics = { "damage_control_drills", "self_sealing_hull", "yard_contracts", "last_ditch_plating" };
 
-        static RunState AtFirstBattle(RunContent c, long seed = 5, bool field = true)
+        static RunState AtFirstBattle(RunContent c, long seed = 5)
         {
             var r = RunRules.NewRun(seed, c);
-            r.Field = field;
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             Assert.AreEqual(RunPhase.Battle, r.Phase);
             return r;
@@ -72,13 +71,6 @@ namespace Silence.Tests
             hull[0] -= 12;
             RunRules.FinishBattle(standoff, c, Result(standoff, BattleOutcome.Withdrawal, hull));
             Assert.AreEqual(standoff.Flagship.MaxHull - 12, standoff.Flagship.Hull, "a stand-off is no win: no patch");
-
-            var hex = AtFirstBattle(c, field: false);
-            hull = Unhurt(hex);
-            hull[0] -= 12;
-            RunRules.FinishBattle(hex, c, Result(hex, BattleOutcome.Victory, hull));
-            Assert.AreEqual(hex.Flagship.MaxHull - 12, hex.Flagship.Hull, "only field runs patch");
-            Assert.AreEqual("", hex.Reward.Patch);
         }
 
         [Test]
@@ -86,7 +78,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load();
             var r = RunRules.NewRun(3, c);
-            r.Field = true;
             var s = new ShipState { Name = "Test", MaxHull = 30, Hull = 10 };
             Assert.AreEqual(5, RunRules.PatchAmount(r, c, s), "25% of 20");
             s.Hull = 29;
@@ -108,7 +99,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load(faction);
             var r = RunRules.NewRun(1, c);
-            r.Field = true;
             var pool = RunRules.RelicPool(r, c).Select(x => x.Id).ToList();
             foreach (string id in RepairRelics)
             {
@@ -390,7 +380,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load();
             var r = RunRules.NewRun(4, c);
-            r.Field = true;
             r.Flagship.PerkChoices = new List<string> { "fleet_footed", "opening_salvo", "ready_crew" };
             RunBot.Step(r, c);
             Assert.AreEqual(-1, Veterancy.Waiting(r));
@@ -404,7 +393,7 @@ namespace Silence.Tests
             int veterans = 0;
             for (long seed = 1; seed <= 6; seed++)
             {
-                var r = RunBot.Play(seed, c, 500, true);
+                var r = RunBot.Play(seed, c, 500);
                 veterans += r.Ships.Count(s => Veterancy.Rank(c, s) >= 2);
                 // one perk a rank past I (the last fight of a run can leave one still to choose)
                 foreach (var s in r.Ships)

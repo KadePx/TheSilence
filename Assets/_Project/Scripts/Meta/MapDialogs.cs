@@ -103,7 +103,7 @@ namespace Silence.Meta
             }
             float end = FleetRows(d, units, textX, y, textW);
             if (boss) end = Mathf.Max(end, bossFoot);
-            if (CanSimulate && run.Field) Ui.PopFooter(d, end, ("Simulate", Simulate), ("Engage", Engage));
+            if (CanSimulate) Ui.PopFooter(d, end, ("Simulate", Simulate), ("Engage", Engage));
             else Ui.PopFooter(d, end, ("Engage", Engage));
         }
 
@@ -136,7 +136,7 @@ namespace Silence.Meta
             float patchH = hasPatch ? 30 : 0;
             float top = (hasRelic ? 56 : 0) + patchH;
             var d = OpenDialog(1040, 690 + top);
-            Ui.PopHeader(d, run.Field && offer.Spoil != "" ? $"Spoils: {RunRules.SpoilName(offer.Spoil)}" : "", "Salvage");
+            Ui.PopHeader(d, offer.Spoil != "" ? $"Spoils: {RunRules.SpoilName(offer.Spoil)}" : "", "Salvage");
             string note = simReport != "" ? $"<color=#f0a040>{simReport}</color> {offer.Note}" : offer.Note;
             Ui.Body(d, note, 16, 40, 104, 960, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
             if (hasPatch) Ui.Body(d, offer.Patch, 16, 40, 146, 960, 22, TextAlignmentOptions.TopLeft, Skin.Text);
@@ -153,63 +153,50 @@ namespace Silence.Meta
                 Tip.Relic(Ui.Art(d, ArtOr(relic.Icon, "icon_relic"), 40, 150 + patchH, 1f), relic);
                 Ui.Rules(d, $"<color=#ffc46a>{(relic.Trophy ? "Trophy" : "Relic")}: {relic.Name}.</color> {relic.Text}", 16, 100, 156 + patchH, 900, 40);
             }
-            Ui.Label(d, run.Field ? "TAKE ONE, PATCH THE FLEET UP, OR STRIP THE WRECKS" : "TAKE ONE CARD FOR THE DECK, OR PATCH THE FLEET UP", Skin.Stencil, 12, Skin.Dim, 40, 162 + top, 800, 14, TextAlignmentOptions.Left);
+            Ui.Label(d, "TAKE ONE, PATCH THE FLEET UP, OR STRIP THE WRECKS", Skin.Stencil, 12, Skin.Dim, 40, 162 + top, 800, 14, TextAlignmentOptions.Left);
 
-            if (run.Field)
-            {
-                // a refit, an upgrade or an order: one plate each, said in words
-                int picks = offer.Picks.Count;
-                float pw = picks >= 4 ? 232 : 300, gap = 16, px = Mathf.Round((1040 - (picks * pw + (picks - 1) * gap)) / 2f);
-                for (int i = 0; i < picks; i++)
-                {
-                    int index = i;
-                    var p = offer.Picks[i];
-                    var (title, where, text) = RunRules.Describe(run, content, p);
-                    var b = Ui.Btn(d, "", px + i * (pw + gap), 190 + top, pw, 426, () => PickReward(index));
-                    Ui.CardAction(b.transform, pw, 380, "Take this");
-                    Color tone = p.Kind == "module" ? Skin.Brass : p.Kind == "upgrade" ? Skin.Good : p.Kind == "ship" ? Skin.BrassLight : Skin.Cyan;
-                    Ui.Stamp(b.transform, p.Kind == "module" ? "Refit" : p.Kind == "upgrade" ? "Upgrade" : p.Kind == "ship" ? "Prize ship" : "New", 12, 18, 18, pw - 36, 14, TextAlignmentOptions.Left, tone).raycastTarget = false;
-                    var icon = PickIcon(p);
-                    // a ship's picture is taller than an icon: the words move down to make room
-                    float drop = icon != null && p.Kind == "ship" ? Mathf.Max(0, icon.rect.height - 68) : 0;
-                    if (icon != null) Ui.Img(b.transform, "Icon", icon, p.Kind == "ship" ? Mathf.Round((pw - icon.rect.width) / 2f) : 18, 40, icon.rect.width, icon.rect.height).raycastTarget = false;
-                    var impact = RewardImpact.Of(run, content, p);
-                    // the ship that gains it, beside the icon
-                    if (p.Kind != "ship" && impact.Ship >= 0) ShipWindow(b.transform, run.Ships[impact.Ship], pw - 114, 36, 96, 72);
-                    if (p.Kind == "module" && impact.ShipName != "") where = $"{impact.ShipName}: {where}";
-                    // a long name wraps: the box grows to fit it and everything under it moves down
-                    var head = Ui.Heading(b.transform, title, 16, 18, 112 + drop, pw - 36, 40, TextAlignmentOptions.TopLeft);
-                    head.raycastTarget = false;
-                    float headH = Mathf.Max(40, Mathf.Ceil(head.GetPreferredValues(head.text, pw - 36, 0).y));
-                    head.rectTransform.sizeDelta = new Vector2(head.rectTransform.sizeDelta.x, headH);
-                    drop += headH - 40;
-                    Ui.Label(b.transform, where.ToUpperInvariant(), Skin.Stencil, 12, Skin.Dim, 18, 158 + drop, pw - 36, 30, TextAlignmentOptions.TopLeft).raycastTarget = false;
-                    float ty = 196 + drop, bottom = 372;
-                    ty = ImpactRows(b.transform, impact, 18, ty, pw - 36, bottom);
-                    // an upgrade's numbers say what changes; the words say what it does after
-                    var line = impact.Lines.FirstOrDefault();
-                    string body = p.Kind == "upgrade" && line != null && line.Changes.Count > 0 ? $"For the rest of the run: {line.Text}" : text;
-                    if (bottom - ty >= 40)
-                    {
-                        var bt = Ui.Body(b.transform, body, 16, 18, ty, pw - 36, bottom - ty, TextAlignmentOptions.TopLeft, Skin.Text);
-                        bt.raycastTarget = false;
-                        bt.overflowMode = TextOverflowModes.Ellipsis;
-                    }
-                    if (bottom - ty < 40 || ty > 196 + drop) Tip.On(b.targetGraphic, title, () => text + "\n\n" + Gloss.Legend(text));
-                }
-            }
-            int n = offer.Cards.Count;
-            float step = CardView.W + 28, x0 = (1040 - (step * (n - 1) + CardView.W)) / 2f + CardView.W / 2f;
-            for (int i = 0; i < n; i++)
+            // a refit, an upgrade or an order: one plate each, said in words
+            int picks = offer.Picks.Count;
+            float pw = picks >= 4 ? 232 : 300, gap = 16, px = Mathf.Round((1040 - (picks * pw + (picks - 1) * gap)) / 2f);
+            for (int i = 0; i < picks; i++)
             {
                 int index = i;
-                var card = MakeCard(d, offer.Cards[i], x0 + i * step, 190 + top + CardView.H);
-                card.Clicked = _ => PickReward(index);
-                card.Hovered = v => v.SetSelected(true);
-                card.Unhovered = v => v.SetSelected(false);
+                var p = offer.Picks[i];
+                var (title, where, text) = RunRules.Describe(run, content, p);
+                var b = Ui.Btn(d, "", px + i * (pw + gap), 190 + top, pw, 426, () => PickReward(index));
+                Ui.CardAction(b.transform, pw, 380, "Take this");
+                Color tone = p.Kind == "module" ? Skin.Brass : p.Kind == "upgrade" ? Skin.Good : p.Kind == "ship" ? Skin.BrassLight : Skin.Cyan;
+                Ui.Stamp(b.transform, p.Kind == "module" ? "Refit" : p.Kind == "upgrade" ? "Upgrade" : p.Kind == "ship" ? "Prize ship" : "New", 12, 18, 18, pw - 36, 14, TextAlignmentOptions.Left, tone).raycastTarget = false;
+                var icon = PickIcon(p);
+                // a ship's picture is taller than an icon: the words move down to make room
+                float drop = icon != null && p.Kind == "ship" ? Mathf.Max(0, icon.rect.height - 68) : 0;
+                if (icon != null) Ui.Img(b.transform, "Icon", icon, p.Kind == "ship" ? Mathf.Round((pw - icon.rect.width) / 2f) : 18, 40, icon.rect.width, icon.rect.height).raycastTarget = false;
+                var impact = RewardImpact.Of(run, content, p);
+                // the ship that gains it, beside the icon
+                if (p.Kind != "ship" && impact.Ship >= 0) ShipWindow(b.transform, run.Ships[impact.Ship], pw - 114, 36, 96, 72);
+                if (p.Kind == "module" && impact.ShipName != "") where = $"{impact.ShipName}: {where}";
+                // a long name wraps: the box grows to fit it and everything under it moves down
+                var head = Ui.Heading(b.transform, title, 16, 18, 112 + drop, pw - 36, 40, TextAlignmentOptions.TopLeft);
+                head.raycastTarget = false;
+                float headH = Mathf.Max(40, Mathf.Ceil(head.GetPreferredValues(head.text, pw - 36, 0).y));
+                head.rectTransform.sizeDelta = new Vector2(head.rectTransform.sizeDelta.x, headH);
+                drop += headH - 40;
+                Ui.Label(b.transform, where.ToUpperInvariant(), Skin.Stencil, 12, Skin.Dim, 18, 158 + drop, pw - 36, 30, TextAlignmentOptions.TopLeft).raycastTarget = false;
+                float ty = 196 + drop, bottom = 372;
+                ty = ImpactRows(b.transform, impact, 18, ty, pw - 36, bottom);
+                // an upgrade's numbers say what changes; the words say what it does after
+                var line = impact.Lines.FirstOrDefault();
+                string body = p.Kind == "upgrade" && line != null && line.Changes.Count > 0 ? $"For the rest of the run: {line.Text}" : text;
+                if (bottom - ty >= 40)
+                {
+                    var bt = Ui.Body(b.transform, body, 16, 18, ty, pw - 36, bottom - ty, TextAlignmentOptions.TopLeft, Skin.Text);
+                    bt.raycastTarget = false;
+                    bt.overflowMode = TextOverflowModes.Ellipsis;
+                }
+                if (bottom - ty < 40 || ty > 196 + drop) Tip.On(b.targetGraphic, title, () => text + "\n\n" + Gloss.Legend(text));
             }
             bool hurt = run.Ships.Any(s => s.Alive && s.Hull < s.MaxHull);
-            var foot = Ui.PopFooterPlain(d, (run.Field ? 616 : 570) + top, (run.Field ? $"Strip for {RunRules.SkipScrap(run, content)} {Scrap}" : "Take nothing", () => PickReward(-1)), ($"Patch up: +{RunRules.FieldRepairAmount(run, content)} hull", FieldRepair));
+            var foot = Ui.PopFooterPlain(d, 616 + top, ($"Strip for {RunRules.SkipScrap(run, content)} {Scrap}", () => PickReward(-1)), ($"Patch up: +{RunRules.FieldRepairAmount(run, content)} hull", FieldRepair));
             foot[1].interactable = hurt;
         }
 
@@ -369,32 +356,6 @@ namespace Silence.Meta
         }
 
         // ---------------------------------------------------------------- shipyard (the dialog itself is in MapShipyard.cs)
-
-        /// <summary>Pick the card to strike: the deck at full size, click one to remove it.</summary>
-        void ShowStrikePicker()
-        {
-            var cfg = content.Config;
-            var d = OpenDialog(1880, 1040, 0.85f);
-            Ui.PopHeader(d, "", "Strike a card", closable: true);
-            Ui.Body(d, $"Click a card to remove it from the deck for good. {cfg.RemoveCardCost} {Scrap}; you have {run.Scrap}.", 16, 1000, 56, 620, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
-            Ui.PopClose(d, "Cancel", Refresh);
-            var entries = Enumerable.Range(0, run.Deck.Count).Where(i => run.Deck[i].Ship >= 0)
-                .OrderBy(i => run.Deck[i].Ship).ThenBy(i => PaperCards.Get(run.Deck[i].Card).Type).ThenBy(i => run.Deck[i].Card).ToList();
-            const int perRow = 8;
-            int rows = Mathf.Max(1, (entries.Count + perRow - 1) / perRow);
-            float cw = CardView.W + 6, top = 104, room = 1040 - top - 26 - CardView.H;
-            float rowStep = rows <= 1 ? 0 : Mathf.Min(CardView.H + 10, Mathf.Floor(room / (rows - 1)));
-            float x0 = Mathf.Round((1880 - perRow * cw) / 2f);
-            for (int n = 0; n < entries.Count; n++)
-            {
-                int index = entries[n];
-                var view = MakeCard(d, run.Deck[index], x0 + (n % perRow) * cw + CardView.W / 2f, top + (n / perRow) * rowStep + CardView.H);
-                view.Hovered = v => { v.transform.SetAsLastSibling(); v.SetSelected(true); };
-                view.Unhovered = v => v.SetSelected(false);
-                view.Clicked = _ => Shop(() => RunRules.RemoveCard(run, content, index));
-            }
-            Ui.PopFooter(d, top + (rows - 1) * rowStep + CardView.H + 8);
-        }
 
         // ---------------------------------------------------------------- run over
 

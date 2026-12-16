@@ -28,7 +28,6 @@ namespace Silence.Tests
         static RunState AtFirstBattle(RunContent c, string hull)
         {
             var r = RunRules.NewRun(5, c);
-            r.Field = true;
             Assert.IsNull(RunRules.AddShip(r, c, hull), hull);
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             return r;

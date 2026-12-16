@@ -17,7 +17,6 @@ namespace Silence.Tests
             OpenBattle Build(bool with)
             {
                 var r = RunRules.NewRun(5, c);
-                r.Field = true;
                 r.Officers.Clear();
                 if (with) r.Officers.Add(new OfficerState { Id = drill.Id });
                 Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
@@ -47,7 +46,6 @@ namespace Silence.Tests
             for (long seed = 1; seed <= 40; seed++)
             {
                 var r = RunRules.NewRun(seed, c);
-                r.Field = true;
                 var from = r.Nodes.FirstOrDefault(n => n.Jumps.Any(j => !n.Next.Contains(j)));
                 if (from == null) continue;
                 r.CurrentNode = from.Id;

@@ -13,7 +13,6 @@ namespace Silence.Tests
         static RunState Won(RunContent c, long seed = 5)
         {
             var r = RunRules.NewRun(seed, c);
-            r.Field = true;
             RunRules.Choices(r)[0].Spoil = "";
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             var b = FieldBattle.Build(r, c);
@@ -199,7 +198,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load(faction);
             var r = RunRules.NewRun(7, c);
-            r.Field = true;
             var yard = r.Nodes.First(n => n.Kind == NodeKind.Shipyard);
             r.CurrentNode = r.Nodes.First(n => n.Next.Contains(yard.Id)).Id;
             Assert.IsNull(RunRules.Travel(r, c, yard.Id));

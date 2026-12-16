@@ -15,18 +15,6 @@ namespace Silence.Tests
         [SetUp]
         public void Load() => c = ContentLoader.Load();
 
-        static void Win(Battle b)
-        {
-            b.Start();
-            foreach (var e in b.Units.Where(u => u.Side == Side.Enemy && u.IsCapital).ToList()) b.Destroy(e);
-        }
-
-        static void Lose(Battle b)
-        {
-            b.Start();
-            foreach (var p in b.Units.Where(u => u.Side == Side.Player && u.IsCapital).ToList()) b.Destroy(p);
-        }
-
         RunState AtFirstBattle(long seed = 5)
         {
             var r = RunRules.NewRun(seed, c);
@@ -36,12 +24,11 @@ namespace Silence.Tests
         }
 
         /// <summary>Walk the map, winning fights instantly, until a node of the wanted kind is entered.</summary>
-        RunState Reach(NodeKind kind, long firstSeed = 1, bool field = false)
+        RunState Reach(NodeKind kind, long firstSeed = 1)
         {
             for (long seed = firstSeed; seed < firstSeed + 200; seed++)
             {
                 var r = RunRules.NewRun(seed, c);
-                r.Field = field;
                 for (int guard = 0; guard < 60 && r.Phase != RunPhase.Over; guard++)
                 {
                     switch (r.Phase)
@@ -56,12 +43,10 @@ namespace Silence.Tests
                         }
                         case RunPhase.Battle:
                         {
-                            var b = RunRules.BuildBattle(r, c);
-                            Win(b);
-                            RunRules.FinishBattle(r, c, b);
+                            TestRuns.Win(r, c);
                             break;
                         }
-                        case RunPhase.Reward: if (r.Reward.RelicChoices.Count > 0) RunRules.ChooseRelic(r, c, 0); RunRules.TakeReward(r, -1); break;
+                        case RunPhase.Reward: if (r.Reward.RelicChoices.Count > 0) RunRules.ChooseRelic(r, c, 0); RunRules.TakeFieldReward(r, c, -1); break;
                         case RunPhase.Event: RunRules.ChooseEvent(r, c, c.Event(r.EventId).Choices.Count - 1); break;
                         case RunPhase.EventResult: RunRules.CloseEvent(r); break;
                         case RunPhase.Shipyard: RunRules.LeaveShipyard(r, c); break;
@@ -251,144 +236,13 @@ namespace Silence.Tests
         // ---------------------------------------------------------------- battles
 
         [Test]
-        public void BattleIsBuiltFromTheFleetAsItStands()
-        {
-            var r = AtFirstBattle();
-            r.Flagship.Hull = 17;
-            r.Ordinals = 9;
-            r.Darts = 2;
-            r.Deck.Add(new DeckCard("hull_breach", -1));
-            var b = RunRules.BuildBattle(r, c);
-            Assert.AreEqual(17, b.Flagship.Hull);
-            Assert.AreEqual(30, b.Flagship.MaxHull);
-            Assert.AreEqual(8, b.Flagship.HeatCap, "base 6 plus the radiator stack");
-            Assert.AreEqual(9, b.Ordinals);
-            Assert.AreEqual(2, b.DartsInHangar);
-            Assert.AreEqual(14, b.Deck.Count);
-            Assert.AreEqual(1, b.Deck.DrawPile.Count(x => x.Def.IsJunk));
-            Assert.IsTrue(b.LiveUnits(Side.Enemy).Any(u => u.IsCapital));
-            Assert.AreEqual(c.Encounter(r.PendingEncounter).Name, b.Title);
-        }
-
-        [Test]
-        public void BattlesOpenWithTheFleetsAlreadyInReach()
-        {
-            Assert.AreEqual(2, c.Config.PlayerStartCol);
-            foreach (var enc in c.Encounters.Where(e => e.Units.Count > 0))
-            {
-                var r = RunRules.NewRun(3, c);
-                r.Phase = RunPhase.Battle;
-                r.PendingEncounter = enc.Id;
-                r.CurrentNode = 0;
-                var b = RunRules.BuildBattle(r, c);
-                var flag = b.Flagship;
-                Assert.AreEqual((c.Config.PlayerStartCol, 2), flag.Pos.ToOffset(), enc.Id);
-                int nearest = b.LiveUnits(Side.Enemy).Min(e => e.Pos.DistanceTo(flag.Pos));
-                Assert.LessOrEqual(nearest, 4, $"{enc.Id}: something is inside lance range on turn 1");
-                Assert.GreaterOrEqual(nearest, 2, $"{enc.Id}: nothing starts on top of the flagship");
-                Assert.AreEqual(b.Units.Count, b.Units.Select(u => u.Pos).Distinct().Count(), $"{enc.Id}: no two units share a hex");
-                foreach (var u in b.Units) Assert.IsFalse(b.Board.BlocksMovement(u.Pos), $"{enc.Id}: {u.Name} does not start inside terrain");
-            }
-        }
-
-        [Test]
-        public void SlowHeaviesHoldTheBackLineWhileTheirEscortsComeForward()
-        {
-            var r = RunRules.NewRun(3, c);
-            r.Phase = RunPhase.Battle;
-            r.PendingEncounter = "carrier_group";
-            r.CurrentNode = 0;
-            var b = RunRules.BuildBattle(r, c);
-            var enc = c.Encounter("carrier_group");
-            var carrier = b.Units.First(u => u.Side == Side.Enemy && u.MaxSpeed <= 1);
-            var frigate = b.Units.First(u => u.Side == Side.Enemy && u.IsCapital && u.MaxSpeed > 1);
-            Assert.AreEqual(enc.Units.First(u => u.Unit == "carrier").Col, carrier.Pos.ToOffset().col);
-            Assert.AreEqual(enc.Units.First(u => u.Unit == "frigate").Col - c.Config.EnemyAdvance, frigate.Pos.ToOffset().col);
-        }
-
-        [Test]
-        public void TheSameNodeAlwaysBuildsTheSameBattle()
-        {
-            var r = AtFirstBattle(11);
-            var a = RunRules.BuildBattle(r, c);
-            var b = RunRules.BuildBattle(r, c);
-            a.Start();
-            b.Start();
-            Assert.AreEqual(a.Describe(), b.Describe());
-        }
-
-        [Test]
-        public void ALostEscortTakesItsCardsOutOfTheNextBattle()
-        {
-            var r = AtFirstBattle();
-            r.Escort.Alive = false;
-            var b = RunRules.BuildBattle(r, c);
-            Assert.AreEqual(1, b.LiveUnits(Side.Player).Count(u => u.IsCapital));
-            Assert.AreEqual(10, b.Deck.Count, "Escort Guns and Come About stay behind");
-        }
-
-        [Test]
-        public void VictoryCarriesDamageJunkAndLossesAndOffersAReward()
-        {
-            var r = AtFirstBattle();
-            var b = RunRules.BuildBattle(r, c);
-            b.Start();
-            b.Flagship.Hull = 21;
-            b.Ordinals = 15;
-            b.DartsInHangar = 4; // two launched and lost
-            b.AddJunk(PaperCards.FireOnDeck, "test");
-            b.AddJunk(PaperCards.HullBreach, "test");
-            b.Deck.Exhausted.Add(new CardInstance { Id = 999, Def = PaperCards.FireOnDeck, SourceId = -1 }); // a fire put out
-            foreach (var e in b.Units.Where(u => u.Side == Side.Enemy && u.IsCapital).ToList()) b.Destroy(e);
-            int scrapBefore = r.Scrap;
-
-            RunRules.FinishBattle(r, c, b);
-            Assert.AreEqual(RunPhase.Reward, r.Phase);
-            Assert.AreEqual(21, r.Flagship.Hull);
-            Assert.AreEqual(15 + c.Config.OrdinalsPerVictory, r.Ordinals);
-            Assert.AreEqual(4, r.Darts);
-            Assert.AreEqual(2, r.JunkCount(), "the exhausted fire is gone, the rest stays");
-            Assert.Greater(r.Scrap, scrapBefore);
-            Assert.AreEqual(c.Config.RewardCards, r.Reward.Cards.Count);
-            Assert.AreEqual(r.Reward.Cards.Count, r.Reward.Cards.Select(x => x.Card).Distinct().Count());
-            Assert.AreEqual(1, r.BattlesWon);
-
-            int deck = r.Deck.Count;
-            Assert.IsNotNull(RunRules.TakeReward(r, 9));
-            Assert.IsNull(RunRules.TakeReward(r, 0));
-            Assert.AreEqual(deck + 1, r.Deck.Count);
-            Assert.AreEqual(RunPhase.Map, r.Phase);
-            Assert.IsNotNull(RunRules.TakeReward(r, 0), "only once");
-        }
-
-        [Test]
         public void SkippingARewardAddsNothing()
         {
             var r = AtFirstBattle();
-            var b = RunRules.BuildBattle(r, c);
-            Win(b);
-            RunRules.FinishBattle(r, c, b);
+            TestRuns.Win(r, c);
             int deck = r.Deck.Count;
-            Assert.IsNull(RunRules.TakeReward(r, -1));
+            Assert.IsNull(RunRules.TakeFieldReward(r, c, -1));
             Assert.AreEqual(deck, r.Deck.Count);
-        }
-
-        [Test]
-        public void FieldRepairsCanBeTakenInsteadOfACard()
-        {
-            var r = AtFirstBattle();
-            var b = RunRules.BuildBattle(r, c);
-            b.Start();
-            b.Flagship.Hull = 12;
-            foreach (var e in b.Units.Where(u => u.Side == Side.Enemy && u.IsCapital).ToList()) b.Destroy(e);
-            RunRules.FinishBattle(r, c, b);
-            int deck = r.Deck.Count;
-            Assert.IsNull(RunRules.TakeFieldRepair(r, c));
-            Assert.AreEqual(12 + c.Config.FieldRepair, r.Flagship.Hull);
-            Assert.AreEqual(14, r.Escort.Hull, "never above maximum");
-            Assert.AreEqual(deck, r.Deck.Count);
-            Assert.AreEqual(RunPhase.Map, r.Phase);
-            Assert.IsNotNull(RunRules.TakeFieldRepair(r, c), "only once, and not as well as a card");
         }
 
         [Test]
@@ -407,105 +261,13 @@ namespace Silence.Tests
         public void DefeatEndsTheRun()
         {
             var r = AtFirstBattle();
-            var b = RunRules.BuildBattle(r, c);
-            Lose(b);
-            RunRules.FinishBattle(r, c, b);
+            TestRuns.Lose(r, c);
             Assert.AreEqual(RunPhase.Over, r.Phase);
             Assert.AreEqual(RunResult.Defeat, r.Result);
             Assert.IsEmpty(RunRules.Choices(r));
         }
 
-        [Test]
-        public void WithdrawalCostsTimeAndPaysNothing()
-        {
-            var r = AtFirstBattle();
-            var b = RunRules.BuildBattle(r, c);
-            b.TurnLimit = 1;
-            b.Start();
-            b.EndTurn();
-            Assert.AreEqual(BattleOutcome.Withdrawal, b.Outcome);
-            int concord = r.ConcordProgress, scrap = r.Scrap;
-            RunRules.FinishBattle(r, c, b);
-            Assert.AreEqual(RunPhase.Map, r.Phase);
-            Assert.AreEqual(concord + c.Config.WithdrawalDelay, r.ConcordProgress);
-            Assert.AreEqual(scrap, r.Scrap);
-            Assert.IsFalse(r.Reward.Active);
-        }
-
-        [Test]
-        public void AFlagshipLostInAWonBattleIsRebuiltAtACost()
-        {
-            var r = AtFirstBattle();
-            var b = RunRules.BuildBattle(r, c);
-            b.Start();
-            b.Destroy(b.Flagship);
-            foreach (var e in b.Units.Where(u => u.Side == Side.Enemy && u.IsCapital).ToList()) b.Destroy(e);
-            Assert.AreEqual(BattleOutcome.Victory, b.Outcome);
-            RunRules.FinishBattle(r, c, b);
-            Assert.IsTrue(r.Flagship.Alive);
-            Assert.AreEqual(30 - c.Config.FlagshipRebuildMaxHullLoss, r.Flagship.MaxHull);
-            Assert.AreEqual(r.Flagship.MaxHull / 2, r.Flagship.Hull);
-            Assert.AreEqual(24 - c.Config.FlagshipRebuildOrdinals + c.Config.OrdinalsPerVictory, r.Ordinals);
-        }
-
-        [Test]
-        public void BeatingTheBossWinsTheRunAndStallingThereLosesTheRace()
-        {
-            var r = Reach(NodeKind.Boss);
-            Assert.AreEqual(3, c.Encounter(r.PendingEncounter).Tier);
-            r.Sector = c.Config.Sectors; // the last gate
-            var b = RunRules.BuildBattle(r, c);
-            Win(b);
-            RunRules.FinishBattle(r, c, b);
-            Assert.AreEqual(RunResult.Victory, r.Result);
-            Assert.Greater(RunRules.Score(r), 500);
-
-            var r2 = Reach(NodeKind.Boss);
-            var b2 = RunRules.BuildBattle(r2, c);
-            b2.TurnLimit = 1;
-            b2.Start();
-            b2.EndTurn();
-            RunRules.FinishBattle(r2, c, b2);
-            Assert.AreEqual(RunResult.Outpaced, r2.Result);
-        }
-
-        [Test]
-        public void TheGateFleetIsReinforcedWhenTheConcordGetsThereFirst()
-        {
-            var r = Reach(NodeKind.Boss);
-            r.ConcordProgress = 0;
-            r.VennEnraged = false;
-            int normal = RunRules.BuildBattle(r, c).Units.Count(u => u.Side == Side.Enemy);
-            r.ConcordProgress = r.PlayerProgress;
-            Assert.IsTrue(RunRules.ConcordAhead(r));
-            Assert.Greater(RunRules.BuildBattle(r, c).Units.Count(u => u.Side == Side.Enemy), normal);
-            r.ConcordProgress = 0;
-            r.VennEnraged = true;
-            Assert.Greater(RunRules.BuildBattle(r, c).Units.Count(u => u.Side == Side.Enemy), normal, "an enraged Venn brings the same help");
-        }
-
         // ---------------------------------------------------------------- events
-
-        [Test]
-        public void EveryEventChoiceCanBeTakenByAFreshFleet()
-        {
-            foreach (var ev in c.Events)
-            {
-                for (int i = 0; i < ev.Choices.Count; i++)
-                {
-                    var r = RunRules.NewRun(1, c);
-                    r.Scrap = 100;
-                    r.Deck.Add(new DeckCard("fire_on_deck", -1));
-                    r.Phase = RunPhase.Event;
-                    r.EventId = ev.Id;
-                    Assert.IsNull(RunRules.ChooseEvent(r, c, i), $"{ev.Id} choice {i}");
-                    Assert.That(r.Phase, Is.EqualTo(RunPhase.EventResult).Or.EqualTo(RunPhase.Battle), $"{ev.Id} choice {i}");
-                    Assert.IsNotEmpty(r.EventResult);
-                    if (r.Phase == RunPhase.Battle) Assert.DoesNotThrow(() => RunRules.BuildBattle(r, c));
-                    else Assert.IsNull(RunRules.CloseEvent(r));
-                }
-            }
-        }
 
         [Test]
         public void EventOutcomesChangeTheFleet()
@@ -557,36 +319,22 @@ namespace Silence.Tests
         // ---------------------------------------------------------------- shipyard
 
         [Test]
-        public void ShipyardRepairsRemovesJunkAndSellsCards()
+        public void ShipyardRepairsAndEachServiceCostsTime()
         {
             var r = Reach(NodeKind.Shipyard);
             Assert.AreEqual(RunPhase.Shipyard, r.Phase);
             r.Scrap = 200;
             r.Flagship.MaxHull = UnitLibrary.Get(c.Faction.FlagshipUnit).Hull;
             r.Flagship.Hull = 20;
-            r.Deck.RemoveAll(d => d.Ship < 0); // junk picked up on the road here
-            r.Deck.Add(new DeckCard("jammed_mount", -1));
             Assert.AreEqual(20, RunRules.RepairCost(r, c, 0));
             Assert.IsNull(RunRules.Repair(r, c, 0));
             Assert.AreEqual(30, r.Flagship.Hull);
             Assert.AreEqual(180, r.Scrap);
             Assert.IsNotNull(RunRules.Repair(r, c, 0), "nothing left to repair");
 
-            Assert.IsNull(RunRules.RemoveJunk(r, c));
-            Assert.AreEqual(0, r.JunkCount());
-            Assert.IsNotNull(RunRules.RemoveJunk(r, c));
-
-            Assert.AreEqual(3, r.Shop.Cards.Count);
-            int deck = r.Deck.Count, price = r.Shop.CardPrices[0];
-            int scrap = r.Scrap;
-            Assert.IsNull(RunRules.BuyCard(r, 0));
-            Assert.AreEqual(deck + 1, r.Deck.Count);
-            Assert.AreEqual(scrap - price, r.Scrap);
-            Assert.AreEqual(2, r.Shop.Cards.Count);
-
             int concord = r.ConcordProgress;
             Assert.IsNull(RunRules.LeaveShipyard(r, c));
-            Assert.AreEqual(concord + 3 * c.Config.ShipyardDelayPerPurchase, r.ConcordProgress, "three services, three delays");
+            Assert.AreEqual(concord + c.Config.ShipyardDelayPerPurchase, r.ConcordProgress, "one service, one delay");
             Assert.AreEqual(RunPhase.Map, r.Phase);
         }
 
@@ -604,7 +352,7 @@ namespace Silence.Tests
         [Test]
         public void OnTheFieldARefitSwapsTheModulesGearInTheHold()
         {
-            var r = Reach(NodeKind.Shipyard, field: true);
+            var r = Reach(NodeKind.Shipyard);
             r.Scrap = 500;
             r.Shop.Modules = new List<string> { "lance_battery" };
             Fleet.Ensure(r, c);
@@ -621,7 +369,7 @@ namespace Silence.Tests
         [Test]
         public void OnTheFieldGearBothModulesCarryStaysWithItsUpgrades()
         {
-            var r = Reach(NodeKind.Shipyard, field: true);
+            var r = Reach(NodeKind.Shipyard);
             r.Scrap = 500;
             r.Shop.Modules = new List<string> { "plasma_batteries" };
             Fleet.Ensure(r, c);
@@ -638,7 +386,7 @@ namespace Silence.Tests
         [Test]
         public void AModuleTakenAsAFieldRewardBringsItsGearOnce()
         {
-            var r = Reach(NodeKind.Shipyard, field: true);
+            var r = Reach(NodeKind.Shipyard);
             Fleet.Ensure(r, c);
             int shorts = r.Hold.Count(i => i.Card == "short_lance");
             r.Phase = RunPhase.Reward;
@@ -658,39 +406,9 @@ namespace Silence.Tests
             Assert.IsTrue(RunRules.WorksOnField(c.Module("lance_battery")));
             for (long seed = 1; seed <= 30; seed++)
             {
-                var r = Reach(NodeKind.Shipyard, seed * 7, field: true);
+                var r = Reach(NodeKind.Shipyard, seed * 7);
                 foreach (var id in r.Shop.Modules) Assert.IsTrue(RunRules.WorksOnField(c.Module(id)), id);
             }
-        }
-
-        [Test]
-        public void RefittingAModuleSwapsItsCardsAndStats()
-        {
-            var r = Reach(NodeKind.Shipyard);
-            r.Scrap = 500;
-            r.Shop.Modules = new List<string> { "armored_plating", "lance_battery" };
-            // Whatever the road here handed out (an event can bolt on a lance or graft hull) is set aside first.
-            r.Deck.RemoveAll(d => d.Card == "short_lance");
-            r.Flagship.MaxHull = UnitLibrary.Get(c.Faction.FlagshipUnit).Hull;
-
-            Assert.IsNull(RunRules.FitModule(r, c, "armored_plating"));
-            Assert.AreEqual("armored_plating", r.Modules[3]);
-            Assert.AreEqual(38, r.Flagship.MaxHull);
-            Assert.IsFalse(r.Deck.Any(d => d.Card == "launch_darts"));
-            Assert.IsTrue(r.Deck.Any(d => d.Card == "hold_the_line"));
-            Assert.Contains("dart_hangar", r.Shop.Modules, "the old module can be put back");
-
-            Assert.IsNull(RunRules.FitModule(r, c, "lance_battery"));
-            Assert.AreEqual(0, r.Deck.Count(d => d.Card == "lance_volley"));
-            Assert.AreEqual(3, r.Deck.Count(d => d.Card == "short_lance"));
-            Assert.IsNotNull(RunRules.FitModule(r, c, "boarding_pods"), "not on offer");
-
-            RunRules.LeaveShipyard(r, c);
-            r.Phase = RunPhase.Battle;
-            r.PendingEncounter = "picket";
-            var b = RunRules.BuildBattle(r, c);
-            Assert.AreEqual(2, b.Flagship.MaxSpeed, "plating slows her");
-            Assert.AreEqual(38, b.Flagship.MaxHull);
         }
 
         [Test]
@@ -758,34 +476,6 @@ namespace Silence.Tests
         }
 
         // ---------------------------------------------------------------- core review: striking a card
-
-        [Test]
-        public void ShipyardStrikesAChosenCardFromTheDeck()
-        {
-            var r = Reach(NodeKind.Shipyard);
-            r.Scrap = 100;
-            int index = r.Deck.FindIndex(d => d.Card == "burn");
-            int before = r.Deck.Count, purchases = r.Shop.Purchases;
-            Assert.IsNull(RunRules.RemoveCard(r, c, index));
-            Assert.AreEqual(before - 1, r.Deck.Count);
-            Assert.IsFalse(r.Deck.Any(d => d.Card == "burn"));
-            Assert.AreEqual(100 - c.Config.RemoveCardCost, r.Scrap);
-            Assert.AreEqual(purchases + 1, r.Shop.Purchases, "striking a card takes dock time like any service");
-        }
-
-        [Test]
-        public void StrikingACardHasLimits()
-        {
-            var r = Reach(NodeKind.Shipyard);
-            r.Scrap = 0;
-            Assert.IsNotNull(RunRules.RemoveCard(r, c, 0), "needs scrap");
-            r.Scrap = 1000;
-            r.Deck.Add(new DeckCard("hull_breach", -1));
-            Assert.IsNotNull(RunRules.RemoveCard(r, c, r.Deck.Count - 1), "junk has its own service");
-            Assert.IsNotNull(RunRules.RemoveCard(r, c, 99), "no such card");
-            while (r.Deck.Count(d => d.Ship >= 0) > c.Config.MinDeckSize) Assert.IsNull(RunRules.RemoveCard(r, c, 0));
-            Assert.IsNotNull(RunRules.RemoveCard(r, c, 0), "the deck has a floor");
-        }
 
         [Test]
         public void TheNewHeatCardsAreInTheRewardPool()

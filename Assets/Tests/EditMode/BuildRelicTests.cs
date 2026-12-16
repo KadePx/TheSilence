@@ -190,7 +190,6 @@ namespace Silence.Tests
             foreach (var relic in c.Relics.Where(x => x.Perk != "" && !x.Trophy)) Assert.IsTrue(relic.FieldOnly && relic.Text != "", relic.Id);
 
             var r = RunRules.NewRun(3, c);
-            r.Field = true;
             Assert.IsFalse(RunRules.HasPerk(r, c, "spare_keel"));
             RunRules.GainRelic(r, c, "spare_keel");
             Assert.IsTrue(RunRules.HasPerk(r, c, "spare_keel"));

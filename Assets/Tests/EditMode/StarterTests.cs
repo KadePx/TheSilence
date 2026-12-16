@@ -44,7 +44,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load();
             var r = RunRules.NewRun(5, c, id);
-            r.Field = true;
             var hull = c.Hulls.Single(h => h.Id == id);
             Assert.AreEqual(id, r.Starter);
             Assert.AreEqual(id, r.Flagship.HullId);
@@ -85,7 +84,6 @@ namespace Silence.Tests
                 Assert.Greater(r.Flagship.MaxHull, 40);
                 Assert.IsFalse(r.Deck.Any(d => d.Ship == 1), "nothing left over from the escort");
                 Assert.AreEqual(hull.Fit.Count(x => x != ""), Fleet.Fitted(r).Count());
-                r.Field = true;
                 for (int step = 0; step < 40 && r.Phase != RunPhase.Over; step++) RunBot.Step(r, c);
             }
             finally { hull.Alone = was; }
@@ -96,7 +94,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load();
             var r = RunRules.NewRun(5, c, "ninth_sentence");
-            r.Field = true;
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             if (r.Phase != RunPhase.Battle) return;
             var flag = FieldBattle.Build(r, c).Ships.First(s => s.Flagship);

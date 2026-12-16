@@ -201,10 +201,9 @@ namespace Silence.Tests
 
         // ------------------------------------------------------------ the run
 
-        static RunState AtFirstBattle(RunContent c, bool field = true)
+        static RunState AtFirstBattle(RunContent c)
         {
             var r = RunRules.NewRun(5, c);
-            r.Field = field;
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             return r;
         }
@@ -233,14 +232,12 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void OnlyAFieldRunIsOfferedWhatOnlyWorksOnTheField([Values("ascendancy", "concord")] string faction)
+        public void TheFieldRelicsAreOffered([Values("ascendancy", "concord")] string faction)
         {
             var c = ContentLoader.Load(faction);
             Assert.AreEqual(15, c.Relics.Count(x => x.FieldOnly && x.Perk == ""), "the older field relics; the build relics (with a Perk) are counted in BuildRelicTests");
             Assert.IsFalse(c.Relics.Any(x => x.FieldOnly && x.Trophy));
             Assert.AreEqual(5, c.Modules.Count(m => m.FieldOnly));
-            var hex = AtFirstBattle(c, false);
-            Assert.IsFalse(RunRules.RelicPool(hex, c).Any(x => x.FieldOnly), "on the hex board they would do nothing");
             var field = AtFirstBattle(c);
             Assert.AreEqual(15, RunRules.RelicPool(field, c).Count(x => x.FieldOnly && x.Perk == ""));
             RunRules.GainRelic(field, c, "slow_fuse");

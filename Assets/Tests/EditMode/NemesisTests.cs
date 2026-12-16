@@ -16,12 +16,6 @@ namespace Silence.Tests
         [SetUp]
         public void Load() => c = ContentLoader.Load();
 
-        static void Win(Battle b)
-        {
-            if (b.Phase == BattlePhase.Setup) b.Start();
-            foreach (var e in b.Units.Where(u => u.Side == Side.Enemy && u.IsCapital && u.Alive).ToList()) b.Destroy(e);
-        }
-
         int Reply(string id) => c.HailReplies.FindIndex(x => x.Id == id);
 
         static bool Leads(RunState r, int from, int target)
@@ -52,14 +46,12 @@ namespace Silence.Tests
                         break;
                     case RunPhase.Battle:
                     {
-                        var b = RunRules.BuildBattle(r, c);
-                        Win(b);
-                        RunRules.FinishBattle(r, c, b);
+                        TestRuns.Win(r, c);
                         break;
                     }
                     case RunPhase.Reward:
                         if (r.Reward.RelicChoices.Count > 0) RunRules.ChooseRelic(r, c, 0);
-                        RunRules.TakeReward(r, -1);
+                        RunRules.TakeFieldReward(r, c, -1);
                         break;
                     case RunPhase.Event:
                     {
@@ -91,11 +83,22 @@ namespace Silence.Tests
             return null;
         }
 
-        Battle Fight(RunState r, string reply = "silence")
+        void Fight(RunState r, string reply = "silence")
         {
             Assert.IsNull(RunRules.ChooseHail(r, c, Reply(reply)));
             Assert.AreEqual(RunPhase.Battle, r.Phase);
-            return RunRules.BuildBattle(r, c);
+        }
+
+        /// <summary>The commander's fight ends: killed, broken off, or (neither) still on the table.</summary>
+        void End(RunState r, BattleOutcome outcome, bool killed = false, bool escaped = false, string hurtBy = null)
+        {
+            var res = new BattleResult
+            {
+                Outcome = outcome, Turns = 4, Ordinals = r.Ordinals, Darts = r.Darts, Hull = r.Ships.Select(s => s.Hull).ToArray(),
+                CommanderPresent = true, CommanderKilled = killed, CommanderEscaped = escaped, CommanderHull = killed ? 0 : 5,
+            };
+            if (hurtBy != null) res.CommanderDamage[hurtBy] = 4;
+            RunRules.FinishBattle(r, c, res);
         }
 
         // ---------------------------------------------------------------- content
@@ -271,14 +274,8 @@ namespace Silence.Tests
             var r = AtHail();
             Assert.AreEqual(RunPhase.Hail, r.Phase);
             Assert.IsNotNull(RunRules.ChooseHail(r, c, 99));
-            var b = Fight(r);
+            Fight(r);
             Assert.AreEqual(RunRules.NemesisEncounterId, r.PendingEncounter);
-            var def = c.Nemesis(r.Nemesis.Id);
-            var commanders = b.Units.Where(u => u.IsCommander).ToList();
-            Assert.AreEqual(1, commanders.Count);
-            Assert.AreEqual(UnitLibrary.Get(def.Ship).Name, commanders[0].Name);
-            Assert.AreEqual(commanders[0].MaxHull * c.Config.NemesisFleePercent / 100, commanders[0].FleesAtHull);
-            Assert.AreEqual(1 + def.Escorts[0].Count, b.Units.Count(u => u.Side == Side.Enemy));
         }
 
         [Test]
@@ -293,66 +290,19 @@ namespace Silence.Tests
         }
 
         [Test]
-        public void ACommanderWhoBreaksOffComesBackStrongerAndRefittedAgainstWhatHurt()
-        {
-            var r = AtHail();
-            var def = c.Nemesis(r.Nemesis.Id);
-            int oldNode = r.Nemesis.Node, layer = r.Current.Layer;
-            var b = Fight(r);
-            b.Start();
-            var ship = b.Units.Find(u => u.IsCommander);
-            b.CommanderDamage["lance"] = 12;
-            b.CommanderDamage["guns"] = 5;
-            ship.Hull = ship.FleesAtHull;
-            Assert.IsNull(b.EndTurn());
-            Assert.IsTrue(ship.Escaped);
-            Assert.IsFalse(ship.Alive);
-            Assert.IsTrue(T.Logged(b, EventKind.Escaped));
-            Assert.AreEqual(BattleOutcome.Ongoing, b.Outcome, "the escorts fight on");
-            Win(b);
-            Assert.AreEqual(BattleOutcome.Victory, b.Outcome);
-            RunRules.FinishBattle(r, c, b);
-
-            var n = r.Nemesis;
-            Assert.IsTrue(n.Hunting);
-            Assert.AreEqual(NemesisOutcome.Escaped, n.LastOutcome);
-            Assert.AreEqual(2, n.Rank);
-            Assert.AreEqual(1, n.Grudge);
-            Assert.AreEqual(1, n.Meetings);
-            Assert.AreEqual("lance", n.Adaptation);
-            Assert.AreEqual(1, n.Scars.Count);
-            Assert.AreNotEqual(oldNode, n.Node);
-            Assert.IsTrue(n.FellBack || r.Node(n.Node).Layer >= layer + 2);
-            Assert.AreEqual(RunPhase.Reward, r.Phase);
-            Assert.IsEmpty(r.Reward.Relic, "no trophy from a commander who got away");
-            Assert.IsFalse(r.Relics.Contains(def.Trophy));
-
-            // The return match: bigger, escorted by the next rank, and baffled against lances.
-            RunRules.TakeReward(r, -1);
-            r.Phase = RunPhase.Hail;
-            var again = Fight(r);
-            var back = again.Units.Find(u => u.IsCommander);
-            Assert.AreEqual(UnitLibrary.Get(def.Ship).Hull + c.Config.NemesisRankHull, back.MaxHull);
-            Assert.AreEqual(3, back.LanceWard);
-            Assert.AreEqual(1 + def.Escorts[1].Count, again.Units.Count(u => u.Side == Side.Enemy));
-        }
-
-        [Test]
         public void KillingTheCommanderOutrightTakesTheirTrophyAndBlindsTheConcord()
         {
             var r = AtHail();
             var def = c.Nemesis(r.Nemesis.Id);
-            var b = Fight(r);
+            Fight(r);
             r.ConcordProgress = 50;
-            Win(b);
-            RunRules.FinishBattle(r, c, b);
+            End(r, BattleOutcome.Victory, killed: true);
             Assert.IsFalse(r.Nemesis.Alive);
             Assert.IsFalse(r.Nemesis.Hunting);
             Assert.AreEqual(NemesisOutcome.Killed, r.Nemesis.LastOutcome);
             Assert.AreEqual(50 - c.Config.NemesisSlow, r.ConcordProgress);
             Assert.Contains(def.Trophy, r.Relics);
             Assert.AreEqual(def.Trophy, r.Reward.Relic);
-            Assert.AreEqual(c.Config.RewardCards + 1, r.Reward.Cards.Count);
             Assert.AreEqual(0, r.Nodes.Count(n => n.Kind == NodeKind.Nemesis && !n.Visited));
         }
 
@@ -360,13 +310,9 @@ namespace Silence.Tests
         public void AStandOffAlsoBringsTheCommanderBack()
         {
             var r = AtHail();
-            var b = Fight(r);
-            b.TurnLimit = 1;
-            b.Start();
-            b.EndTurn();
-            Assert.AreEqual(BattleOutcome.Withdrawal, b.Outcome);
+            Fight(r);
             int concord = r.ConcordProgress;
-            RunRules.FinishBattle(r, c, b);
+            End(r, BattleOutcome.Withdrawal);
             Assert.AreEqual(NemesisOutcome.Standoff, r.Nemesis.LastOutcome);
             Assert.AreEqual(2, r.Nemesis.Rank);
             Assert.AreEqual(concord + c.Config.WithdrawalDelay, r.ConcordProgress);
@@ -381,46 +327,17 @@ namespace Silence.Tests
             Assert.AreEqual(RunPhase.Hail, r.Phase);
             r.Nemesis.Meetings = 1;
             r.Nemesis.Rank = 2;
-            var b = Fight(r, "taunt");
-            var ship = b.Units.Find(u => u.IsCommander);
-            Assert.AreEqual(0, ship.FleesAtHull);
-            Assert.AreEqual(c.Config.HailTauntDamage, b.EnemyDamageBonus);
-            Assert.IsFalse(b.EnemyFocusFlagship);
-            Assert.AreEqual(c.Nemesis(r.Nemesis.Id).Retorts["taunt"], b.OpeningLine);
-            b.Start();
-            ship.Hull = 1;
-            b.EndTurn();
-            Assert.IsFalse(ship.Escaped, "goaded into staying");
-        }
-
-        [Test]
-        public void AtRankThreeTheCommanderFightsToTheEnd()
-        {
-            var r = AtHail();
-            r.Nemesis.Rank = 3;
-            var b = Fight(r);
-            var ship = b.Units.Find(u => u.IsCommander);
-            Assert.AreEqual(0, ship.FleesAtHull);
-            b.Start();
-            ship.Hull = 1;
-            b.EndTurn();
-            Assert.IsFalse(ship.Escaped);
+            Fight(r, "taunt");
+            Assert.AreEqual(c.Nemesis(r.Nemesis.Id).Retorts["taunt"], RunRules.PendingEncounterDef(r, c).Taunt);
         }
 
         [Test]
         public void OpenFireBuysACommandAndMaxesTheGrudge()
         {
             var r = AtHail();
-            var b = Fight(r, "fire");
+            Fight(r, "fire");
             Assert.AreEqual(3, r.Nemesis.Grudge);
-            b.Start();
-            Assert.AreEqual(b.CommandPerTurn + 1, b.Command);
-            var ship = b.Units.Find(u => u.IsCommander);
-            ship.Hull = ship.FleesAtHull;
-            b.EndTurn();
-            if (b.Outcome == BattleOutcome.Ongoing) Assert.AreEqual(b.CommandPerTurn, b.Command, "only on turn 1");
-            Win(b);
-            RunRules.FinishBattle(r, c, b);
+            End(r, BattleOutcome.Victory, escaped: true);
             Assert.AreEqual(3, r.Nemesis.Rank, "a grudge of 3 skips straight to rank III");
         }
 
@@ -428,18 +345,9 @@ namespace Silence.Tests
         public void TheEdictEnragesThemAndPaysMore()
         {
             var r = AtHail();
-            var b = Fight(r, "edict");
+            Fight(r, "edict");
             Assert.AreEqual(c.Config.HailEdictScrapPercent, r.PendingRewardPercent);
-            Assert.AreEqual(c.Config.HailEdictDamage, b.EnemyDamageBonus);
-            Assert.AreEqual(c.Nemesis(r.Nemesis.Id).Retorts["edict"], b.OpeningLine, "they answer what you said");
-            Assert.IsNotEmpty(b.OpeningSpeaker);
-            Assert.IsTrue(b.EnemyFocusFlagship);
-            b.Start();
-            foreach (var i in b.Intents.Where(i => i.Kind == IntentKind.Broadside || i.Kind == IntentKind.CraftAttack))
-            {
-                Assert.AreEqual(b.Flagship.Id, i.TargetId);
-                Assert.AreEqual(c.Config.HailEdictDamage, i.Bonus);
-            }
+            Assert.AreEqual(c.Nemesis(r.Nemesis.Id).Retorts["edict"], RunRules.PendingEncounterDef(r, c).Taunt, "they answer what you said");
         }
 
         [Test]
@@ -450,14 +358,8 @@ namespace Silence.Tests
             Assert.IsNotNull(RunRules.ChooseHail(r, c, Reply("board")));
             Assert.AreEqual(RunPhase.Hail, r.Phase);
             r.Ordinals = 10;
-            var b = Fight(r, "board");
+            Fight(r, "board");
             Assert.AreEqual(6, r.Ordinals);
-            Assert.AreEqual(6, b.Ordinals);
-            b.Start();
-            var ship = b.Units.Find(u => u.IsCommander);
-            foreach (var i in b.Intents) Assert.AreEqual(ship.Id, i.UnitId, "only the commander has orders on turn 1");
-            for (int turn = 1; turn <= c.Config.HailBoardTurns && b.Outcome == BattleOutcome.Ongoing; turn++) b.EndTurn();
-            if (b.Outcome == BattleOutcome.Ongoing) Assert.IsTrue(b.Intents.Any(i => i.UnitId != ship.Id), "the escorts wake up afterwards");
         }
 
         [Test]
@@ -495,14 +397,9 @@ namespace Silence.Tests
             var r = AtHail();
             // Every fight further on is taken away, so there is nowhere left to wait.
             foreach (var n in r.Nodes.Where(n => n.Layer > r.Current.Layer && (n.Kind == NodeKind.Battle || n.Kind == NodeKind.Elite))) n.Kind = NodeKind.Event;
-            var b = Fight(r);
-            b.Start();
-            var ship = b.Units.Find(u => u.IsCommander);
-            ship.Hull = ship.FleesAtHull;
-            b.EndTurn();
-            Win(b);
+            Fight(r);
             int concord = r.ConcordProgress;
-            RunRules.FinishBattle(r, c, b);
+            End(r, BattleOutcome.Victory, escaped: true);
             Assert.IsTrue(r.Nemesis.FellBack);
             Assert.IsFalse(r.Nemesis.Hunting);
             Assert.IsTrue(r.Nemesis.Alive);
@@ -512,84 +409,7 @@ namespace Silence.Tests
 
         // ---------------------------------------------------------------- battle rules behind it
 
-        [Test]
-        public void LanceBafflesTakeThreeOffEveryLanceHit()
-        {
-            var b = T.Fleet(out var flag, out _);
-            var target = b.AddUnit(T.Dummy(), Side.Enemy, 5, 3, HexDirection.W, 0);
-            b.AddUnit(T.Dummy(), Side.Enemy, 8, 0, HexDirection.W, 0);
-            target.LanceWard = 3;
-            b.Start();
-            var lance = T.Give(b, PaperCards.LanceVolley, flag);
-            Assert.IsNull(b.PlayCard(lance.Id, PlayTarget.At(target.Id)));
-            Assert.AreEqual(20 - (9 - 3), target.Hull);
-        }
-
-        [Test]
-        public void PointDefenceTakesOneOffEveryDartAttackAndDamageIsTalliedBySource()
-        {
-            var b = T.Fleet(out var flag, out _);
-            var target = b.AddUnit(T.Dummy(), Side.Enemy, 5, 3, HexDirection.W, 0);
-            b.AddUnit(T.Dummy(), Side.Enemy, 8, 0, HexDirection.W, 0);
-            target.IsCommander = true;
-            target.CraftWard = 1;
-            var dart = b.AddUnit(PaperUnits.Dart, Side.Player, 4, 3, HexDirection.E, 0);
-            b.Start();
-            Assert.IsNull(b.CommandCraft(dart.Id, dart.Pos, target.Id));
-            Assert.AreEqual(20 - (PaperUnits.Dart.AttackDamage - 1), target.Hull);
-            var lance = T.Give(b, PaperCards.LanceVolley, flag);
-            Assert.IsNull(b.PlayCard(lance.Id, PlayTarget.At(target.Id)));
-            var guns = T.Give(b, PaperCards.BroadsideBattery, flag);
-            b.TurnShip(flag, 1);
-            if (b.CheckPlay(guns.Id, PlayTarget.At(target.Id)) == null) b.PlayCard(guns.Id, PlayTarget.At(target.Id));
-            Assert.AreEqual(1, b.CommanderDamage["craft"]);
-            Assert.AreEqual(9, b.CommanderDamage["lance"]);
-        }
-
-        [Test]
-        public void ACommanderBreaksOffOnlyAfterTheEnemyHasActed()
-        {
-            var b = T.Fleet(out _, out _);
-            var ship = b.AddUnit(T.Dummy(), Side.Enemy, 7, 3, HexDirection.W, 0);
-            ship.FleesAtHull = 8;
-            b.Start();
-            ship.Hull = 9;
-            b.EndTurn();
-            Assert.IsTrue(ship.Alive, "above the threshold they stay");
-            ship.Hull = 8;
-            Assert.IsTrue(ship.Alive, "nothing happens in the player's own turn");
-            b.EndTurn();
-            Assert.IsTrue(ship.Escaped);
-            Assert.AreEqual(BattleOutcome.Victory, b.Outcome, "with nobody else left the field is yours");
-        }
-
         // ---------------------------------------------------------------- relics
-
-        [Test]
-        public void RelicsChangeTheNumbersTheySayTheyChange()
-        {
-            var r = RunRules.NewRun(6, c);
-            int hull = r.Flagship.MaxHull, darts = r.MaxDarts, repair = RunRules.FieldRepairAmount(r, c);
-            RunRules.GainRelic(r, c, "koyls_plate");
-            RunRules.GainRelic(r, c, "rasks_beacon");
-            RunRules.GainRelic(r, c, "quartermasters_writ");
-            Assert.AreEqual(hull + 6, r.Flagship.MaxHull);
-            Assert.AreEqual(hull + 6, r.Flagship.Hull);
-            Assert.AreEqual(darts + 2, r.MaxDarts);
-            Assert.AreEqual(darts + 2, r.Darts);
-            Assert.AreEqual(repair + 3, RunRules.FieldRepairAmount(r, c));
-
-            RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
-            var plain = RunRules.BuildBattle(r, c);
-            RunRules.GainRelic(r, c, "marrows_ledger");
-            RunRules.GainRelic(r, c, "cold_core");
-            RunRules.GainRelic(r, c, "aegis_lattice");
-            var b = RunRules.BuildBattle(r, c);
-            Assert.AreEqual(plain.Flagship.HeatCap + 2, b.Flagship.HeatCap);
-            Assert.AreEqual(plain.Flagship.MaxShields + 1, b.Flagship.MaxShields);
-            b.Start();
-            Assert.AreEqual(b.CommandPerTurn + 1, b.Command);
-        }
 
         [Test]
         public void ReefChartsSlowBothRivalsOnEveryJump()
@@ -602,42 +422,6 @@ namespace Silence.Tests
             RunRules.Travel(b, c, first);
             Assert.AreEqual(a.ConcordProgress - 1, b.ConcordProgress);
             Assert.AreEqual(a.ChorusProgress - 1, b.ChorusProgress);
-        }
-
-        [Test]
-        public void AnEliteOffersTwoRelicsAndOneIsTakenBeforeAnythingElse()
-        {
-            for (long seed = 1; seed < 60; seed++)
-            {
-                var r = RunRules.NewRun(seed, c);
-                var elite = r.Nodes.FirstOrDefault(n => n.Kind == NodeKind.Elite);
-                if (elite == null || !WalkTo(r, elite.Id) || r.Phase != RunPhase.Battle) continue;
-                int had = r.Relics.Count;
-                var b = RunRules.BuildBattle(r, c);
-                Win(b);
-                RunRules.FinishBattle(r, c, b);
-                Assert.AreEqual(had, r.Relics.Count, "nothing is taken until it is chosen");
-                Assert.AreEqual(2, r.Reward.RelicChoices.Count);
-                Assert.AreNotEqual(r.Reward.RelicChoices[0], r.Reward.RelicChoices[1]);
-                foreach (string id in r.Reward.RelicChoices)
-                {
-                    Assert.IsFalse(c.Relic(id).Trophy);
-                    Assert.IsFalse(r.Relics.Contains(id));
-                }
-                Assert.AreEqual(c.Config.RewardCards + 1, r.Reward.Cards.Count);
-                Assert.IsNotNull(RunRules.TakeReward(r, 0), "the relic comes first");
-                Assert.IsNotNull(RunRules.TakeFieldRepair(r, c));
-                Assert.IsNotNull(RunRules.ChooseRelic(r, c, 2));
-                string pick = r.Reward.RelicChoices[1];
-                Assert.IsNull(RunRules.ChooseRelic(r, c, 1));
-                Assert.Contains(pick, r.Relics);
-                Assert.AreEqual(pick, r.Reward.Relic);
-                Assert.AreEqual(0, r.Reward.RelicChoices.Count);
-                Assert.IsNull(RunRules.TakeReward(r, 0));
-                Assert.AreEqual(RunPhase.Map, r.Phase);
-                return;
-            }
-            Assert.Fail("no run reached an elite");
         }
 
         // ---------------------------------------------------------------- hazards
@@ -688,78 +472,6 @@ namespace Silence.Tests
             Assert.IsTrue(checkedOne, "some seed walks into a hazard fight");
         }
 
-        [Test]
-        public void AnIonStormStopsEveryShieldFromComingBack()
-        {
-            var r = AtHazard("ion_storm");
-            var b = RunRules.BuildBattle(r, c);
-            Assert.AreEqual("Ion storm", b.Hazard);
-            b.Start();
-            var enemy = b.LiveUnits(Side.Enemy).First(u => u.IsCapital);
-            enemy.Shields[0] = 0;
-            b.Flagship.Shields[1] = 0;
-            b.EndTurn();
-            if (enemy.Alive) Assert.AreEqual(0, enemy.Shields[0]);
-            Assert.AreEqual(0, b.Flagship.Shields[1]);
-
-            var clear = RunRules.BuildBattle(AtHazard(""), c);
-            clear.Start();
-            clear.Flagship.Shields[2] = 0;
-            clear.EndTurn();
-            Assert.Greater(clear.Flagship.Shields[2], 0);
-        }
-
-        [Test]
-        public void ANebulaShortensEveryWeaponOnBothSides()
-        {
-            var b = T.Fleet(out var flag, out _);
-            b.RangePenalty = 1;
-            var target = b.AddUnit(PaperUnits.Frigate, Side.Enemy, 6, 3, HexDirection.W, 0);
-            b.Start();
-            var lance = T.Give(b, PaperCards.LanceVolley, flag);
-            StringAssert.Contains("range", b.CheckPlay(lance.Id, PlayTarget.At(target.Id)), "four hexes is now out of the lance's reach");
-            target.Pos = T.At(5, 3);
-            Assert.IsNull(b.CheckPlay(lance.Id, PlayTarget.At(target.Id)));
-            Assert.AreEqual(1, b.Reach(1), "nothing drops below 1");
-
-            target.CycleIndex = 1; // its broadside, range 3 on a clear day
-            b.EndTurn();
-            var fire = b.Intents.FirstOrDefault(i => i.Kind == IntentKind.Broadside);
-            if (fire != null) Assert.AreEqual(2, fire.Range);
-
-            var run = RunRules.BuildBattle(AtHazard("nebula"), c);
-            Assert.AreEqual(1, run.RangePenalty);
-        }
-
-        [Test]
-        public void ADenseFieldDoublesTheRockAndLeavesEveryShipClear()
-        {
-            int Rocks(Battle b)
-            {
-                int n = 0;
-                for (int col = 0; col < b.Board.Width; col++)
-                for (int row = 0; row < b.Board.Height; row++)
-                    if (b.Board.BlocksMovement(T.At(col, row))) n++;
-                return n;
-            }
-            var clear = RunRules.BuildBattle(AtHazard(""), c);
-            var dense = RunRules.BuildBattle(AtHazard("asteroid_field"), c);
-            Assert.GreaterOrEqual(Rocks(dense), Rocks(clear) + 4);
-            foreach (var u in dense.Units) Assert.IsFalse(dense.Board.BlocksMovement(u.Pos), u.Name);
-        }
-
-        [Test]
-        public void HazardsNeverReachTheGateOrANemesisFight()
-        {
-            var r = AtHail();
-            r.PendingHazard = "nebula";
-            Assert.IsNull(RunRules.ChooseHail(r, c, Reply("silence")));
-            Assert.AreEqual(0, RunRules.BuildBattle(r, c).RangePenalty);
-            r.PendingEncounter = c.Encounters.First(e => e.Tier == 3).Id;
-            r.PendingHazard = "ion_storm";
-            Assert.IsFalse(RunRules.BuildBattle(r, c).NoShieldRegen);
-        }
-
         // ---------------------------------------------------------------- sectors
 
         /// <summary>A run standing in the gate's yards after the first gate has fallen.</summary>
@@ -770,9 +482,7 @@ namespace Silence.Tests
             r.CurrentNode = r.Nodes.First(n => n.Kind == NodeKind.Boss).Id;
             r.PendingEncounter = r.Current.Encounter;
             if (killNemesis) r.Nemesis.Alive = false;
-            var b = RunRules.BuildBattle(r, f);
-            Win(b);
-            RunRules.FinishBattle(r, f, b);
+            TestRuns.Win(r, f);
             return r;
         }
 
@@ -796,9 +506,7 @@ namespace Silence.Tests
                 r.Phase = RunPhase.Battle;
                 r.CurrentNode = r.Nodes.First(n => n.Kind == NodeKind.Boss).Id;
                 r.PendingEncounter = r.Current.Encounter;
-                var b = RunRules.BuildBattle(r, f);
-                Win(b);
-                RunRules.FinishBattle(r, f, b);
+                TestRuns.Win(r, f);
 
                 Assert.AreEqual(RunResult.Ongoing, r.Result, id);
                 Assert.AreEqual(RunPhase.SectorClear, r.Phase, id);
@@ -858,31 +566,6 @@ namespace Silence.Tests
             Assert.AreNotEqual(dead, widowed.Nemesis.Id, "another commander takes up the hunt");
             Assert.IsTrue(widowed.Nemesis.Alive);
             Assert.AreEqual(1, widowed.Nemesis.Rank);
-        }
-
-        [Test]
-        public void ShipsInTheSecondSectorAreBetterFoundAndTheLastGateEndsTheRun()
-        {
-            var r = AtSectorClear(c);
-            Assert.IsNull(RunRules.EnterNextSector(r, c, 0));
-            var first = r.Nodes.First(n => n.Layer == 0);
-            Assert.IsNull(RunRules.Travel(r, c, first.Id));
-            var b = RunRules.BuildBattle(r, c);
-            var enc = c.Encounter(r.PendingEncounter);
-            var spec = UnitLibrary.Get(enc.Units.First(u => UnitLibrary.Get(u.Unit).Kind == UnitKind.Capital).Unit);
-            var unit = b.Units.First(u => u.Side == Side.Enemy && u.Name == spec.Name);
-            Assert.AreEqual(spec.Hull + spec.Hull * c.Config.SectorHullPercent / 100, unit.MaxHull);
-            Assert.AreEqual(c.Faction.SectorInfo(2).BattleArt, b.Backdrop);
-
-            r.CurrentNode = r.Nodes.First(n => n.Kind == NodeKind.Boss).Id;
-            r.PendingEncounter = r.Current.Encounter;
-            var gate = RunRules.BuildBattle(r, c);
-            var boss = UnitLibrary.Get(c.Encounter(r.PendingEncounter).Units[0].Unit);
-            Assert.AreEqual(boss.Hull, gate.Units.First(u => u.Name == boss.Name).MaxHull, "gate fights are written for their sector, not scaled");
-            Win(gate);
-            RunRules.FinishBattle(r, c, gate);
-            Assert.AreEqual(RunResult.Victory, r.Result);
-            Assert.AreEqual(RunPhase.Over, r.Phase);
         }
 
         // ---------------------------------------------------------------- story
@@ -946,14 +629,8 @@ namespace Silence.Tests
         public void TheNemesisRelicsAndJumpLanesSurviveASave()
         {
             var r = AtHail();
-            var b = Fight(r);
-            b.Start();
-            var ship = b.Units.Find(u => u.IsCommander);
-            b.CommanderDamage["craft"] = 4;
-            ship.Hull = ship.FleesAtHull;
-            b.EndTurn();
-            Win(b);
-            RunRules.FinishBattle(r, c, b);
+            Fight(r);
+            End(r, BattleOutcome.Victory, escaped: true, hurtBy: "craft");
             RunRules.GainRelic(r, c, "tithe_ledger");
 
             var loaded = RunJson.FromJson(RunJson.ToJson(r));

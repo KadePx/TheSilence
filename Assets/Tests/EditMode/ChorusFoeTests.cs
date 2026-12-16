@@ -116,7 +116,6 @@ namespace Silence.Tests
             Assert.Greater(asc.Config.ChorusEnemyHullPercent, 0);
             Assert.Less(asc.Config.ChorusEnemyHullPercent, asc.Config.FieldEnemyHullPercent);
             var r = RunRules.NewRun(6, asc);
-            r.Field = true;
             r.PendingEncounter = "cho_strays";
             r.Phase = RunPhase.Battle;
             var chorister = FieldBattle.Build(r, asc).Ships.First(s => s.Side == OpenSide.Enemy && !s.IsCraft);
@@ -134,7 +133,6 @@ namespace Silence.Tests
                 foreach (var enc in c.Encounters.Where(e => e.Id.StartsWith("cho_")))
                 {
                     var r = RunRules.NewRun(6, c);
-                    r.Field = true;
                     r.Sector = System.Math.Max(1, enc.Sector);
                     r.PendingEncounter = enc.Id;
                     r.Phase = RunPhase.Battle;

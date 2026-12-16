@@ -12,7 +12,6 @@ namespace Silence.Tests
         static RunState AtYard(RunContent c, long seed = 7)
         {
             var r = RunRules.NewRun(seed, c);
-            r.Field = true;
             var yard = r.Nodes.First(n => n.Kind == NodeKind.Shipyard);
             r.CurrentNode = r.Nodes.First(n => n.Next.Contains(yard.Id)).Id;
             Assert.IsNull(RunRules.Travel(r, c, yard.Id));

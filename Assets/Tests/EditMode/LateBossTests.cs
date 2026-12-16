@@ -414,7 +414,6 @@ namespace Silence.Tests
             for (long seed = 1; seed <= 6; seed++)
             {
                 var r = RunRules.NewRun(seed, c);
-                r.Field = true;
                 for (int sector = 2; sector <= 4; sector++)
                 {
                     r.Phase = RunPhase.SectorClear;
@@ -448,7 +447,6 @@ namespace Silence.Tests
             foreach (var enc in c.Encounters.Where(e => e.Boss != "" && e.Id != "undertow" && e.Id != "gallows_reach"))
             {
                 var r = RunRules.NewRun(4, c);
-                r.Field = true;
                 r.Sector = System.Math.Max(1, enc.Sector);
                 r.PendingEncounter = enc.Id;
                 r.Phase = RunPhase.Battle;
@@ -469,7 +467,6 @@ namespace Silence.Tests
             int Hull(int sector)
             {
                 var r = RunRules.NewRun(4, c);
-                r.Field = true;
                 r.Sector = sector;
                 r.PendingEncounter = enc.Id;
                 r.Phase = RunPhase.Battle;
@@ -479,7 +476,6 @@ namespace Silence.Tests
             Assert.Greater(Hull(4), Hull(3));
 
             var run = RunRules.NewRun(4, c);
-            run.Field = true;
             run.Sector = 3;
             run.PendingEncounter = "quarry";
             run.Phase = RunPhase.Battle;
@@ -490,7 +486,6 @@ namespace Silence.Tests
             int Rocks(bool key)
             {
                 var r = RunRules.NewRun(9, c);
-                r.Field = true;
                 if (key) r.Relics.Add("quarry_key");
                 Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
                 return r.Phase == RunPhase.Battle ? FieldBattle.Build(r, c).Rocks.Count : -1;

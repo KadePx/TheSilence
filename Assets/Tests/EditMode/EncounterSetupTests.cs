@@ -16,7 +16,6 @@ namespace Silence.Tests
         static RunState At(RunContent c, string encounter, int sector, long seed = 5, int extraShips = 0)
         {
             var r = RunRules.NewRun(seed, c);
-            r.Field = true;
             r.Sector = sector;
             r.PendingEncounter = encounter;
             r.PendingHazard = "";

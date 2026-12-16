@@ -159,10 +159,9 @@ namespace Silence.Meta
             x = Resource(x, CrewIcon, f.CrewName, $"{run.Ordinals}/{run.MaxOrdinals}", Skin.Cyan);
             x = Resource(x, CraftIcon, Cap(f.CraftName), $"{run.Darts}/{run.MaxDarts}", Skin.Text);
             // junk is not drawn on the field, so a field run has nothing to count
-            if (!run.Field) x = Resource(x, "icon_junk", "Junk", run.JunkCount().ToString(), run.JunkCount() > 0 ? Skin.Warn : Skin.Dim);
             if (f.HasCouncil) Resource(x, ArtOr("res_approval", "icon_relic"), "Approval", $"{run.Approval}/{f.MaxApproval}", Skin.Brass);
             else Ui.Stamp(topRoot, $"Seed {run.Seed}", 12, 1440, 20, 170, 14, TextAlignmentOptions.Right, Skin.Faint);
-            Ui.Btn(topRoot, run.Field ? "Fleet" : "Deck", 1630, 8, 130, 37, ShowDeck, 16);
+            Ui.Btn(topRoot, "Fleet", 1630, 8, 130, 37, ShowDeck, 16);
             Ui.Btn(topRoot, "Menu", 1768, 8, 134, 37, ShowPause, 16);
         }
 
@@ -186,13 +185,13 @@ namespace Silence.Meta
                 var ship = run.Ships[i];
                 bool flag = i == 0;
                 // a field run's flagship is its hull and hardpoints (the fleet screen), not the old modules
-                float h = !ship.Alive ? 66 : flag && !run.Field ? 78 + run.Modules.Count * 18 + 8 : 70;
+                float h = !ship.Alive ? 66 : 70;
                 var card = Ui.Panel(fleetRoot, "Ship " + ship.Name, 0, y, FleetW, h);
                 var t = card.transform;
                 int rank = Veterancy.Rank(content, ship);
                 var nameLabel = Ui.Label(t, ship.Name.ToUpperInvariant() + (rank > 1 && ship.Alive ? $" <color=#{Gloss.Command}>{Veterancy.Numeral(rank)}</color>" : ""), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Dim, 16, 14, 170, 18);
-                if (run.Field && ship.Alive) Tip.On(nameLabel, rank > 1 ? $"{ship.Name} - Veteran {Veterancy.Numeral(rank)}" : ship.Name, () => VeteranText(ship));
-                Ui.Stamp(t, flag ? "Flagship" : run.Field ? Silence.Core.Run.Fleet.HullOf(content, ship).Class : "Escort", 12, 190, 16, 94, 14, TextAlignmentOptions.Right, Skin.BrassDark);
+                if (ship.Alive) Tip.On(nameLabel, rank > 1 ? $"{ship.Name} - Veteran {Veterancy.Numeral(rank)}" : ship.Name, () => VeteranText(ship));
+                Ui.Stamp(t, flag ? "Flagship" : Silence.Core.Run.Fleet.HullOf(content, ship).Class, 12, 190, 16, 94, 14, TextAlignmentOptions.Right, Skin.BrassDark);
                 y += h + 8;
                 if (!ship.Alive)
                 {
@@ -203,22 +202,12 @@ namespace Silence.Meta
                 Ui.Stamp(t, "Hull", 12, 16, 43, 36, 14, TextAlignmentOptions.Left, Skin.Dim);
                 Ui.Bar(t, "Hull", 54, 40, 168, 18, frac, frac > 0.34f ? Skin.Good : Skin.Bad);
                 Ui.Number(t, $"{ship.Hull}/{ship.MaxHull}", 12, 224, 43, 62, 14, TextAlignmentOptions.Right);
-                if (!flag || run.Field) continue;
-                for (int slot = 0; slot < run.Modules.Count; slot++)
-                {
-                    var m = content.Module(run.Modules[slot]);
-                    Ui.Stamp(t, m.Slot, 12, 16, 70 + slot * 18, 96, 14, TextAlignmentOptions.Left, Skin.Dim);
-                    var moduleName = Ui.Stamp(t, m.Name, 12, 112, 70 + slot * 18, 176, 14, TextAlignmentOptions.Left, Skin.Text);
-                    moduleName.textWrappingMode = TextWrappingModes.NoWrap;
-                    Tip.On(moduleName, m.Slot + " module: " + m.Name, () => (string.IsNullOrEmpty(m.Text) ? "" : m.Text + ".\n\n") +
-                        "Gives the deck: " + string.Join(", ", m.Cards.Select(card => PaperCards.Get(card).Name)) + ".\n\nA shipyard can refit this slot with another module: the old one's cards leave the deck and the new one's join it.");
-                }
             }
 
             y = EdictPanel(y);
             y = OfficerPanel(y);
             y = RelicShelf(y);
-            Ui.Btn(fleetRoot, run.Field ? $"Fleet and hold - {run.Hold.Count}" : $"Deck - {run.Deck.Count} cards", 0, y, FleetW, 40, ShowDeck, 16);
+            Ui.Btn(fleetRoot, $"Fleet and hold - {run.Hold.Count}", 0, y, FleetW, 40, ShowDeck, 16);
             y += 50;
 
             // the journal is not kept on screen: what happened is in the run-over screen and on hover here
@@ -314,7 +303,7 @@ namespace Silence.Meta
             switch (n.Kind)
             {
                 case NodeKind.Event: return "<color=#c9a24a>EVENT</color>  A choice. Some choices start a fight.";
-                case NodeKind.Shipyard: return $"<color=#c9a24a>{content.Faction.YardName.ToUpperInvariant()}</color>  {(run.Field ? "Repair, buy abilities and ships, refit a module" : "Repair, clear junk, buy cards, refit a module")}. Each service bought: rivals gain {content.Config.ShipyardDelayPerPurchase / 10f:0.0} node.";
+                case NodeKind.Shipyard: return $"<color=#c9a24a>{content.Faction.YardName.ToUpperInvariant()}</color>  Repair, buy abilities and ships, refit a module. Each service bought: rivals gain {content.Config.ShipyardDelayPerPurchase / 10f:0.0} node.";
                 case NodeKind.Nemesis:
                     return NemesisHere(n) ? "<color=#d9573f>NEMESIS</color>  " + NemesisSummary() : "<color=#8a90a0>The commander who waited here has moved on.</color>";
                 default:
@@ -340,9 +329,9 @@ namespace Silence.Meta
                 case NodeKind.Battle:
                     text += SpoilOf(n) != ""
                         ? $"\n\nWin for {Scrap} and a pick of what they carried, or field repairs instead, or strip the wrecks for {RunRules.SkipScrap(run, content)} {Scrap}."
-                        : $"\n\nWin for {Scrap} and one {(run.Field ? "ability" : "card")} out of three, or field repairs instead.";
+                        : $"\n\nWin for {Scrap} and one ability out of three, or field repairs instead.";
                     break;
-                case NodeKind.Elite: text += $"\n\nA harder fight: one more {(run.Field ? "ability" : "card")} on offer, and two relics to choose between."; break;
+                case NodeKind.Elite: text += $"\n\nA harder fight: one more ability on offer, and two relics to choose between."; break;
                 case NodeKind.Boss: text += "\n\nThe gate out of this sector. If the " + content.Faction.RivalName + " fleet is ahead of you when you arrive, the guard is reinforced. Fail to win before the turn limit and the rivals pass you: the run ends."; break;
                 case NodeKind.Event: text += "\n\nEach choice shows what it costs and gives before you take it."; break;
                 case NodeKind.Shipyard: text += "\n\nEach service bought lets the rivals gain " + (content.Config.ShipyardDelayPerPurchase / 10f).ToString("0.0") + " node."; break;
@@ -428,8 +417,8 @@ namespace Silence.Meta
                 Ui.Stamp(mapRoot, "Entry", 12, NodePos(run.Nodes[0]).x - 80, 186, 160, 14, TextAlignmentOptions.Center, Skin.Brass);
         }
 
-        /// <summary>A battle node's spoil on a field run (empty on the hex board, and where the commander waits).</summary>
-        string SpoilOf(MapNode n) => run.Field ? RunRules.SpoilAt(n) : "";
+        /// <summary>A battle node's spoil (empty where the commander waits).</summary>
+        string SpoilOf(MapNode n) => RunRules.SpoilAt(n);
 
         /// <summary>
         /// The spoil as a small glyph at the node's lower right: a pair of guns for Arms, a double chevron for Upgrade,
@@ -523,7 +512,7 @@ namespace Silence.Meta
         /// <summary>Let the bot fight the pending field battle with no screen, and take its outcome as if it had been played.</summary>
         public void Simulate()
         {
-            if (!run.Field || run.Phase != RunPhase.Battle) return;
+            if (run.Phase != RunPhase.Battle) return;
             Sfx.Play("sfx_click");
             var before = run.Ships.Select(s => (s.Alive, s.Hull)).ToList();
             var b = FieldBattle.Simulate(run, content);
@@ -548,7 +537,7 @@ namespace Silence.Meta
         public void PickReward(int index)
         {
             Sfx.Play(index >= 0 ? "sfx_card" : "sfx_click");
-            Commit(run.Field ? RunRules.TakeFieldReward(run, content, index) : RunRules.TakeReward(run, index));
+            Commit(RunRules.TakeFieldReward(run, content, index));
         }
 
         public void FieldRepair()
@@ -606,28 +595,6 @@ namespace Silence.Meta
             return plate.rectTransform;
         }
 
-        /// <summary>The first of these sprites that exists (a hull with no card picture of its own borrows the flagship's).</summary>
-        static string FirstArt(params string[] names)
-        {
-            foreach (var n in names) if (ArtLibrary.Instance.Sprite(n) != null) return n;
-            return names[names.Length - 1];
-        }
-
-        CardView MakeCard(Transform parent, DeckCard card, float centreX, float bottomY, float scale = 1f)
-        {
-            var def = PaperCards.Get(card.Card);
-            string source = card.Ship >= 0 && card.Ship < run.Ships.Count ? run.Ships[card.Ship].Name : "";
-            string ship = UnitLibrary.Get(card.Ship >= 0 && card.Ship < run.Ships.Count ? run.Ships[card.Ship].Unit : content.Faction.FlagshipUnit).Id;
-            string art = def.IsJunk ? (def.Id == "fire_on_deck" ? "status_fire" : "status_warning")
-                : def.Type == CardType.Hangar ? FirstArt(UnitLibrary.Get(content.Faction.CraftUnit).Id + "_E", UnitLibrary.Get(content.Faction.FlagshipUnit).Id + "_E")
-                : FirstArt(ship + "_E128", ship + "_E", UnitLibrary.Get(content.Faction.FlagshipUnit).Id + "_E128", UnitLibrary.Get(content.Faction.FlagshipUnit).Id + "_E");
-            // on the field a card plays as an ability or order: show that, with its cost in actions or command
-            var field = run.Field ? Silence.Core.Run.FieldBattle.Version(run, card) : null;
-            var view = field != null ? CardView.Create(parent, def, source, art, field.Cost, field.Text, normalCost: field.Cost) : CardView.Create(parent, def, source, art, def.Cost);
-            view.Rect.anchoredPosition = new Vector2(Mathf.Round(centreX), -Mathf.Round(bottomY));
-            return view;
-        }
-
         /// <summary>The whole deck at full size (cards are never scaled). Rows close up when the deck outgrows three of them.</summary>
         /// <summary>
         /// A field run's deck as it plays: each ship's abilities and the fleet's orders, a card once however many copies,
@@ -636,73 +603,9 @@ namespace Silence.Meta
         /// <summary>Where an item is, with its mark first once it has one (the footer is short).</summary>
         static string Marked(Silence.Core.Run.ItemState item, string where) => item.Upgrades.Count > 0 ? $"{Silence.Core.Run.Fleet.Mark(item)} {where}" : where;
 
-        List<(CardDef def, int ship, string source, Silence.Core.Open.OpenCard v)> FieldCards()
-        {
-            var list = new List<(CardDef, int, string, Silence.Core.Open.OpenCard)>();
-            foreach (var (ship, _, item) in Silence.Core.Run.Fleet.Fitted(run))
-                list.Add((PaperCards.Get(item.Card), ship, Marked(item, run.Ships[ship].Name), Silence.Core.Run.Fleet.Ability(item)));
-            foreach (var item in Silence.Core.Run.Fleet.Loose(run))
-                list.Add((PaperCards.Get(item.Card), 98, Marked(item, "In the hold"), Silence.Core.Run.Fleet.Ability(item)));
-            foreach (var id in run.Deck.Select(c => c.Card).Distinct())
-            {
-                var def = PaperCards.Get(id);
-                var order = def.IsJunk ? null : Silence.Core.Run.FieldBattle.Order(def);
-                if (order != null) list.Add((def, 99, "Fleet order", order));
-            }
-            return list;
-        }
-
         void ShowDeck()
         {
-            if (run.Field)
-            {
-                ShowFleet();
-                return;
-            }
-            var d = OpenDialog(1880, 1040, 0.8f);
-            if (run.Field)
-            {
-                Ui.Heading(d, $"Abilities and orders - {FieldCards().Count}", 32, 36, 26, 1200, 36);
-                Ui.Body(d, "Each ship's abilities are the weapons and systems fitted to its hardpoints, paid for with its actions; what does not fit waits in the hold. The rest are fleet orders, paid for with command. Lose a ship and what it carries goes with it.", 16, 38, 70, 1500, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
-            }
-            else
-            {
-                Ui.Heading(d, $"Command deck - {run.Deck.Count} cards", 32, 36, 26, 1200, 36);
-                Ui.Body(d, "Every card comes from a ship. Lose the ship and its cards go with it.", 16, 38, 70, 1200, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
-            }
-            Ui.Btn(d, "Close", 1690, 26, 150, 48, Refresh, 16);
-            if (run.Field)
-            {
-                var entries = FieldCards().OrderBy(e => e.ship).ThenBy(e => e.def.Type).ToList();
-                int per = 8, rowsF = Mathf.Max(1, (entries.Count + per - 1) / per);
-                float cwF = CardView.W + 6, topF = 104, roomF = 1040 - topF - 26 - CardView.H;
-                float stepF = rowsF <= 1 ? 0 : Mathf.Min(CardView.H + 10, Mathf.Floor(roomF / (rowsF - 1)));
-                float xF = Mathf.Round((1880 - per * cwF) / 2f);
-                for (int i = 0; i < entries.Count; i++)
-                {
-                    var (def, ship, source, v) = entries[i];
-                    string unit = UnitLibrary.Get(ship >= 0 && ship < run.Ships.Count ? run.Ships[ship].Unit : content.Faction.FlagshipUnit).Id;
-                    string art = def.Type == CardType.Hangar ? UnitLibrary.Get(content.Faction.CraftUnit).Id + "_E"
-                        : ArtLibrary.Instance.Sprite(unit + "_E128") != null ? unit + "_E128" : unit + "_E";
-                    var view = CardView.Create(d, def, source, art, v.Cost, v.Text, normalCost: v.Cost);
-                    view.Rect.anchoredPosition = new Vector2(Mathf.Round(xF + (i % per) * cwF + CardView.W / 2f), -Mathf.Round(topF + (i / per) * stepF + CardView.H));
-                    view.Hovered = vv => vv.transform.SetAsLastSibling();
-                }
-                return;
-            }
-            var cards = run.Deck.OrderBy(c => c.Ship < 0 ? 2 : c.Ship).ThenBy(c => PaperCards.Get(c.Card).Type).ThenBy(c => c.Card).ToList();
-            const int perRow = 8;
-            int rows = Mathf.Max(1, (cards.Count + perRow - 1) / perRow);
-            float cw = CardView.W + 6, top = 104, room = 1040 - top - 26 - CardView.H;
-            float rowStep = rows <= 1 ? 0 : Mathf.Min(CardView.H + 10, Mathf.Floor(room / (rows - 1)));
-            float x0 = Mathf.Round((1880 - perRow * cw) / 2f);
-            for (int i = 0; i < cards.Count; i++)
-            {
-                float x = x0 + (i % perRow) * cw + CardView.W / 2f;
-                float y = top + (i / perRow) * rowStep + CardView.H;
-                var view = MakeCard(d, cards[i], x, y);
-                view.Hovered = v => v.transform.SetAsLastSibling();
-            }
+            ShowFleet();
         }
     }
 }

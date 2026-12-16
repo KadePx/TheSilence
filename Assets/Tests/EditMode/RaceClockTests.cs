@@ -12,7 +12,6 @@ namespace Silence.Tests
         static RunState AtFirstBattle(RunContent c)
         {
             var r = RunRules.NewRun(5, c);
-            r.Field = true;
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             Assert.AreEqual(RunPhase.Battle, r.Phase);
             return r;

@@ -143,7 +143,6 @@ namespace Silence.Tests
             Assert.IsFalse(RunRules.RelicPool(RunRules.NewRun(1, c), c).Any(x => x.Id == enc.Trophy), "a trophy is never in the pool");
 
             var r = RunRules.NewRun(4, c);
-            r.Field = true;
             r.Sector = 2;
             r.PendingEncounter = "undertow";
             r.Phase = RunPhase.Battle;
@@ -169,7 +168,6 @@ namespace Silence.Tests
             for (long seed = 1; seed <= 24; seed++)
             {
                 var r = RunRules.NewRun(seed, c);
-                r.Field = true;
                 r.Phase = RunPhase.SectorClear;
                 r.SectorRelics.Clear();
                 Assert.IsNull(RunRules.EnterNextSector(r, c, -1));

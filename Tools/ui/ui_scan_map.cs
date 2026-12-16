@@ -72,7 +72,7 @@ foreach (var ev in c.Events) {
 }
 RR.GetMethod("OpenShop", BF).Invoke(null, new object[] { r, c, new Silence.Core.Random.Pcg32(5UL) });
 r.Phase = Silence.Core.Run.RunPhase.Shipyard; show("ShowYardItems"); show("ShowYardShips"); show("ShowYardServices");
-if (r.Field) { var pi = r.Shop.Picks.FindIndex(x => x.Kind == "card" && Silence.Core.Run.Fleet.IsItem(x.Id)); if (pi >= 0) { try { ms.GetType().GetMethod("ShowYardPlaces", BF).Invoke(ms, new object[] { pi }); scan("ShowYardPlaces"); } catch (System.Exception e) { outp.Append("ShowYardPlaces=ERR(" + (e.InnerException ?? e).Message + ") "); } } }
+{ var pi = r.Shop.Picks.FindIndex(x => x.Kind == "card" && Silence.Core.Run.Fleet.IsItem(x.Id)); if (pi >= 0) { try { ms.GetType().GetMethod("ShowYardPlaces", BF).Invoke(ms, new object[] { pi }); scan("ShowYardPlaces"); } catch (System.Exception e) { outp.Append("ShowYardPlaces=ERR(" + (e.InnerException ?? e).Message + ") "); } } }
 show("ShowYardItems");
 Silence.Meta.MapScreen.NoHailIntro = true;
 r.Phase = Silence.Core.Run.RunPhase.Hail; show("ShowHail");

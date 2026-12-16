@@ -14,7 +14,6 @@ namespace Silence.Tests
         static OpenBattle FirstFight(RunContent c, string relic, long seed = 5)
         {
             var r = RunRules.NewRun(seed, c);
-            r.Field = true;
             if (relic != null) r.Relics.Add(relic);
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             Assert.AreEqual(RunPhase.Battle, r.Phase);
@@ -35,7 +34,6 @@ namespace Silence.Tests
             RunState Gate(int sector)
             {
                 var r = RunRules.NewRun(7, c);
-                r.Field = true;
                 r.Sector = sector;
                 r.PendingEncounter = c.Encounters.First(e => e.Tier == 3 && System.Math.Max(1, e.Sector) == sector && e.Then == "" && !c.Encounters.Any(x => x.Then == e.Id)).Id;
                 r.Phase = RunPhase.Battle;
@@ -66,7 +64,6 @@ namespace Silence.Tests
             Assert.AreEqual(FirstFight(c, null).Ships.First(s => s.Flagship).MaxAP + 1, FirstFight(c, "hollow_crown").Ships.First(s => s.Flagship).MaxAP);
 
             var r = RunRules.NewRun(3, c);
-            r.Field = true;
             r.Relics.Add("hollow_crown");
             int max = r.Flagship.MaxHull;
             r.Phase = RunPhase.SectorClear;
@@ -149,7 +146,6 @@ namespace Silence.Tests
             OpenBattle Silence(bool shadowed)
             {
                 var r = RunRules.NewRun(4, c);
-                r.Field = true;
                 if (shadowed) r.Relics.Add("second_shadow");
                 r.Sector = 4;
                 r.PendingEncounter = "silence";
@@ -172,7 +168,6 @@ namespace Silence.Tests
             (int scrap, int rival) Fight(bool hungry)
             {
                 var r = RunRules.NewRun(9, c);
-                r.Field = true;
                 if (hungry) r.Relics.Add("hungry_map");
                 int had = r.Scrap;
                 Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));

@@ -44,22 +44,6 @@ namespace Silence.Meta
             if (kb != null && kb.f10Key.wasPressedThisFrame) Toggle(!Running, kb.shiftKey.isPressed ? 6f : 1f);
             if (!Running || Time.unscaledTime < nextStep) return;
 
-            var battle = FindAnyObjectByType<BattleScreen>();
-            if (battle != null && battle.Battle != null)
-            {
-                if (battle.IsOver)
-                {
-                    nextStep = Time.unscaledTime + 0.6f;
-                    battle.Continue();
-                }
-                else if (battle.IsIdle)
-                {
-                    nextStep = Time.unscaledTime + 0.15f;
-                    battle.BotTurn();
-                }
-                return;
-            }
-
             var field = FindAnyObjectByType<OpenScreen>();
             if (field != null && field.State != null)
             {
@@ -95,7 +79,7 @@ namespace Silence.Meta
                         long seed = run.Seed + 1;
                         Game.AbandonRun();
                         string faction = run.Faction;
-                        Game.NewRun(seed, faction, run.Field);
+                        Game.NewRun(seed, faction);
                     }
                     break;
                 default:

@@ -1,5 +1,5 @@
 // Race and nemesis simulation: 200 bot runs, with what the race and the hunting commander did in each.
-// Evaluate in the editor (script_eval with file). Writes Temp/m3sim.txt.
+// Fights are the field bot's (FieldBattle.Simulate). Evaluate in the editor (script_eval with file). Writes Temp/m3sim.txt.
 using System.Linq;
 using Silence.Core.Battle;
 using Silence.Core.Run;
@@ -28,18 +28,15 @@ for (int seed = 1; seed <= N; seed++)
         }
         if (r.Phase != RunPhase.Battle) { RunBot.Step(r, c); continue; }
         bool nem = r.PendingEncounter == RunRules.NemesisEncounterId;
-        var b = RunRules.BuildBattle(r, c);
-        b.Start();
-        while (b.Outcome == BattleOutcome.Ongoing && b.Turn <= 80) SimpleBot.PlayTurn(b);
+        var b = FieldBattle.Result(FieldBattle.Simulate(r, c), r);
         if (nem)
         {
-            nemFights++; nemTurns += b.Turn;
+            nemFights++; nemTurns += b.Turns;
             if (!byCommander.TryGetValue(r.Nemesis.Id, out var a)) byCommander[r.Nemesis.Id] = a = new int[5];
             a[0]++;
-            var ship = b.Units.Find(u => u.IsCommander);
             if (b.Outcome == BattleOutcome.Victory) { nemWins++; a[1]++; }
             if (b.Outcome == BattleOutcome.Defeat) { nemLoss++; lostToNem++; a[2]++; }
-            if (ship.Escaped) { escaped++; a[3]++; } else if (!ship.Alive) { killed++; a[4]++; } else standoff++;
+            if (b.CommanderEscaped) { escaped++; a[3]++; } else if (b.CommanderKilled) { killed++; a[4]++; } else standoff++;
         }
         var encDef = RunRules.PendingEncounterDef(r, c);
         if (encDef.Tier == 3)

@@ -5,7 +5,7 @@ namespace Silence.Core.Battle
 {
     /// <summary>
     /// The Chorus as a fleet you command: its organisms and its cards. The Chorus fights only on the open field, so its
-    /// cards are what <see cref="Silence.Core.Run.FieldBattle"/> turns into abilities; on the hex board they would be plain.
+    /// cards are what <see cref="Silence.Core.Run.FieldBattle"/> turns into abilities.
     /// </summary>
     public static class ChorusUnits
     {

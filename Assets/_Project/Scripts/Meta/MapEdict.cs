@@ -12,7 +12,7 @@ namespace Silence.Meta
     {
         static readonly Color PrimeGold = new Color(1f, 0.94f, 0.72f);
 
-        string EdictPenalty => run.Field
+        string EdictPenalty => true
             ? $"Broken: an Inquisitor comes aboard and takes {content.Config.EdictPenaltyOrdinals} Ordinals for the audit."
             : $"Broken: an Inquisitor comes aboard (a junk card that costs 1 command whenever it is drawn) and {content.Config.EdictPenaltyOrdinals} Ordinals are taken for the audit.";
 

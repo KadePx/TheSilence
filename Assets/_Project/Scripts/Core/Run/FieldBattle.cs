@@ -74,7 +74,7 @@ namespace Silence.Core.Run
             int damagePercent = choir && cfg.ChorusEnemyDamagePercent > 0 ? cfg.ChorusEnemyDamagePercent : cfg.FieldEnemyDamagePercent;
             int hullPercent = choir && cfg.ChorusEnemyHullPercent > 0 ? cfg.ChorusEnemyHullPercent : cfg.FieldEnemyHullPercent;
             foreach (var w in b.EnemyCraft.Weapons) w.Damage = Math.Max(1, w.Damage * damagePercent / 100);
-            // officers fit for duty, as the hex battle reads them
+            // officers fit for duty
             var fit = r.Flagship.Alive ? r.Officers.Where(o => !o.Wounded).Select(o => c.Officer(o.Id)).ToList() : new List<OfficerDef>();
             // an officer who drills the flight crews: your craft hit harder
             foreach (var w in b.PlayerCraft.Weapons) w.Damage += fit.Sum(o => o.CraftBonus);
@@ -572,7 +572,7 @@ namespace Silence.Core.Run
         }
 
         /// <summary>
-        /// An enemy's guns from its intent cycle. On the hex board it does one step a turn; on the field every gun can
+        /// An enemy's guns from its intent cycle (written as steps, one a turn); on the field every gun can
         /// fire each turn, so each gun hits for its share of the cycle.
         /// </summary>
         static IEnumerable<OpenWeapon> Weapons(UnitSpec spec)

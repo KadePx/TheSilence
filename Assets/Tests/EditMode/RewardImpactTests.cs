@@ -13,7 +13,6 @@ namespace Silence.Tests
         static RunState FieldRun(RunContent c)
         {
             var r = RunRules.NewRun(5, c);
-            r.Field = true;
             Fleet.Ensure(r, c);
             return r;
         }

@@ -180,7 +180,6 @@ namespace Silence.Tests
             var c = ContentLoader.Load(faction);
             var enc = c.Encounters.First(e => e.Tier == 2 && e.Boss == "");
             var r = RunRules.NewRun(4, c);
-            r.Field = true;
             r.PendingEncounter = enc.Id;
             r.Phase = RunPhase.Battle;
             var b = FieldBattle.Build(r, c);

@@ -78,7 +78,7 @@ namespace Silence.Core.Run
                     r.Deck.RemoveAll(d => d.Ship == 1);
                 }
             }
-            // the fleet's hulls and hold, for a field run (the hex board reads the deck)
+            // the fleet's hulls and hold
             Fleet.Ensure(r, c);
             if (start != null && r.Flagship.HullId == start.Id && start.Fit.Count > 0 && Fleet.Fitted(r).All(f => f.ship != FlagshipIndex))
                 for (int k = 0; k < start.Fit.Count && k < start.Hardpoints.Count; k++)
@@ -204,7 +204,6 @@ namespace Silence.Core.Run
             {
                 r.Edict.Verdict = 2;
                 r.Ordinals = Math.Max(0, r.Ordinals - c.Config.EdictPenaltyOrdinals);
-                if (!r.Field) r.Deck.Add(new DeckCard("inquisitor_aboard", -1)); // junk: a field run collects none
                 r.Journal.Add($"The Edict was broken: {e.Name}. An Inquisitor has come aboard to find out why.");
             }
         }
@@ -243,10 +242,10 @@ namespace Silence.Core.Run
             r.Ordinals = r.MaxOrdinals;
             // one for what the fleet flies, a temptation that brings its own gun, and one more
             r.SectorRelicArms = new List<string>();
-            r.SectorRelics = RelicOffer(r, c, rng, 3, r.Field ? r.SectorRelicArms : null);
+            r.SectorRelics = RelicOffer(r, c, rng, 3, r.SectorRelicArms);
             while (r.SectorRelicArms.Count < r.SectorRelics.Count) r.SectorRelicArms.Add("");
             // past the first gate the Silence makes an offer of its own: the third relic is a cursed one
-            var cursed = c.Relics.Where(x => x.Cursed && !r.Relics.Contains(x.Id) && (r.Field || !x.FieldOnly)).ToList();
+            var cursed = c.Relics.Where(x => x.Cursed && !r.Relics.Contains(x.Id)).ToList();
             if (r.Sector >= 2 && cursed.Count > 0)
             {
                 string offer = rng.Pick(cursed).Id;
@@ -269,7 +268,7 @@ namespace Silence.Core.Run
                 GainRelic(r, c, r.SectorRelics[relicIndex]);
                 // a temptation brings its gun: fitted where there is room for it, otherwise loose in the hold
                 string arms = r.SectorRelicArms != null && relicIndex < r.SectorRelicArms.Count ? r.SectorRelicArms[relicIndex] : "";
-                if (r.Field && Fleet.IsItem(arms))
+                if (Fleet.IsItem(arms))
                 {
                     Fleet.Add(r, c, arms, FlagshipIndex);
                     r.Journal.Add($"{c.Relic(r.SectorRelics[relicIndex]).Name} brought its own gun: {ArmsLabel(arms)}.");
@@ -527,7 +526,7 @@ namespace Silence.Core.Run
         /// </summary>
         static List<List<RewardPick>> MarkPath(RunState r)
         {
-            if (!r.Field || r.Hold.Count == 0) return new List<List<RewardPick>>();
+            if (r.Hold.Count == 0) return new List<List<RewardPick>>();
             var groups = UpgradeOptions(r).GroupBy(u => u.Item).Select(g => g.ToList()).Where(g => g.Count >= 2).ToList();
             bool Gun(List<RewardPick> g) => g.Any(u => u.Upgrade == "damage" || u.Upgrade == "range" || u.Upgrade == "stacks");
             var guns = groups.Where(Gun).ToList();
@@ -701,13 +700,13 @@ namespace Silence.Core.Run
         public static bool HasPerk(RunState r, RunContent c, string key) => r.Relics.Any(id => c.Relic(id).Perk == key);
 
         /// <summary>
-        /// The relics that can still be offered: not a trophy or cursed, not owned, not a field relic on a hex run, and
+        /// The relics that can still be offered: not a trophy or cursed, not owned, and
         /// not one built for something this faction can never fly (an ion relic for a fleet with no ion guns).
         /// </summary>
         public static List<RelicDef> RelicPool(RunState r, RunContent c)
         {
             var reach = ReachableKinds(c);
-            return c.Relics.Where(x => !x.Trophy && !x.Cursed && !r.Relics.Contains(x.Id) && (r.Field || !x.FieldOnly)
+            return c.Relics.Where(x => !x.Trophy && !x.Cursed && !r.Relics.Contains(x.Id)
                 && (NeedsOf(x).Count == 0 || NeedsOf(x).Any(reach.Contains))).ToList();
         }
 
@@ -1011,141 +1010,6 @@ namespace Silence.Core.Run
 
         public static ulong BattleSeed(RunState r) => unchecked((ulong)r.Seed * 6364136223846793005UL + (ulong)(r.CurrentNode + 1) * 7919UL + (ulong)r.BattleNumber * 104729UL);
 
-        /// <summary>Build the pending battle from the fleet's current state. Not started; nothing in the run changes.</summary>
-        public static Battle.Battle BuildBattle(RunState r, RunContent c)
-        {
-            if (r.Phase != RunPhase.Battle) throw new InvalidOperationException("no battle is pending");
-            var enc = PendingEncounterDef(r, c);
-            var cfg = c.Config;
-            ulong seed = BattleSeed(r);
-            var b = new Battle.Battle(seed) { Title = enc.Name, Ordinals = r.Ordinals, DartsInHangar = r.Darts };
-            if (enc.TurnLimit > 0) b.TurnLimit = enc.TurnLimit;
-            b.CrewName = c.Faction.CrewName;
-            b.Backdrop = c.Faction.SectorInfo(r.Sector).BattleArt;
-            string hazard = enc.Tier <= 2 ? r.PendingHazard ?? "" : "";
-            b.Hazard = Hazards.Name(hazard);
-            b.HazardText = Hazards.Text(hazard);
-            if (b.Hazard != "") b.Title = $"{enc.Name} - {b.Hazard}";
-            b.NoShieldRegen = hazard == "ion_storm";
-            b.RangePenalty = hazard == "nebula" ? 1 : 0;
-            b.DartSpec = UnitLibrary.Get(c.Faction.CraftUnit);
-            b.GunshipSpec = UnitLibrary.Get(c.Faction.EnemyCraftUnit);
-            b.FirstTurnCommand = RelicSum(r, c, x => x.FirstTurnCommand);
-            var fit = r.Flagship.Alive ? r.Officers.Where(o => !o.Wounded).Select(o => c.Officer(o.Id)).ToList() : new List<OfficerDef>();
-            b.RepairBonus = fit.Sum(o => o.RepairBonus);
-            b.FlagshipWeaponBonus = fit.Sum(o => o.WeaponBonus);
-            b.CraftDamageBonus = fit.Sum(o => o.CraftBonus);
-            b.FirstTurnDraw = fit.Sum(o => o.FirstTurnDraw);
-
-            var units = Roster(r, c, enc);
-            var nem = r.Nemesis;
-            bool nemesisFight = enc.Id == NemesisEncounterId;
-            string commanderShip = nemesisFight ? c.Nemesis(nem.Id).Ship : null;
-
-            // The fleets start already closing, so the first turn is a fight and not an approach.
-            int playerCol = Math.Max(0, Math.Min(b.Board.Width - 5, cfg.PlayerStartCol));
-            // Slow heavies (carriers, tenders, the boss) hold the back line; their escorts and craft come forward.
-            int EnemyCol(EncounterUnit u)
-            {
-                var spec = UnitLibrary.Get(u.Unit);
-                bool holds = spec.Kind == UnitKind.Capital && spec.MaxSpeed <= 1;
-                return holds ? u.Col : Math.Max(playerCol + 3, u.Col - cfg.EnemyAdvance);
-            }
-
-            var taken = new HashSet<HexCoord> { HexCoord.FromOffset(playerCol, 2), HexCoord.FromOffset(playerCol, 4) };
-            foreach (var u in units) taken.Add(HexCoord.FromOffset(EnemyCol(u), u.Row));
-            foreach (var (col, row, asteroid) in enc.Terrain)
-            {
-                if (taken.Contains(HexCoord.FromOffset(col, row))) continue; // a ship is there: ships win
-                b.Board.Set(col, row, asteroid ? Terrain.Asteroid : Terrain.Debris);
-                taken.Add(HexCoord.FromOffset(col, row));
-            }
-            var terrainRng = new Pcg32(seed, 91UL);
-            Scatter(b, terrainRng, taken, enc.ScatterAsteroids + (hazard == "asteroid_field" ? 4 : 0), Terrain.Asteroid);
-            Scatter(b, terrainRng, taken, enc.ScatterDebris + (hazard == "asteroid_field" ? 2 : 0), Terrain.Debris);
-
-            var ids = new int[r.Ships.Count];
-            for (int i = 0; i < r.Ships.Count; i++)
-            {
-                ids[i] = -1;
-                var ship = r.Ships[i];
-                if (!ship.Alive) continue;
-                var spec = UnitLibrary.Get(ship.Unit);
-                spec.Hull = ship.MaxHull;
-                if (i == FlagshipIndex)
-                {
-                    spec.HeatCap = cfg.FlagshipBaseHeatCap;
-                    foreach (string id in r.Modules)
-                    {
-                        var m = c.Module(id);
-                        spec.HeatCap += m.HeatCap;
-                        spec.MaxSpeed += m.MaxSpeed;
-                        spec.Shields += m.Shields;
-                        spec.Armor[ArcIndex.Fore] += m.ArmorFore;
-                    }
-                    spec.HeatCap += RelicSum(r, c, x => x.HeatCap);
-                    spec.Shields += RelicSum(r, c, x => x.Shields) + fit.Sum(o => o.ShieldBonus);
-                    spec.MaxSpeed = Math.Max(1, spec.MaxSpeed);
-                }
-                var unit = b.AddUnit(spec, Side.Player, playerCol, i == FlagshipIndex ? 2 : 4, HexDirection.E, 1, i == FlagshipIndex);
-                unit.Hull = Math.Max(1, Math.Min(ship.Hull, ship.MaxHull));
-                ids[i] = unit.Id;
-            }
-
-            // Deeper in, the line ships are better found: more hull, and outside the gate fights every hit lands harder.
-            int deeper = Math.Max(0, r.Sector - 1);
-            if (enc.Tier != 3) b.EnemyDamageBonus += deeper * cfg.SectorDamage;
-            foreach (var u in units)
-            {
-                var spec = UnitLibrary.Get(u.Unit);
-                bool commander = u.Unit == commanderShip;
-                // (The commander grows by rank, not by sector, and the gate fights are written for their sector.)
-                if (enc.Tier != 3 && !commander && spec.Kind == UnitKind.Capital) spec.Hull += spec.Hull * deeper * cfg.SectorHullPercent / 100;
-                if (commander)
-                {
-                    spec.Hull += (nem.Rank - 1) * cfg.NemesisRankHull;
-                    if (nem.Adaptation == "guns")
-                    {
-                        spec.Armor[ArcIndex.Port] += 2;
-                        spec.Armor[ArcIndex.Starboard] += 2;
-                    }
-                    else if (nem.Adaptation == "other") spec.Hull += 6;
-                }
-                var unit = b.AddUnit(spec, Side.Enemy, EnemyCol(u), u.Row, u.Facing, u.Speed);
-                if (commander)
-                {
-                    unit.IsCommander = true;
-                    unit.LanceWard = nem.Adaptation == "lance" ? 3 : 0;
-                    unit.CraftWard = nem.Adaptation == "craft" ? 1 : 0;
-                    if (nemesisFight && nem.Rank < 3 && r.PendingHail != "taunt") unit.FleesAtHull = Math.Max(1, unit.MaxHull * cfg.NemesisFleePercent / 100);
-                }
-                else if (nemesisFight && r.PendingHail == "board") unit.StunnedThroughTurn = cfg.HailBoardTurns;
-            }
-            if (nemesisFight)
-            {
-                var speaker = c.Nemesis(nem.Id);
-                if (speaker.Retorts.TryGetValue(string.IsNullOrEmpty(r.PendingHail) ? "silence" : r.PendingHail, out string retort) && retort != "")
-                {
-                    b.OpeningLine = retort;
-                    b.OpeningSpeaker = speaker.Name.Split(' ').Last();
-                }
-                if (r.PendingHail == "edict")
-                {
-                    b.EnemyDamageBonus += cfg.HailEdictDamage;
-                    b.EnemyFocusFlagship = true;
-                }
-                else if (r.PendingHail == "fire") b.FirstTurnCommand++;
-                else if (r.PendingHail == "taunt") b.EnemyDamageBonus += cfg.HailTauntDamage;
-            }
-
-            foreach (var card in r.Deck)
-            {
-                if (card.Ship < 0) b.AddCard(PaperCards.Get(card.Card), -1);
-                else if (card.Ship < ids.Length && ids[card.Ship] >= 0) b.AddCard(PaperCards.Get(card.Card), ids[card.Ship]);
-            }
-            return b;
-        }
-
         /// <summary>Every enemy in the pending fight as it stands now: the listed units and, at the gate, any reinforcements.</summary>
         public static List<EncounterUnit> Roster(RunState r, RunContent c, EncounterDef enc)
         {
@@ -1313,25 +1177,6 @@ namespace Silence.Core.Run
                 : $"{def.Name} held you to a stand-off. They will be back.");
         }
 
-        static void Scatter(Battle.Battle b, Pcg32 rng, HashSet<HexCoord> taken, int count, Terrain terrain)
-        {
-            for (int n = 0, tries = 0; n < count && tries < 60; tries++)
-            {
-                var h = HexCoord.FromOffset(rng.Range(2, 7), rng.Range(0, b.Board.Height));
-                if (taken.Contains(h)) continue;
-                b.Board.Set(h, terrain);
-                taken.Add(h);
-                n++;
-            }
-        }
-
-        /// <summary>Carry a finished hex battle back into the run.</summary>
-        public static void FinishBattle(RunState r, RunContent c, Battle.Battle b)
-        {
-            if (b.Outcome == BattleOutcome.Ongoing) throw new InvalidOperationException("the battle is not over");
-            FinishBattle(r, c, BattleResult.From(b, r.Ships.Count));
-        }
-
         /// <summary>Carry a finished battle back into the run: damage, losses, junk, Ordinals, darts, then the reward or the end.</summary>
         public static void FinishBattle(RunState r, RunContent c, BattleResult b)
         {
@@ -1438,13 +1283,10 @@ namespace Silence.Core.Run
             for (int i = 1; i < r.Ships.Count; i++)
                 if (b.Lost(i)) r.Journal.Add($"{enc.Name}: the {r.Ships[i].Name} was lost.");
             RecoverFlagship(r, c);
-            if (r.Field)
-            {
-                // the crews patch what they can for free, and the ships that came through count the fight toward their rank
-                r.Reward.Patch = Patch(r, c);
-                if (r.Reward.Patch != "") r.Journal.Add(r.Reward.Patch);
-                r.Journal.AddRange(Veterancy.CountFight(r, c, b, rng));
-            }
+            // the crews patch what they can for free, and the ships that came through count the fight toward their rank
+            r.Reward.Patch = Patch(r, c);
+            if (r.Reward.Patch != "") r.Journal.Add(r.Reward.Patch);
+            r.Journal.AddRange(Veterancy.CountFight(r, c, b, rng));
 
             if (enc.Tier == 3)
             {
@@ -1460,16 +1302,14 @@ namespace Silence.Core.Run
                     r.Journal.Add($"Taken from the wreck: {c.Relic(enc.Trophy).Name}.");
                 }
                 r.LastGate = enc.Id;
-                // the hex game is as it was: two sectors. The field's run goes on to the third and the Approach.
-                int sectors = r.Field ? cfg.Sectors : Math.Min(2, cfg.Sectors);
-                if ((r.Field && enc.Then != "") || r.Sector < sectors) ClearSector(r, c, rng);
+                if (enc.Then != "" || r.Sector < cfg.Sectors) ClearSector(r, c, rng);
                 else End(r, RunResult.Victory);
                 Keep(r, rng);
                 return;
             }
 
             // the node's spoil: only an ordinary fight on a battle node of a field run has one
-            string spoil = r.Field && enc.Tier <= 1 && !nemesisFight ? SpoilAt(r.Current) : "";
+            string spoil = enc.Tier <= 1 && !nemesisFight ? SpoilAt(r.Current) : "";
             int scrap = (enc.Scrap + rng.NextInt(9)) * (r.PendingRewardPercent + RelicSum(r, c, x => x.ScrapPercent) + (spoil == "salvage" ? cfg.SpoilSalvagePercent : 0)) / 100;
             int perVictory = cfg.OrdinalsPerVictory + RelicSum(r, c, x => x.OrdinalsPerVictory) + r.Officers.Where(o => !o.Wounded).Sum(o => c.Officer(o.Id).CrewPerVictory);
             int ordinals = Math.Min(perVictory, r.MaxOrdinals - r.Ordinals);
@@ -1513,9 +1353,9 @@ namespace Silence.Core.Run
             r.Reward.Ordinals = Math.Max(0, ordinals);
             int offered = cfg.RewardCards + (enc.Tier == 2 || killed ? 1 : 0);
             // on the field a second copy of a card is nothing: the fleet is offered refits and upgrades instead
-            r.Reward.Cards = r.Field ? new List<DeckCard>() : PickCards(r, c, rng, offered).Select(x => new DeckCard(x.Card, x.Ship)).ToList();
+            r.Reward.Cards = new List<DeckCard>();
             r.Reward.Spoil = spoil;
-            r.Reward.Picks = r.Field ? FieldPicks(r, c, rng, offered, enc.Tier >= 2 || nemesisFight, spoil) : new List<RewardPick>();
+            r.Reward.Picks = FieldPicks(r, c, rng, offered, enc.Tier >= 2 || nemesisFight, spoil);
             r.Reward.Note = nemesisFight && !killed ? $"{enc.Name} got away. Their escorts did not."
                 : killed ? $"{enc.Name} is dead. {c.Nemesis(r.Nemesis.Id).Epitaph}".Trim() : $"{enc.Name} won in {b.Turns} turns. {enc.Aftermath}".Trim();
             if (bounty > 0) r.Reward.Note += $" Bounty for the rare {(b.RareKills == 1 ? "ship" : "ships")}: {bounty} scrap.";
@@ -1597,7 +1437,7 @@ namespace Silence.Core.Run
         static bool Available(RunState r, RewardCard x)
         {
             if (x.Ship >= 0 && x.Ship < r.Ships.Count && !r.Ships[x.Ship].Alive) return false;
-            if (r.Field && !FieldBattle.Works(x.Card)) return false; // a card with no field version would do nothing there
+            if (!FieldBattle.Works(x.Card)) return false; // a card with no field version would do nothing there
             return string.IsNullOrEmpty(x.RequiresModule) || r.Modules.Contains(x.RequiresModule);
         }
 
@@ -1684,7 +1524,7 @@ namespace Silence.Core.Run
         public static List<RewardPick> UpgradeOptions(RunState r)
         {
             var list = new List<RewardPick>();
-            if (r.Field && r.Hold.Count > 0)
+            if (r.Hold.Count > 0)
             {
                 // on a field run: the weapons and systems the living ships carry, up to Mk III each
                 foreach (var (ship, _, item) in Fleet.Fitted(r))
@@ -1869,7 +1709,7 @@ namespace Silence.Core.Run
                     break;
                 }
                 default:
-                    if (r.Field && Fleet.IsItem(p.Id)) Fleet.Add(r, c, p.Id, p.Ship);
+                    if (Fleet.IsItem(p.Id)) Fleet.Add(r, c, p.Id, p.Ship);
                     else r.Deck.Add(new DeckCard(p.Id, p.Ship));
                     break;
             }
@@ -1887,7 +1727,7 @@ namespace Silence.Core.Run
                 string err = ApplyPick(r, c, r.Reward.Picks[index]);
                 if (err != null) return err;
             }
-            else if (r.Field)
+            else
             {
                 // nothing taken: the wrecks are stripped for what they are worth instead
                 int strip = SkipScrap(r, c);
@@ -1914,19 +1754,6 @@ namespace Silence.Core.Run
 
         /// <summary>The briefing has been read. Changes nothing else.</summary>
         public static void DismissBriefing(RunState r) => r.BriefingSeen = true;
-
-        /// <summary>Take one of the offered cards, or -1 to take none.</summary>
-        public static string TakeReward(RunState r, int cardIndex)
-        {
-            if (r.Phase != RunPhase.Reward || !r.Reward.Active) return "no reward is waiting";
-            if (r.Reward.RelicChoices.Count > 0) return "choose a relic first";
-            if (cardIndex >= r.Reward.Cards.Count) return "no such card";
-            if (cardIndex >= 0) r.Deck.Add(r.Reward.Cards[cardIndex]);
-            r.Reward.Picks.Clear();
-            r.Reward.Active = false;
-            r.Phase = RunPhase.Map;
-            return null;
-        }
 
         public static int FieldRepairAmount(RunState r, RunContent c) => c.Config.FieldRepair + RelicSum(r, c, x => x.FieldRepair);
 
@@ -2007,7 +1834,7 @@ namespace Silence.Core.Run
                         if (o.Ship < r.Ships.Count && r.Ships[o.Ship].Alive)
                         {
                             // on the field a weapon or system goes into the hold; an order into the deck
-                            if (r.Field && Fleet.IsItem(o.Id)) Fleet.Add(r, c, o.Id, o.Ship);
+                            if (Fleet.IsItem(o.Id)) Fleet.Add(r, c, o.Id, o.Ship);
                             else r.Deck.Add(new DeckCard(o.Id, o.Ship));
                             effects.Add($"gained {PaperCards.Get(o.Id).Name}");
                         }
@@ -2026,10 +1853,7 @@ namespace Silence.Core.Run
                         break;
                     }
                     case OutcomeKind.AddJunk:
-                        if (r.Field) break; // junk is never drawn on the field, so a field run collects none
-                        for (int i = 0; i < Math.Max(1, o.Amount); i++) r.Deck.Add(new DeckCard(o.Id, -1));
-                        effects.Add($"{PaperCards.Get(o.Id).Name} added to the deck");
-                        break;
+                        break; // junk is never drawn on the field, so a run collects none
                     case OutcomeKind.RemoveJunk:
                     {
                         int removed = 0;
@@ -2126,42 +1950,33 @@ namespace Silence.Core.Run
         static void OpenShop(RunState r, RunContent c, Pcg32 rng)
         {
             var shop = new ShopState { Active = true };
-            if (r.Field)
+            // the yard sells what a won battle offers: two abilities or orders the fleet lacks, and two upgrades
+            Fleet.Ensure(r, c);
+            foreach (var x in PickCards(r, c, rng, c.Rewards.Count)
+                .Where(x => FieldBattle.Order(PaperCards.Get(x.Card)) != null || (Fleet.IsItem(x.Card) ? !Fleet.Has(r, x.Card) : !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship))).Take(2))
             {
-                // the yard sells what a won battle offers: two abilities or orders the fleet lacks, and two upgrades
-                Fleet.Ensure(r, c);
-                foreach (var x in PickCards(r, c, rng, c.Rewards.Count)
-                    .Where(x => FieldBattle.Order(PaperCards.Get(x.Card)) != null || (Fleet.IsItem(x.Card) ? !Fleet.Has(r, x.Card) : !r.Deck.Any(d => d.Card == x.Card && d.Ship == x.Ship))).Take(2))
-                {
-                    shop.Picks.Add(new RewardPick { Kind = "card", Id = x.Card, Ship = x.Ship });
-                    shop.PickPrices.Add(x.Price);
-                }
-                // and one hull, while the fleet has room for it
-                var hulls = SaleHulls(r, c);
-                rng.Shuffle(hulls);
-                if (LiveShips(r) < FleetCap(r, c))
-                    foreach (var hull in hulls.Take(2))
-                    {
-                        shop.Picks.Add(new RewardPick { Kind = "ship", Id = hull.Id, Ship = -1 });
-                        shop.PickPrices.Add(hull.Price);
-                    }
-                foreach (var u in Shuffled(UpgradeOptions(r), rng))
-                {
-                    if (shop.Picks.Count(p => p.Kind != "ship") >= 4) break;
-                    if (shop.Picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship && p.Item == u.Item)) continue;
-                    shop.Picks.Add(u);
-                    shop.PickPrices.Add(c.Config.UpgradeCost);
-                }
+                shop.Picks.Add(new RewardPick { Kind = "card", Id = x.Card, Ship = x.Ship });
+                shop.PickPrices.Add(x.Price);
             }
-            else
-                foreach (var x in PickCards(r, c, rng, 3))
+            // and one hull, while the fleet has room for it
+            var hulls = SaleHulls(r, c);
+            rng.Shuffle(hulls);
+            if (LiveShips(r) < FleetCap(r, c))
+                foreach (var hull in hulls.Take(2))
                 {
-                    shop.Cards.Add(new DeckCard(x.Card, x.Ship));
-                    shop.CardPrices.Add(x.Price);
+                    shop.Picks.Add(new RewardPick { Kind = "ship", Id = hull.Id, Ship = -1 });
+                    shop.PickPrices.Add(hull.Price);
                 }
+            foreach (var u in Shuffled(UpgradeOptions(r), rng))
+            {
+                if (shop.Picks.Count(p => p.Kind != "ship") >= 4) break;
+                if (shop.Picks.Any(p => p.Kind == "upgrade" && p.Id == u.Id && p.Ship == u.Ship && p.Item == u.Item)) continue;
+                shop.Picks.Add(u);
+                shop.PickPrices.Add(c.Config.UpgradeCost);
+            }
             for (int slot = 0; slot < c.Config.Slots.Count && slot < r.Modules.Count; slot++)
             {
-                var options = c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot] && (r.Field ? WorksOnField(m) : !m.FieldOnly)).ToList();
+                var options = c.Modules.Where(m => m.Slot == c.Config.Slots[slot] && m.Id != r.Modules[slot] && WorksOnField(m)).ToList();
                 if (options.Count > 0) shop.Modules.Add(rng.Pick(options).Id);
             }
             r.Shop = shop;
@@ -2202,50 +2017,6 @@ namespace Silence.Core.Run
             return null;
         }
 
-        public static string RemoveJunk(RunState r, RunContent c)
-        {
-            if (r.JunkCount() == 0) return "no junk in the deck";
-            string err = Pay(r, c.Config.RemoveJunkCost);
-            if (err != null) return err;
-            r.Deck.RemoveAt(r.Deck.FindIndex(d => d.Ship < 0));
-            return null;
-        }
-
-        /// <summary>
-        /// Strike one chosen card from the deck for good: a thinner deck draws its best cards more often.
-        /// Junk has its own cheaper service; the deck can't go below <see cref="RunConfig.MinDeckSize"/>.
-        /// </summary>
-        public static string CheckRemoveCard(RunState r, RunContent c, int deckIndex)
-        {
-            if (r.Phase != RunPhase.Shipyard || !r.Shop.Active) return "not at a shipyard";
-            if (deckIndex < 0 || deckIndex >= r.Deck.Count) return "no such card";
-            if (r.Deck[deckIndex].Ship < 0) return "junk is stripped out by its own service";
-            if (r.Deck.Count(d => d.Ship >= 0) <= c.Config.MinDeckSize) return $"the deck can't go below {c.Config.MinDeckSize} cards";
-            if (r.Scrap < c.Config.RemoveCardCost) return $"needs {c.Config.RemoveCardCost} scrap";
-            return null;
-        }
-
-        public static string RemoveCard(RunState r, RunContent c, int deckIndex)
-        {
-            string err = CheckRemoveCard(r, c, deckIndex) ?? Pay(r, c.Config.RemoveCardCost);
-            if (err != null) return err;
-            r.Journal.Add($"Struck {PaperCards.Get(r.Deck[deckIndex].Card).Name} from the deck.");
-            r.Deck.RemoveAt(deckIndex);
-            return null;
-        }
-
-        public static string BuyCard(RunState r, int index)
-        {
-            if (r.Phase != RunPhase.Shipyard) return "not at a shipyard";
-            if (index < 0 || index >= r.Shop.Cards.Count) return "no such card";
-            string err = Pay(r, r.Shop.CardPrices[index]);
-            if (err != null) return err;
-            r.Deck.Add(r.Shop.Cards[index]);
-            r.Shop.Cards.RemoveAt(index);
-            r.Shop.CardPrices.RemoveAt(index);
-            return null;
-        }
-
         /// <summary>
         /// Why one of the yard's picks can't be bought now, or null: the fleet is at its cap (a ship), no living ship
         /// has a hardpoint the weapon or system fits, the ship chosen for it can't take it, or the scrap is short.
@@ -2256,7 +2027,7 @@ namespace Silence.Core.Run
             if (index < 0 || index >= r.Shop.Picks.Count) return "nothing like that on offer";
             var p = r.Shop.Picks[index];
             if (p.Kind == "ship" && LiveShips(r) >= FleetCap(r, c)) return $"the fleet is at its cap of {FleetCap(r, c)} ships for this sector";
-            string size = p.Kind == "card" && r.Field ? Fleet.SizeOf(p.Id) : null;
+            string size = p.Kind == "card" ? Fleet.SizeOf(p.Id) : null;
             if (size != null)
             {
                 string what = size == Fleet.System ? "a system hardpoint" : $"a {Fleet.SizeName(size).ToLowerInvariant()} weapon hardpoint{(size == Fleet.Large ? "" : " or larger")}";
@@ -2281,7 +2052,7 @@ namespace Silence.Core.Run
             string err = CheckBuyPick(r, c, index, ship, socket) ?? Pay(r, r.Shop.PickPrices[index]);
             if (err != null) return err;
             var p = r.Shop.Picks[index];
-            if (ship >= 0 && p.Kind == "card" && r.Field && Fleet.IsItem(p.Id))
+            if (ship >= 0 && p.Kind == "card" && Fleet.IsItem(p.Id))
             {
                 var item = Fleet.Add(r, c, p.Id, ship);
                 if (socket < 0) socket = Fleet.Places(r, c, p.Id).Where(x => x.ship == ship).Select(x => x.socket).DefaultIfEmpty(-1).First();
@@ -2386,7 +2157,7 @@ namespace Silence.Core.Run
             var old = c.Module(r.Modules[slot]);
             // on the field a ship fights with the gear on its hardpoints, not its cards: the old module's weapons and
             // systems leave the hold and the new one's come aboard, fitted to the flagship where there is room
-            if (r.Field) Fleet.Ensure(r, c);
+            Fleet.Ensure(r, c);
             foreach (string card in old.Cards)
             {
                 int at = r.Deck.FindIndex(d => d.Ship == FlagshipIndex && d.Card == card);
@@ -2394,11 +2165,9 @@ namespace Silence.Core.Run
             }
             // two copies of a card are one ability on the field, so one item per card; gear both modules carry stays
             // where it is, with its upgrades
-            if (r.Field)
-                foreach (string card in old.Cards.Distinct().Except(m.Cards).Where(Fleet.IsItem)) Fleet.Remove(r, card, FlagshipIndex);
+            foreach (string card in old.Cards.Distinct().Except(m.Cards).Where(Fleet.IsItem)) Fleet.Remove(r, card, FlagshipIndex);
             foreach (string card in m.Cards) r.Deck.Add(new DeckCard(card, FlagshipIndex));
-            if (r.Field)
-                foreach (string card in m.Cards.Distinct().Except(old.Cards).Where(Fleet.IsItem)) Fleet.Add(r, c, card, FlagshipIndex);
+            foreach (string card in m.Cards.Distinct().Except(old.Cards).Where(Fleet.IsItem)) Fleet.Add(r, c, card, FlagshipIndex);
             var flag = r.Flagship;
             flag.MaxHull += m.Hull - old.Hull;
             flag.Hull = Math.Max(1, Math.Min(flag.MaxHull, flag.Hull + Math.Max(0, m.Hull - old.Hull)));

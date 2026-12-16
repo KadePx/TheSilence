@@ -13,7 +13,6 @@ namespace Silence.Tests
         static RunState AtTheSilence(RunContent c, long seed = 4, bool behind = false)
         {
             var r = RunRules.NewRun(seed, c);
-            r.Field = true;
             r.Sector = 4;
             var escort = r.Ships[1];
             r.Ships[1].Name = "Needle";

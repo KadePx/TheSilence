@@ -54,7 +54,7 @@ namespace Silence.Meta
             float lx = mx;
             foreach (var (label, act) in new (string, System.Action)[]
             {
-                ("Practice battle", () => { BattleLauncher.Clear(); BattleLauncher.OpenPrototype = true; SceneManager.LoadScene(Game.BattleScene); }),
+                ("Practice battle", () => { BattleLauncher.Clear(); SceneManager.LoadScene(Game.BattleScene); }),
                 ("Fleet log", ShowFleetLog), ("Settings", ShowSettings), ("Quit", Quit),
             })
             {
@@ -76,8 +76,7 @@ namespace Silence.Meta
             seedText = Ui.Number(seedRow, "", 24, 72, 4, 170, 28, TextAlignmentOptions.Left, Skin.Dim);
             Ui.Btn(seedRow, "New", 260, 0, 90, 34, () => { seed = Game.RandomSeed().ToString(); ShowSeed(); }, 12); // a small key takes the small size
 
-            // The hex board is no longer on the menu. Its code stays (Core/Battle, BattleScreen, the hex tutorial), and
-            // the game as it was on the grid is also saved as the grid-final tag. A run saved on the hex board still continues there.
+            // The hex board is gone from the game; the grid-final tag is the game as it was on the grid.
 
             Ui.Stamp(root, "Alpha build - milestone M3", 12, 20, Ui.RefH - 30, 600, 18, TextAlignmentOptions.Left, Skin.Faint);
             seed = Game.RandomSeed().ToString();
@@ -233,7 +232,7 @@ namespace Silence.Meta
                 var b = Ui.Btn(d, "", x0 + i * (bw + gap), 116, bw, 640, () =>
                 {
                     Game.AbandonRun();
-                    Game.NewRun(seedValue, faction, true, id);
+                    Game.NewRun(seedValue, faction, id);
                 });
                 var spec = Silence.Core.Battle.UnitLibrary.Get(hull.Unit);
                 var well = Ui.Well(b.transform, "Ship", 20, 20, bw - 40, 290);

@@ -161,7 +161,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load(ContentLoader.Ascendancy);
             var r = RunRules.NewRun(5, c);
-            r.Field = true;
             var enc = c.Encounters.First(e => e.Tier == 1);
             r.PendingEncounter = enc.Id;
             r.Phase = RunPhase.Battle;

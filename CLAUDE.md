@@ -4,8 +4,8 @@ Guidance for Claude Code working in this repository.
 
 ## Project
 
-The Silence: a grimdark space roguelike (Slay the Spire structure, fleet management, turn-based hex combat
-with cards from ship modules). Unity 6 LTS, Universal 2D, pixel art. Solo developer. Design docs in `Docs/`;
+The Silence: a grimdark space roguelike (Slay the Spire structure, fleet management, turn-based combat on
+an open field with abilities from ship modules). Unity 6 LTS, Universal 2D, pixel art. Solo developer. Design docs in `Docs/`;
 `Docs/GameSpecification.md` is the source of truth for rules, `Docs/UnitySetupPlan.md` for architecture and
 the sprint plan.
 
@@ -14,13 +14,13 @@ the sprint plan.
 - `Silence.Core` is pure, deterministic C#: no `UnityEngine`, no `System.Random`, no floats in rules, no
   `DateTime`, no static mutable state. All randomness goes through `Silence.Core.Random.Pcg32` held in the
   battle or run state, so battles and whole runs can be replayed from a seed and a list of actions.
-- Core has two halves: `Core/Battle` (one fight) and `Core/Run` (the run loop: map, travel, rewards, events,
+- Core has three parts: `Core/Open` (one fight), `Core/Battle` (the card and unit templates fights are built from) and `Core/Run` (the run loop: map, travel, rewards, events,
   shipyard, in `RunRules`; the saved state is `RunState`). The run rules live in Core, not Meta, so tests
   and balance sims can play whole runs headless (`RunBot`).
 - `Core/Open` is the battle the game plays: no grid (`OpenBattle`; screen `View/OpenScreen`; `Core/Run/FieldBattle`
   builds one from a run). Same rules as the rest of Core: whole numbers only, `Pcg32`, events for the view.
-- The hex battle (`Core/Battle`, `View/BattleScreen`, the hex tutorial) is kept in the code but is off the menu:
-  every new run is a field run (`RunState.Field`). Do not delete it; the `grid-final` tag is the game as it was on the grid.
+- The hex battle is gone from the code (removed 2026-12-15); the `grid-final` tag is the game as it was on the grid.
+  `Core/Battle` keeps what the field reads: card and unit templates, effects as data, `Terrain` and `BattleOutcome`.
 - The view never mutates state. It sends an action to Core; Core applies it and emits events; the view
   animates those events. The same holds for the map: every click is a `RunRules` call.
 - Dependencies flow Core <- Data <- View <- Meta <- Editor. Meta uses View's UI kit (`Ui`, `Skin`,
@@ -37,12 +37,12 @@ the sprint plan.
   After adding art or audio run **Silence > Rebuild Art Library**; after adding a font, **Silence > Bake Fonts**.
 - C# 9 (Unity's language level).
 
-## Hex conventions
+## Facings and arcs
 
-- Pointy-top hexes, axial `(q, r)` in code, board stored as offset odd-r `(col, row)`; board is 9×7.
-- Facings `E, NE, NW, W, SW, SE` = screen angles `0, -60, -120, 180, 120, 60` with y down.
+- `Core/Hex` is left from the grid: encounters still place ships by `(col, row)` and the six facings
+  `E, NE, NW, W, SW, SE` = screen angles `0, -60, -120, 180, 120, 60` with y down.
 - Arcs: Fore within 30° of facing, Aft within 30° of the reverse, Port = ship's left, Starboard = right.
-  A hex exactly on 30° or 150° is in both arcs and the defender chooses (`Arcs.Of` returns both flags).
+  A point exactly on 30° or 150° is in both arcs and the defender chooses (`Arcs.Of` returns both flags).
 
 ## Commands
 
@@ -54,9 +54,10 @@ the sprint plan.
 - Regenerate the placeholder music loops: `python -P Tools/make_music.py` (four seamless WAV loops; `Music.Play(name)`)
 - In Play Mode: F9 lets the bot play the current battle turn, F10 toggles the autopilot (whole runs).
 
-- Balance and mechanic-usage numbers: evaluate `Tools/sim/balance_sim.cs` in the editor (Unity pipeline `script_eval`
-  with `file`). 150 bot runs; reports win rates per encounter, battle length, dodges, heat, and how often each card is
-  played when drawn. Writes `Temp/sim.txt`. The bot is weak, so read trends, not absolutes.
+- Balance numbers: evaluate `Tools/sim/field_sim.cs` in the editor (Unity pipeline `script_eval` with `file`, and a
+  `--timeout` of 1800: it takes about 15 minutes). 40 bot runs per faction; the field's enemy tuning is
+  `fieldEnemyDamagePercent` and `fieldEnemyHullPercent` in each run file. Writes `Temp/fieldsim-out.txt`.
+  The bot is weak, so read trends, not absolutes.
 - Race and nemesis numbers: `Tools/sim/race_nemesis_sim.cs` the same way (200 bot runs; nemesis fights by commander,
   jump lanes taken, mined lanes, where runs are lost). Writes `Temp/m3sim.txt`. Put `concord` in
   `Temp/sim-faction.txt` first to run it for the Concord.
@@ -64,8 +65,6 @@ the sprint plan.
   (opens every map dialog and lists labels tight to or crossing their frame, wrapped button labels and overlapping
   text). `Tools/ui/ui_scan_screen.cs` scans whatever screen is open (name in `%TEMP%/scanname.txt`; `menu` also opens
   the menu's pages). Results in `Temp/ui-scan.txt`.
-- Field runs against hex runs (the gridless pivot): `Tools/sim/field_sim.cs` the same way (40 bot runs per faction each;
-  the field's enemy tuning is `fieldEnemyDamagePercent` and `fieldEnemyHullPercent` in each run file). Writes `Temp/fieldsim-out.txt`.
 
 ## Art
 

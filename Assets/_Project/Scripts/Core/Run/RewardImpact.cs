@@ -193,12 +193,9 @@ namespace Silence.Core.Run
         /// <summary>A flagship ability as it is now, upgrades and all: the item on the flagship on a field run, else the card.</summary>
         static OpenCard Held(RunState r, string card)
         {
-            if (r.Field)
-            {
-                var mine = r.Hold.Where(i => i.Card == card).ToList();
-                var item = mine.FirstOrDefault(i => Fleet.Where(r, i.Id).ship == RunRules.FlagshipIndex) ?? mine.FirstOrDefault();
-                if (item != null) return Fleet.Ability(item);
-            }
+            var mine = r.Hold.Where(i => i.Card == card).ToList();
+            var item = mine.FirstOrDefault(i => Fleet.Where(r, i.Id).ship == RunRules.FlagshipIndex) ?? mine.FirstOrDefault();
+            if (item != null) return Fleet.Ability(item);
             return FieldBattle.Version(r, new DeckCard(card, RunRules.FlagshipIndex));
         }
     }

@@ -139,7 +139,6 @@ namespace Silence.Tests
             for (long seed = 1; seed <= 6; seed++)
             {
                 var r = RunRules.NewRun(seed, c, "first_cantor");
-                r.Field = true;
                 Assert.AreEqual("cho_cantor", r.Flagship.Unit);
                 for (int step = 0; step < 500 && r.Phase != RunPhase.Over; step++) RunBot.Step(r, c);
                 Assert.AreEqual(RunPhase.Over, r.Phase, $"seed {seed} finishes");
@@ -154,7 +153,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load(ContentLoader.Chorus);
             var r = RunRules.NewRun(3, c, "first_cantor");
-            r.Field = true;
             Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[0].Id));
             if (r.Phase != RunPhase.Battle) return;
             var b = FieldBattle.Build(r, c);

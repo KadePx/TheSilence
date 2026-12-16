@@ -476,7 +476,6 @@ namespace Silence.Tests
         {
             var c = Silence.Data.ContentLoader.Load();
             var r = Silence.Core.Run.RunRules.NewRun(3, c);
-            r.Field = true;
             Assert.IsNull(Silence.Core.Run.RunRules.Travel(r, c, Silence.Core.Run.RunRules.Choices(r)[0].Id));
             var plain = Silence.Core.Run.FieldBattle.Build(r, c);
             Assert.IsFalse(plain.Ships.Any(s => s.Spotter > 0 || s.FlakReach > 0), "an ordinary fight has neither");

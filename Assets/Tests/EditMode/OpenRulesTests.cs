@@ -276,7 +276,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load();
             var r = RunRules.NewRun(5, c);
-            r.Field = true;
             RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
             var b = FieldBattle.Build(r, c);
             Assert.AreEqual(r.Darts, b.Hangar);
@@ -294,7 +293,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load();
             var r = RunRules.NewRun(5, c);
-            r.Field = true;
             RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
             var b = FieldBattle.Build(r, c);
             Assert.AreEqual(r.Ordinals, b.Ordinals, "the fleet's crew comes into the fight");

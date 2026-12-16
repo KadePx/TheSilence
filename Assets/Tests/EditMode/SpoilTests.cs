@@ -13,7 +13,6 @@ namespace Silence.Tests
         static RunState FieldRun(RunContent c, long seed)
         {
             var r = RunRules.NewRun(seed, c);
-            r.Field = true;
             Fleet.Ensure(r, c);
             return r;
         }
@@ -241,18 +240,5 @@ namespace Silence.Tests
             }
         }
 
-        [Test]
-        public void OnlyABattleNodesOwnFightPaysItsSpoil()
-        {
-            var c = ContentLoader.Load();
-            var r = FieldRun(c, 11);
-            var node = RunRules.Choices(r).First(n => n.Kind == NodeKind.Battle);
-            node.Spoil = "salvage";
-            Assert.IsNull(RunRules.Travel(r, c, node.Id));
-            // a hex run's fight pays no spoil
-            r.Field = false;
-            RunRules.FinishBattle(r, c, new BattleResult { Outcome = BattleOutcome.Victory, Turns = 5, Ordinals = r.Ordinals, Darts = r.Darts, Hull = r.Ships.Select(s => s.Hull).ToArray() });
-            Assert.AreEqual("", r.Reward.Spoil);
-        }
     }
 }

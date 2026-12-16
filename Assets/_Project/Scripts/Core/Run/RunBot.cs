@@ -4,26 +4,17 @@ using Silence.Core.Battle;
 namespace Silence.Core.Run
 {
     /// <summary>
-    /// A plain stand-in player for whole runs: it picks a route, fights with <see cref="SimpleBot"/>, takes
+    /// A plain stand-in player for whole runs: it picks a route, fights with <see cref="FieldBattle.Simulate"/>, takes
     /// rewards, answers events and repairs at shipyards. Used by tests and the balance sims, not by the game.
     /// </summary>
     public static class RunBot
     {
-        static readonly string[] CardPreference =
-        {
-            "overcharge_lances", "precision_edict", "seal_the_decks", "cold_discipline", "hold_the_line", "short_lance",
-            "waymind_targeting", "escort_guns", "broadside_battery", "hard_about", "scry_the_void", "flak_lattice", "brace",
-            // Concord
-            "spotter_data", "outrider_torpedo", "patch_job", "council_vote", "ring_shield", "outrider_guns", "deck_guns", "long_scan", "combat_patrol",
-        };
-
         static readonly string[] PerkPreference = { "opening_salvo", "hardened_shields", "ready_crew", "fleet_footed" };
 
-        /// <summary>Play a new run to its end and return the final state. <paramref name="field"/>: fight on the open field.</summary>
-        public static RunState Play(long seed, RunContent c, int maxSteps = 500, bool field = false)
+        /// <summary>Play a new run to its end and return the final state.</summary>
+        public static RunState Play(long seed, RunContent c, int maxSteps = 500)
         {
             var r = RunRules.NewRun(seed, c);
-            r.Field = field;
             for (int step = 0; step < maxSteps && r.Phase != RunPhase.Over; step++) Step(r, c);
             return r;
         }
@@ -80,18 +71,8 @@ namespace Silence.Core.Run
                     break;
                 }
                 case RunPhase.Battle:
-                {
-                    if (r.Field)
-                    {
-                        RunRules.FinishBattle(r, c, FieldBattle.Result(FieldBattle.Simulate(r, c), r));
-                        break;
-                    }
-                    var b = RunRules.BuildBattle(r, c);
-                    b.Start();
-                    while (b.Outcome == BattleOutcome.Ongoing && b.Turn <= 80) SimpleBot.PlayTurn(b);
-                    RunRules.FinishBattle(r, c, b);
+                    RunRules.FinishBattle(r, c, FieldBattle.Result(FieldBattle.Simulate(r, c), r));
                     break;
-                }
                 case RunPhase.Reward:
                 {
                     if (r.Reward.RelicChoices.Count > 0) RunRules.ChooseRelic(r, c, 0);
@@ -100,27 +81,16 @@ namespace Silence.Core.Run
                         RunRules.TakeFieldRepair(r, c);
                         break;
                     }
-                    if (r.Field)
-                    {
-                        // on the field: more damage first, then any upgrade, then an order; it leaves the refits alone
-                        var picks = r.Reward.Picks;
-                        // a prize ship first: a bigger fleet is the surest way to win
-                        int take = picks.FindIndex(p => p.Kind == "ship");
-                        // an Arms fight was routed for its guns: take one that has a free hardpoint waiting
-                        if (take < 0 && r.Reward.Spoil == "arms") take = picks.FindIndex(p => p.Kind == "card" && Fleet.IsItem(p.Id) && RunRules.RoomForArms(r, c, p.Id));
-                        if (take < 0) take = picks.FindIndex(p => p.Kind == "upgrade" && p.Upgrade == "damage");
-                        if (take < 0) take = picks.FindIndex(p => p.Kind == "upgrade");
-                        if (take < 0) take = picks.FindIndex(p => p.Kind == "card");
-                        RunRules.TakeFieldReward(r, c, take);
-                        break;
-                    }
-                    int pick = -1, best = int.MaxValue;
-                    for (int i = 0; i < r.Reward.Cards.Count; i++)
-                    {
-                        int rank = System.Array.IndexOf(CardPreference, r.Reward.Cards[i].Card);
-                        if (rank >= 0 && rank < best) { best = rank; pick = i; }
-                    }
-                    RunRules.TakeReward(r, pick);
+                    // more damage first, then any upgrade, then an order; it leaves the refits alone
+                    var picks = r.Reward.Picks;
+                    // a prize ship first: a bigger fleet is the surest way to win
+                    int take = picks.FindIndex(p => p.Kind == "ship");
+                    // an Arms fight was routed for its guns: take one that has a free hardpoint waiting
+                    if (take < 0 && r.Reward.Spoil == "arms") take = picks.FindIndex(p => p.Kind == "card" && Fleet.IsItem(p.Id) && RunRules.RoomForArms(r, c, p.Id));
+                    if (take < 0) take = picks.FindIndex(p => p.Kind == "upgrade" && p.Upgrade == "damage");
+                    if (take < 0) take = picks.FindIndex(p => p.Kind == "upgrade");
+                    if (take < 0) take = picks.FindIndex(p => p.Kind == "card");
+                    RunRules.TakeFieldReward(r, c, take);
                     break;
                 }
                 case RunPhase.Event:
@@ -151,7 +121,6 @@ namespace Silence.Core.Run
                     if (r.Escort != null && !r.Escort.Alive) RunRules.RebuildEscort(r, c);
                     RunRules.Repair(r, c, RunRules.FlagshipIndex);
                     for (int s = 1; s < r.Ships.Count; s++) if (r.Ships[s].Alive) RunRules.Repair(r, c, s);
-                    while (r.JunkCount() > 0 && RunRules.RemoveJunk(r, c) == null) { }
                     while (r.Darts < r.MaxDarts && r.Scrap >= c.Config.DartCost + 10 && RunRules.BuyDart(r, c) == null) { }
                     while (r.Officers.Any(o => o.Wounded) && r.Scrap >= c.Config.HealOfficerCost + 20 && RunRules.HealOfficer(r, c) == null) { }
                     if (RunRules.ConcordAhead(r) && r.Scrap >= c.Config.SabotageCost + 20) RunRules.Sabotage(r, c);
@@ -178,7 +147,7 @@ namespace Silence.Core.Run
                 case NodeKind.Nemesis: return hurt ? 5 : 42;
                 case NodeKind.Shipyard: return hurt ? 100 : 20;
                 case NodeKind.Event: return 50;
-                case NodeKind.Battle: return hurt ? 30 : 45 + (r.Field && RunRules.SpoilFits(r, c, RunRules.SpoilAt(n)) ? 20 : 0);
+                case NodeKind.Battle: return hurt ? 30 : 45 + (RunRules.SpoilFits(r, c, RunRules.SpoilAt(n)) ? 20 : 0);
                 case NodeKind.Elite: return hurt ? 5 : 40;
                 default: return 10;
             }

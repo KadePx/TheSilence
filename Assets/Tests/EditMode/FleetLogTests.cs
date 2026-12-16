@@ -12,7 +12,6 @@ namespace Silence.Tests
         static RunState AtFirstBattle(RunContent c, long seed)
         {
             var r = RunRules.NewRun(seed, c);
-            r.Field = true;
             RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
             return r;
         }
@@ -150,7 +149,6 @@ namespace Silence.Tests
             {
                 var r = RunRules.NewRun(1, c, h.Starter ? h.Id : null);
                 if (!h.Starter) continue;
-                r.Field = true;
                 RunRules.Travel(r, c, RunRules.Choices(r)[0].Id);
                 if (r.Phase != RunPhase.Battle) continue;
                 Assert.AreEqual(h.Art, FieldBattle.Build(r, c).Ships.First(s => s.Flagship).Art, h.Id);

@@ -14,23 +14,6 @@ namespace Silence.Core.Battle
         public int Range;
         public int Heat;
 
-        List<Unit> Hits(Battle b, Unit s)
-            => b.LiveUnits(Side.Enemy).Where(e => s.Pos.DistanceTo(e.Pos) <= b.Reach(Range) && b.Board.HasLineOfFire(s.Pos, e.Pos)).ToList();
-
-        public override string Validate(Battle b, PlayContext ctx)
-            => Hits(b, ctx.Source).Count == 0 ? $"no enemy within {Range} hexes" : null;
-
-        public override void Apply(Battle b, PlayContext ctx)
-        {
-            var s = ctx.Source;
-            b.AddHeat(s, Heat);
-            foreach (var e in Hits(b, s))
-            {
-                if (b.Outcome != BattleOutcome.Ongoing) break;
-                b.Emit(EventKind.Attack, s.Id, e.Id, Damage, $"{s.Name} fires the ring at {e.Name}");
-                b.DealDamage(e, Damage + e.MarkBonus + b.WeaponBonusFor(s), s.Pos, new DamageFlags(), s);
-            }
-        }
     }
 
     /// <summary>
@@ -44,33 +27,6 @@ namespace Silence.Core.Battle
         public int Range;
         public int Heat;
 
-        public override string Validate(Battle b, PlayContext ctx)
-        {
-            var s = ctx.Source;
-            var t = ctx.Target;
-            if (t == null || !t.Alive || t.Side != Side.Enemy) return "needs an enemy target";
-            if (s.Pos.DistanceTo(t.Pos) > b.Reach(Range)) return "target is out of range";
-            if (!b.Board.HasLineOfFire(s.Pos, t.Pos)) return "an asteroid blocks the line of fire";
-            return null;
-        }
-
-        public override void Apply(Battle b, PlayContext ctx)
-        {
-            var s = ctx.Source;
-            var t = ctx.Target;
-            b.AddHeat(s, Heat);
-            for (int i = 0; i < Hits && b.Outcome == BattleOutcome.Ongoing; i++)
-            {
-                if (!t.Alive)
-                {
-                    t = b.LiveUnits(Side.Enemy).Where(e => s.Pos.DistanceTo(e.Pos) <= b.Reach(Range) && b.Board.HasLineOfFire(s.Pos, e.Pos))
-                        .OrderBy(e => e.Pos.DistanceTo(s.Pos)).ThenBy(e => e.Id).FirstOrDefault();
-                    if (t == null) break;
-                }
-                b.Emit(EventKind.Attack, s.Id, t.Id, Damage, $"{s.Name} missile at {t.Name}");
-                b.DealDamage(t, Damage + t.MarkBonus, s.Pos, new DamageFlags(), s);
-            }
-        }
     }
 
     /// <summary>Repair hull on every player capital ship (Patch Crews).</summary>
@@ -78,18 +34,6 @@ namespace Silence.Core.Battle
     {
         public int Amount;
 
-        public override string Validate(Battle b, PlayContext ctx)
-            => b.LiveUnits(Side.Player).Any(u => u.IsCapital && u.Hull < u.MaxHull) ? null : "no ship is damaged";
-
-        public override void Apply(Battle b, PlayContext ctx)
-        {
-            foreach (var u in b.LiveUnits(Side.Player).Where(u => u.IsCapital && u.Hull < u.MaxHull).ToList())
-            {
-                int before = u.Hull;
-                u.Hull = Math.Min(u.MaxHull, u.Hull + Amount + b.RepairBonus);
-                b.Emit(EventKind.Repaired, u.Id, -1, u.Hull - before, $"{u.Name} repairs {u.Hull - before} hull ({u.Hull})");
-            }
-        }
     }
 
     /// <summary>The next weapon card this turn hits harder and reaches further (Spotter Data).</summary>
@@ -98,12 +42,6 @@ namespace Silence.Core.Battle
         public int Bonus;
         public int Range;
 
-        public override void Apply(Battle b, PlayContext ctx)
-        {
-            b.SpotterBonus += Bonus;
-            b.SpotterRange += Range;
-            b.Emit(EventKind.Buff, ctx.Source.Id, -1, Bonus, $"Spotter data: next weapon +{Bonus} damage, +{Range} range");
-        }
     }
 
     /// <summary>More command at the start of the next turn (Council Vote).</summary>
@@ -111,11 +49,6 @@ namespace Silence.Core.Battle
     {
         public int Amount;
 
-        public override void Apply(Battle b, PlayContext ctx)
-        {
-            b.NextTurnCommand += Amount;
-            b.Emit(EventKind.Buff, -1, -1, Amount, $"The vote carries: +{Amount} command next turn");
-        }
     }
 
     /// <summary>Your craft fly cover: the next enemy attacks on a ship with a craft beside it hit the craft instead (Combat Patrol).</summary>
@@ -123,13 +56,6 @@ namespace Silence.Core.Battle
     {
         public int Charges;
 
-        public override string Validate(Battle b, PlayContext ctx) => b.PlayerCraftCount() == 0 ? "no craft are out" : null;
-
-        public override void Apply(Battle b, PlayContext ctx)
-        {
-            b.PatrolCharges += Charges;
-            b.Emit(EventKind.Buff, ctx.Source.Id, -1, Charges, $"Combat patrol: the next {Charges} attack{(Charges == 1 ? "" : "s")} on a covered ship hit a craft instead");
-        }
     }
 
     // ================================================================ units
@@ -350,7 +276,7 @@ namespace Silence.Core.Battle
             Effects = new Effect[] { new AttackEffect { Damage = 8, Arcs = Arc.Fore, Range = 3, Heat = 2 } },
         };
 
-        // ---- cards of the field-only modules. On the hex board they are plain guns; FieldBattle gives them their ion and plasma.
+        // ---- cards of the field-only modules: FieldBattle gives them their ion and plasma.
 
         public static readonly CardDef PlasmaProjector = new CardDef
         {
@@ -378,41 +304,5 @@ namespace Silence.Core.Battle
             MassDriver, DeckGuns, PatchJob, CouncilVote, RingShield, RingBarrage, LaunchWing, CombatPatrol, RippleSalvo,
             PatchCrews, CuttingBeam, LongScan, SpotterData, OutriderGuns, OutriderTorpedo, PlasmaProjector, IonCannon, FireSalvo,
         };
-    }
-
-    /// <summary>A stand-alone fight for trying the Concord fleet without starting a run.</summary>
-    public static class ConcordScenarios
-    {
-        /// <summary>The Long Promise's deck as a run starts with it: (card, source) with source 0 = flagship, 1 = escort.</summary>
-        public static readonly (CardDef card, int source)[] Starter =
-        {
-            (ConcordCards.MassDriver, 0), (ConcordCards.MassDriver, 0), (ConcordCards.DeckGuns, 0), (ConcordCards.DeckGuns, 0),
-            (PaperCards.Burn, 0), (PaperCards.HardAbout, 0), (PaperCards.HardAbout, 0), (ConcordCards.PatchJob, 0),
-            (ConcordCards.CouncilVote, 0), (ConcordCards.RingShield, 0), (ConcordCards.LaunchWing, 0), (ConcordCards.CombatPatrol, 0),
-            (ConcordCards.PatchCrews, 0), (ConcordCards.OutriderGuns, 1), (PaperCards.ComeAbout, 1), (PaperCards.SeekerSalvo, 1),
-        };
-
-        /// <summary>
-        /// Lance Patrol: the Long Promise and her Outrider against an Ascendancy lance-cruiser, a Blade and two darts,
-        /// with a rock between the flagships. Units: 1 flagship, 2 escort, 3 cruiser, 4 Blade, 5-6 darts.
-        /// </summary>
-        public static Battle LancePatrol(ulong seed)
-        {
-            var b = new Battle(seed)
-            {
-                Title = "Lance Patrol", CrewName = "Crew", Ordinals = 20, DartsInHangar = 4,
-                DartSpec = ConcordUnits.WingGunship, GunshipSpec = ConcordUnits.EnemyDart,
-            };
-            b.Board.Set(4, 3, Terrain.Asteroid);
-            b.Board.Set(5, 5, Terrain.Debris);
-            var flag = b.AddUnit(ConcordUnits.LongPromise, Side.Player, 2, 2, HexDirection.E, 1, flagship: true);
-            var escort = b.AddUnit(ConcordUnits.Outrider, Side.Player, 2, 4, HexDirection.E, 1);
-            b.AddUnit(ConcordUnits.EnemyCruiser, Side.Enemy, 6, 2, HexDirection.W, 2);
-            b.AddUnit(ConcordUnits.EnemyBlade, Side.Enemy, 6, 4, HexDirection.W, 2);
-            b.AddUnit(ConcordUnits.EnemyDart, Side.Enemy, 7, 1, HexDirection.W, 0);
-            b.AddUnit(ConcordUnits.EnemyDart, Side.Enemy, 7, 5, HexDirection.W, 0);
-            foreach (var (card, source) in Starter) b.AddCard(card, source == 1 ? escort.Id : flag.Id);
-            return b;
-        }
     }
 }

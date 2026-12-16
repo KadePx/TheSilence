@@ -48,7 +48,6 @@ namespace Silence.Tests
         {
             var c = ContentLoader.Load(ContentLoader.Ascendancy);
             var r = RunRules.NewRun(1, c);
-            r.Field = true;
             var b = Duel(out var flag, out var enemy);
             flag.Slot = RunRules.FlagshipIndex;
             flag.Hull = flag.MaxHull = r.Flagship.MaxHull;

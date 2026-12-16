@@ -1,12 +1,11 @@
-// Field vs hex bot runs (the gridless pivot): win rates, where runs end, battle length. Writes Temp/fieldsim-out.txt.
-// Optional overrides in Temp/fieldsim.txt: "ascDmg ascHull seeds [field] [conDmg conHull]" (percents, seed count; "field" skips hex).
+// Field bot runs: win rates, where runs end, battle length. Writes Temp/fieldsim-out.txt.
+// Optional overrides in Temp/fieldsim.txt: "ascDmg ascHull seeds [field] [conDmg conHull]" (percents, seed count; the fourth word is kept for old files and ignored).
 using System.Linq;
 using Silence.Core.Run;
 using Silence.Data;
 var args = System.IO.File.Exists("Temp/fieldsim.txt") ? System.IO.File.ReadAllText("Temp/fieldsim.txt").Trim().Split(' ') : new string[0];
 int seeds = args.Length > 2 ? int.Parse(args[2]) : 40;
 var sb = new System.Text.StringBuilder();
-foreach (bool field in (args.Length > 3 && args[3] == "field") ? new[] { true } : new[] { false, true })
 foreach (var fac in ContentLoader.Factions)
 {
     var c = ContentLoader.Load(fac, true);
@@ -17,13 +16,13 @@ foreach (var fac in ContentLoader.Factions)
     var where = new System.Collections.Generic.Dictionary<string, int>();
     for (long seed = 1; seed <= seeds; seed++)
     {
-        var r = RunBot.Play(seed, c, 500, field);
+        var r = RunBot.Play(seed, c, 500);
         if (r.Result == RunResult.Victory) won++; else if (r.Result == RunResult.Defeat) lost++; else outpaced++;
         if (r.Sector > 1) sector2++;
         battles += r.BattleNumber; turns += r.TurnsFought;
         if (r.Result != RunResult.Victory) { string k = r.Journal.LastOrDefault(j => j.Contains(":"))?.Split(':')[0] ?? "?"; where[k] = where.TryGetValue(k, out int n) ? n + 1 : 1; }
     }
-    sb.AppendLine($"{(field ? "FIELD" : "hex  ")} {fac,-10} won {won}/{seeds} lost {lost} outpaced {outpaced} reached sector 2 {sector2}; {turns / (double)System.Math.Max(1, battles):0.0} turns a battle; lost at: {string.Join(", ", where.OrderByDescending(x => x.Value).Take(4).Select(x => x.Key + " " + x.Value))}");
+    sb.AppendLine($"FIELD {fac,-10} won {won}/{seeds} lost {lost} outpaced {outpaced} reached sector 2 {sector2}; {turns / (double)System.Math.Max(1, battles):0.0} turns a battle; lost at: {string.Join(", ", where.OrderByDescending(x => x.Value).Take(4).Select(x => x.Key + " " + x.Value))}");
 }
 System.IO.File.WriteAllText("Temp/fieldsim-out.txt", sb.ToString());
 return sb.ToString();

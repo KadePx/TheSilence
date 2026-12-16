@@ -159,7 +159,6 @@ namespace Silence.Tests
             Assert.AreEqual("cranes_tally", c.Relic(enc.Trophy).Perk);
 
             var r = RunRules.NewRun(4, c);
-            r.Field = true;
             r.Sector = 2;
             r.PendingEncounter = "gallows_reach";
             r.Phase = RunPhase.Battle;
