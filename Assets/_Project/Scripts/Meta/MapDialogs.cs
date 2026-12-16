@@ -177,7 +177,12 @@ namespace Silence.Meta
                     // the ship that gains it, beside the icon
                     if (p.Kind != "ship" && impact.Ship >= 0) ShipWindow(b.transform, run.Ships[impact.Ship], pw - 114, 36, 96, 72);
                     if (p.Kind == "module" && impact.ShipName != "") where = $"{impact.ShipName}: {where}";
-                    Ui.Heading(b.transform, title, 16, 18, 112 + drop, pw - 36, 40).raycastTarget = false;
+                    // a long name wraps: the box grows to fit it and everything under it moves down
+                    var head = Ui.Heading(b.transform, title, 16, 18, 112 + drop, pw - 36, 40, TextAlignmentOptions.TopLeft);
+                    head.raycastTarget = false;
+                    float headH = Mathf.Max(40, Mathf.Ceil(head.GetPreferredValues(head.text, pw - 36, 0).y));
+                    head.rectTransform.sizeDelta = new Vector2(head.rectTransform.sizeDelta.x, headH);
+                    drop += headH - 40;
                     Ui.Label(b.transform, where.ToUpperInvariant(), Skin.Stencil, 12, Skin.Dim, 18, 158 + drop, pw - 36, 30, TextAlignmentOptions.TopLeft).raycastTarget = false;
                     float ty = 196 + drop, bottom = 372;
                     ty = ImpactRows(b.transform, impact, 18, ty, pw - 36, bottom);
