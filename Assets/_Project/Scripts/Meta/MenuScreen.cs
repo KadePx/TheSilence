@@ -41,42 +41,47 @@ namespace Silence.Meta
             Ui.Stamp(root, "It was broadcast to everyone at once", 24, 0, 300, Ui.RefW, 28, TextAlignmentOptions.Center, Skin.Brass);
 
             Music.Play("music_menu");
-            // No box: the gate in the key art has the middle of the screen. The two ways into a run are large, bottom
-            // left, with the one the player most likely wants filled; the rest is a row of small buttons under them.
-            const float mx = 120f;
-            float y = 716;
-            var cont = Ui.Btn(root, "Continue run", mx, y, 380, 64, OnContinue, 34);
+            // No box: the gate in the key art has the middle of the screen. Everything is one column bottom left, one
+            // width: the two ways into a run large (the one the player most likely wants filled), the seed under New run,
+            // which is what it changes, then the rest as a two-by-two block of equal buttons.
+            const float mx = 120f, cw = 460f, gap = 10f;
+            float y = 690;
+            var cont = Ui.Btn(root, "Continue run", mx, y, cw, 64, OnContinue, 34);
             cont.interactable = Game.HasSave;
-            y += 76;
-            var fresh = Ui.Btn(root, "New run", mx, y, 380, 64, OnNewRun, 34);
+            y += 64 + gap;
+            var fresh = Ui.Btn(root, "New run", mx, y, cw, 64, OnNewRun, 34);
             Ui.Primary(Game.HasSave ? cont : fresh);
-            y += 84;
-            float lx = mx;
-            foreach (var (label, act) in new (string, System.Action)[]
-            {
-                ("Practice battle", () => { BattleLauncher.Clear(); SceneManager.LoadScene(Game.BattleScene); }),
-                ("Fleet log", ShowFleetLog), ("Settings", ShowSettings), ("Quit", Quit),
-            })
-            {
-                float bw = 44 + label.Length * 19;
-                Ui.Btn(root, label, lx, y, bw, 44, act, 16);
-                lx += bw + 12;
-            }
-            message = Ui.Body(root, "", 16, mx, y + 52, 700, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
+            y += 64 + 12;
 
-            // the seed sits beside New run, which is what it changes; the details are on hover
-            var seedRow = Ui.Box(root, "Seed", mx + 400, 792 + 15, 400, 34);
-            Ui.Stamp(seedRow, "Seed", 12, 0, 10, 60, 14, TextAlignmentOptions.Left, Skin.Faint);
-            seedWell = Ui.Well(seedRow, "SeedWell", 60, 0, 190, 34);
+            // the details of the seed are on hover
+            var seedRow = Ui.Box(root, "Seed", mx, y, cw, 34);
+            Ui.Stamp(seedRow, "Seed", 12, 8, 10, 60, 14, TextAlignmentOptions.Left, Skin.Dim);
+            y += 34 + 18;
+
+            float bw = (cw - gap) / 2f;
+            var rest = new (string label, System.Action act, string tip)[]
+            {
+                ("Practice", () => { BattleLauncher.Clear(); SceneManager.LoadScene(Game.BattleScene); },
+                    "A practice battle on its own. It does not touch your run."),
+                ("Fleet log", ShowFleetLog, "Every ship you have met, by faction."),
+                ("Settings", ShowSettings, null), ("Quit", Quit, null),
+            };
+            for (int i = 0; i < rest.Length; i++)
+            {
+                var b = Ui.Btn(root, rest[i].label, mx + (i % 2) * (bw + gap), y + (i / 2) * (44 + gap), bw, 44, rest[i].act, 16);
+                if (rest[i].tip != null) Tip.On(b.targetGraphic, rest[i].label, rest[i].tip);
+            }
+            y += 2 * 44 + gap + 12;
+            message = Ui.Body(root, "", 16, mx, y, 760, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
+
+            seedWell = Ui.Well(seedRow, "SeedWell", 70, 0, cw - 70 - 110, 34);
             seedWell.raycastTarget = true;
             seedBase = seedWell.color;
             var relay = seedWell.gameObject.AddComponent<PointerRelay>();
             relay.Click = _ => { seedFocused = true; ShowSeed(); };
             Tip.On(seedWell, "Seed", "The same seed gives the same map, fights and rewards. Click to type one.");
-            seedText = Ui.Number(seedRow, "", 24, 72, 4, 170, 28, TextAlignmentOptions.Left, Skin.Dim);
-            Ui.Btn(seedRow, "New", 260, 0, 90, 34, () => { seed = Game.RandomSeed().ToString(); ShowSeed(); }, 12); // a small key takes the small size
-
-            // The hex board is gone from the game; the grid-final tag is the game as it was on the grid.
+            seedText = Ui.Number(seedRow, "", 24, 82, 4, cw - 70 - 110 - 24, 28, TextAlignmentOptions.Left, Skin.Dim);
+            Ui.Btn(seedRow, "New seed", cw - 100, 0, 100, 34, () => { seed = Game.RandomSeed().ToString(); ShowSeed(); }, 12); // a small key takes the small size
 
             Ui.Stamp(root, "Alpha build - milestone M3", 12, 20, Ui.RefH - 30, 600, 18, TextAlignmentOptions.Left, Skin.Faint);
             seed = Game.RandomSeed().ToString();
