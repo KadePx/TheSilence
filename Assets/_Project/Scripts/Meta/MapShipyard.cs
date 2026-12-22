@@ -13,7 +13,7 @@ namespace Silence.Meta
 {
     /// <summary>
     /// The shipyard: what is for sale in three tabs on the left (Items, Ships, Services) and the fleet once on the
-    /// right, each ship with its hull and a slot per hardpoint. Every weapon or system for sale says which ships can
+    /// right, each ship in its berth with its hull and a slot per hardpoint (MapYardDock.cs). Every weapon or system for sale says which ships can
     /// take it; hovering a row lights the hardpoints it would go on. Every answer comes from Core
     /// (<see cref="Fleet.Places"/>, <see cref="RunRules.CheckBuyPick"/>, <see cref="RunRules.UpgradeStep"/>, <see cref="RunRules.HullStats"/>).
     /// </summary>
@@ -23,7 +23,7 @@ namespace Silence.Meta
 
         YardTab yardTab = YardTab.Items;
 
-        const float YardW = 1760, YardH = 960, YardListX = 40, YardListW = 1080, YardListTop = 200, YardListBottom = 920, YardFleetX = 1160, YardFleetW = 560;
+        const float YardW = 1840, YardH = 960, YardListX = 40, YardListW = 1080, YardListTop = 200, YardListBottom = 920, YardFleetX = 1160, YardFleetRoom = 768, YardFleetW = 640;
         /// <summary>The stat columns on the Ships tab, from the row's left edge: hull, speed, actions, shields.</summary>
         static readonly float[] YardStatX = { 420, 500, 580, 660 };
         const float YardStatW = 76;
@@ -36,21 +36,58 @@ namespace Silence.Meta
         void ShowYardShips() { yardTab = YardTab.Ships; ShowShipyard(); }
         void ShowYardServices() { yardTab = YardTab.Services; ShowShipyard(); }
 
+        // Keep the speaker on the open channel after arrival. No input or delay.
+        void YardComms(RectTransform d)
+        {
+            string line = YardLine(out _);
+            if (string.IsNullOrEmpty(line)) return;
+            var f = content.Faction;
+            float x = run.Faction == ContentLoader.Chorus ? 424 : 270;
+            float width = YardListX + YardListW - x;
+            var panel = Ui.Fill(d, "Yard comms", x, 28, width, 69, new Color(0.018f, 0.031f, 0.055f, 0.75f));
+            Ui.Fill(panel.transform, "Link", 0, 0, 3, 69, Ui.Tone);
+            var face = string.IsNullOrEmpty(f.YardPortrait) ? null : ArtLibrary.Instance.Sprite(f.YardPortrait);
+            if (face != null)
+                Ui.Img(panel.transform, "Keeper", face, 7, 2, 64, 64);
+            else
+            {
+                var signal = ShapeGraphic.Create(panel.transform, "Signal");
+                Ui.Place(signal.rectTransform, 0, 0, 75, 68);
+                for (int i = 0; i < 16; i++)
+                {
+                    float h = Mathf.Round(3 + Mathf.Abs(22 * Mathf.Sin(i * 0.54f) * Mathf.Sin(i * 0.22f)));
+                    signal.Rect(9 + 4 * i, 34 - h, 2, 2 * h, Ui.Tone);
+                }
+            }
+            Ui.Stamp(panel.transform, f.YardKeeper, 12, 82, 5, width - 96, 17, TextAlignmentOptions.Left, Ui.Tone);
+            var quote = Ui.Label(panel.transform, GreetingText(line), Skin.Body, 32, Skin.Text, 82, 23, width - 96, 40, TextAlignmentOptions.Left);
+            if (quote.preferredWidth > width - 96) quote.fontSize = Skin.Snap(Skin.Body, 16);
+        }
+
         void ShowShipyard()
         {
             var cfg = content.Config;
             var shop = run.Shop;
-            var d = OpenDialog(YardW, YardH, 0.6f, "shipyard_bg");
+            YardShelf();
+            var d = yardPane = OpenDialog(YardW, YardH, 0.6f, content.Faction.YardArt);
+            YardView.Behind(d, content.Faction.YardArt, Ui.Look == "cho");
             Ui.PopHeader(d, "", content.Faction.YardTitle, closable: true);
             Ui.PopClose(d, content.Faction.LeaveYard, LeaveShipyard);
             // scrap is what everything here costs: big enough to read at a glance
             var coin = Ui.Art(d, ScrapIcon, YardFleetX, 30, 1f);
             Tip.On(coin, Cap(Scrap), $"What everything in the yard costs. You have {run.Scrap}.");
-            Ui.Number(d, run.Scrap.ToString(), 32, YardFleetX + 60, 40, 300, 34, TextAlignmentOptions.Left, Skin.BrassLight);
+            yardScrap = Ui.Number(d, run.Scrap.ToString(), 32, YardFleetX + 60, 40, 300, 34, TextAlignmentOptions.Left, Skin.BrassLight);
 
-            string dock = $"Each purchase keeps you in dock: the rivals gain {cfg.ShipyardDelayPerPurchase / 10f:0.0} node. Bought here: {shop.Purchases}.";
-            if (!string.IsNullOrEmpty(notice)) Ui.Body(d, $"<color=#f0a040>{notice}</color>", 16, YardListX, 100, YardListW, 20);
-            else Ui.Body(d, dock, 16, YardListX, 100, YardListW, 20, TextAlignmentOptions.TopLeft, Skin.Dim);
+            int due = RunRules.YardDelay(run, content), next = RunRules.YardDelay(run, content, 1);
+            string cost = $"Dock time +{due / 10f:0.0}   /   Rivals gain {cfg.ShipyardDelayPerPurchase / 10f:0.0} node per timed purchase";
+            string rival = content.Faction.RivalName;
+            if (RunRules.LanesMined(run, content, next))
+                cost += RunRules.LanesMined(run, content, due) ? $"   /   {rival} mines on normal lanes" : $"   /   Next +{cfg.ShipyardDelayPerPurchase / 10f:0.0} triggers {rival} mines";
+            else if (run.ConcordProgress + due < run.PlayerProgress && run.ConcordProgress + next >= run.PlayerProgress)
+                cost += $"   /   Next +{cfg.ShipyardDelayPerPurchase / 10f:0.0} lets the {rival} catch up";
+            Ui.Body(d, cost, 16, YardListX, 98, YardListW, 24, TextAlignmentOptions.Left, Skin.BrassLight);
+            if (!string.IsNullOrEmpty(notice)) Ui.Body(d, notice, 16, YardListX + 706, 132, 394, 56, TextAlignmentOptions.Left, Skin.Warn);
+            else YardComms(d);
 
             int items = shop.Picks.Count(p => p.Kind == "card") + shop.Modules.Count;
             int ships = shop.Picks.Count(p => p.Kind == "ship");
@@ -72,127 +109,14 @@ namespace Silence.Meta
             Ui.Tab(d, label, YardListX + at * 232, 136, 220, 48, yardTab == tab, () => { yardTab = tab; GlowOff(); ShowShipyard(); });
         }
 
-        // ---------------------------------------------------------------- the fleet, once, on the right
-
-        void YardFleet(RectTransform d)
-        {
-            slotGlow.Clear();
-            shipGlow.Clear();
-            Ui.Stamp(d, $"Your fleet - {RunRules.LiveShips(run)} of {RunRules.FleetCap(run, content)} ships", 12, YardFleetX, 144, YardFleetW, 18, TextAlignmentOptions.Left, Skin.Brass);
-            // a slot shows its size over what is fitted; with many ships the slots lose the strip above the picture
-            bool tall = run.Ships.Count <= 5;
-            float y = 168;
-            for (int s = 0; s < run.Ships.Count; s++)
-            {
-                var ship = run.Ships[s];
-                if (!ship.Alive)
-                {
-                    var lost = Ui.Well(d, "Well lost " + ship.Name, YardFleetX, y, YardFleetW, 44);
-                    Ui.Label(lost.transform, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Dim, 14, 14, 300, 18);
-                    Ui.Stamp(lost.transform, "Lost", 12, YardFleetW - 114, 14, 100, 18, TextAlignmentOptions.Right, Skin.Bad);
-                    y += 50;
-                    continue;
-                }
-                var hull = Fleet.HullOf(content, ship);
-                float slotH = tall ? (Ui.KitOn ? 92 : 86) : 64, h = 44 + slotH + 12; // room for the size letter under a drawn socket's frame
-                var well = Ui.Well(d, "Well ship " + ship.Name, YardFleetX, y, YardFleetW, h);
-                var t = well.transform;
-                Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 14, 14, 250, 18);
-                float frac = ship.MaxHull > 0 ? Mathf.Clamp01(ship.Hull / (float)ship.MaxHull) : 0f;
-                Ui.Bar(t, "Hull", 280, 14, 180, 16, frac, frac > 0.34f ? Skin.Good : Skin.Bad);
-                Ui.Number(t, $"{ship.Hull}/{ship.MaxHull}", 12, 470, 16, 76, 16, TextAlignmentOptions.Left, Skin.Good);
-                var stats = RunRules.ShipStats(run, content, s);
-                Tip.On(well, ship.Name, $"{(s == RunRules.FlagshipIndex ? "Flagship. " : "")}{hull.Class} - {hull.Name}. Hull {ship.Hull} of {ship.MaxHull}, speed {stats.speed}, {stats.actions} actions a turn, {stats.shields} shields.");
-                shipGlow[s] = YardGlow(t, YardFleetW, h);
-                for (int k = 0; k < hull.Hardpoints.Count; k++) YardSlot(t, s, k, hull.Hardpoints[k], 14 + k * 70, 44, slotH, tall);
-                y += h + 6;
-            }
-        }
-
-        void YardSlot(Transform parent, int s, int k, string size, float x, float y, float h, bool tall)
-        {
-            var ship = run.Ships[s];
-            int id = k < ship.Fit.Count ? ship.Fit[k] : -1;
-            var item = id >= 0 ? Fleet.Item(run, id) : null;
-            var slot = Ui.Well(parent, "Well slot", x, y, 64, h);
-            var a = item != null ? Fleet.Ability(item) : null;
-            if (a != null)
-            {
-                var icon = Ui.Art(slot.transform, Skin.CardArt(a.Art), 0, h - 64);
-                if (!icon.enabled) Ui.Fill(slot.transform, "Icon", 4, h - 60, 56, 56, Skin.Steel);
-            }
-            else if (!Ui.GlassMode) slot.color = new Color(0.6f, 0.6f, 0.6f, 1f);
-            // the size: a strip above the picture, or over its corner when the slots are short
-            if (tall) Ui.Label(slot.transform, size, Skin.Heading, 16, a != null ? Skin.BrassLight : Skin.Dim, 8, Ui.KitOn ? 11 : 4, 48, 18, TextAlignmentOptions.Center);
-            else Ui.Label(slot.transform, size, Skin.Heading, 16, Skin.BrassLight, 8, 4, 24, 18);
-            string socket = size == Fleet.System ? "system hardpoint" : $"{Fleet.SizeName(size).ToLowerInvariant()} weapon hardpoint";
-            if (a != null) Tip.On(slot, $"{a.Name} - {Fleet.Mark(item)}", $"On a {socket} of {ship.Name}.\n\n{a.Text}");
-            else Tip.On(slot, $"Empty {socket}", $"{ship.Name} has nothing here. {SizeTakes(size)}");
-            slotGlow[(s, k)] = YardGlow(slot.transform, 64, h);
-        }
-
-        static string SizeTakes(string size) => size == Fleet.System ? "Takes a system: shields, a radiator, repairs, flak."
-            : size == Fleet.Large ? "Takes a weapon of any size." : size == Fleet.Medium ? "Takes a small or medium weapon." : "Takes a small weapon.";
-
-        /// <summary>A lit frame over a slot or ship, off until something for sale is hovered.</summary>
-        static Image YardGlow(Transform parent, float w, float h)
-        {
-            var g = Ui.Img(parent, "Glow", Skin.Select, 0, 0, w, h, Skin.Cyan, true);
-            g.raycastTarget = false;
-            g.gameObject.SetActive(false);
-            return g;
-        }
-
-        void GlowOff()
-        {
-            foreach (var g in slotGlow.Values) if (g != null) g.gameObject.SetActive(false);
-            foreach (var g in shipGlow.Values) if (g != null) g.gameObject.SetActive(false);
-        }
-
-        static void Light(Image g, Color c)
-        {
-            if (g == null) return;
-            g.color = c;
-            g.gameObject.SetActive(true);
-        }
-
-        /// <summary>Light the hardpoints a weapon or system would go on: free ones in cyan, taken ones it would swap out in orange.</summary>
-        void GlowItem(string card)
-        {
-            GlowOff();
-            string size = Fleet.SizeOf(card);
-            for (int s = 0; s < run.Ships.Count; s++)
-            {
-                var room = Fleet.RoomFor(run, content, s, size);
-                if (room == Fleet.Room.None) continue;
-                foreach (int k in Fleet.SocketsFor(run, content, s, size))
-                {
-                    bool free = k >= run.Ships[s].Fit.Count || run.Ships[s].Fit[k] < 0;
-                    if (room == Fleet.Room.Free && !free) continue;
-                    if (slotGlow.TryGetValue((s, k), out var g)) Light(g, free ? Skin.Cyan : Skin.Warn);
-                }
-            }
-        }
-
-        void GlowShip(int ship, Color c)
-        {
-            GlowOff();
-            if (shipGlow.TryGetValue(ship, out var g)) Light(g, c);
-        }
-
-        void GlowSlot(int ship, int socket, Color c)
-        {
-            GlowOff();
-            if (slotGlow.TryGetValue((ship, socket), out var g)) Light(g, c);
-        }
-
         // ---------------------------------------------------------------- one row for anything on offer
 
         /// <summary>
         /// A row: picture, title, a line under it, the price in scrap and the button. <paramref name="blocked"/> is why it
         /// can't be bought (null: it can), shown on the button. Hovering the row runs <paramref name="hover"/>.
+        /// <paramref name="key"/> is what the row sells: a purchase plays from it.
         /// </summary>
-        Image YardRow(Transform parent, float x, float y, float w, float h, Sprite icon, string title, string line, Color lineColor,
+        Image YardRow(Transform parent, object key, float x, float y, float w, float h, Sprite icon, string title, string line, Color lineColor,
             int price, string blocked, string verb, Action buy, Action hover, Func<string> tip, float textRoom = 0, float textAt = 0)
         {
             var row = Ui.Img(parent, "Offer " + title, Skin.Slot, x, y, w, h, Color.white, true);
@@ -224,7 +148,7 @@ namespace Silence.Meta
                 Ui.Number(t, price.ToString(), 32, numX, Mathf.Round((h - 36) / 2f), numW, 36, TextAlignmentOptions.Right,
                     blocked == null ? Skin.BrassLight : run.Scrap < price ? Skin.Bad : Skin.Faint);
             }
-            var b = Ui.Btn(t, verb, btnX, Mathf.Round((h - 48) / 2f), btnW, 48, buy, 16);
+            var b = Ui.Btn(t, verb, btnX, Mathf.Round((h - 48) / 2f), btnW, 48, buy, 16, ButtonSound.Outcome);
             b.interactable = blocked == null;
             // what cannot be bought goes dim as a whole row, not only its button
             if (blocked != null) row.color = new Color(row.color.r, row.color.g, row.color.b, row.color.a * 0.45f);
@@ -234,6 +158,7 @@ namespace Silence.Meta
             var relay = row.gameObject.AddComponent<PointerRelay>();
             relay.Enter = hover ?? GlowOff;
             relay.Exit = GlowOff;
+            yardRows[key] = row.rectTransform;
             return row;
         }
 
@@ -244,11 +169,17 @@ namespace Silence.Meta
             var cfg = content.Config;
             var shop = run.Shop;
             float y = YardListTop;
-            for (int i = 0; i < shop.Picks.Count; i++)
+            foreach (var p in yardShelf)
             {
-                var p = shop.Picks[i];
                 if (p.Kind != "card") continue;
-                int index = i;
+                if (yardSold.ContainsKey(p))
+                {
+                    SoldRow(d, p, YardListX, y, YardListW, 100);
+                    y += 108;
+                    continue;
+                }
+                int index = shop.Picks.IndexOf(p);
+                if (index < 0) continue;
                 var (title, _, text) = RunRules.Describe(run, content, p);
                 string size = Fleet.SizeOf(p.Id);
                 string line = size == null ? "Fleet order - any ship can call on it"
@@ -256,7 +187,7 @@ namespace Silence.Meta
                     : size == Fleet.Large ? "Large weapon - goes on a large hardpoint"
                     : $"{Fleet.SizeName(size)} weapon - goes on a {Fleet.SizeName(size).ToLowerInvariant()} hardpoint or larger";
                 string blocked = RunRules.CheckBuyPick(run, content, index);
-                var row = YardRow(d, YardListX, y, YardListW, 100, PickIcon(p), title, line, Skin.Dim, shop.PickPrices[i], blocked, "Buy",
+                var row = YardRow(d, p, YardListX, y, YardListW, 100, PickIcon(p), title, line, Skin.Dim, shop.PickPrices[index], blocked, "Buy",
                     () => BuyItem(index), size != null ? () => GlowItem(p.Id) : (Action)null, () => text + "\n\n" + Gloss.Legend(text));
                 if (size != null)
                 {
@@ -273,7 +204,8 @@ namespace Silence.Meta
                     12, YardListX, y + 4, YardListW, 18, TextAlignmentOptions.Left, Skin.Brass);
                 y += 28;
             }
-            foreach (string id in shop.Modules.ToList())
+            // by slot, so a refit leaves the module it took out in the same place on the list
+            foreach (string id in shop.Modules.OrderBy(m => cfg.Slots.IndexOf(content.Module(m).Slot)).ToList())
             {
                 if (y + 100 > YardListBottom) break;
                 var m = content.Module(id);
@@ -287,8 +219,13 @@ namespace Silence.Meta
                 if (loses == "") loses = "nothing";
                 string blocked = RunRules.CheckFitModule(run, content, id);
                 string line = $"{m.Slot} refit on {run.Flagship.Name}, in place of {(old != null ? old.Name : "nothing")}";
-                var row = YardRow(d, YardListX, y, YardListW, 100, PickIcon(new RewardPick { Kind = "module", Id = id }), m.Name, line, Skin.Dim, cfg.ModuleCost, blocked, "Fit",
-                    () => Shop(() => RunRules.FitModule(run, content, id)), () => GlowShip(RunRules.FlagshipIndex, Skin.BrassLight),
+                string berthKey = "module " + m.Slot;
+                var row = YardRow(d, berthKey, YardListX, y, YardListW, 100, PickIcon(new RewardPick { Kind = "module", Id = id }), m.Name, line, Skin.Dim, cfg.ModuleCost, blocked, "Fit",
+                    () =>
+                    {
+                        Purchase(berthKey, () => RunRules.FitModule(run, content, id));
+                        GuardInput(); // the old module is now for sale under the same button: a double click must not buy it back
+                    }, () => GlowShip(RunRules.FlagshipIndex, Skin.BrassLight),
                     () => $"{m.Text}\n\nAdds: {adds}.\nLoses: {loses}.");
                 var change = Ui.Body(row.transform, $"<color=#8cc47a>Adds</color> {adds}    <color=#d9573f>Loses</color> {loses}", 16, 92, 62, 620, 22);
                 change.textWrappingMode = TextWrappingModes.NoWrap;
@@ -334,18 +271,32 @@ namespace Silence.Meta
                 if (places.Count == 1 && places[0].replaces < 0)
                 {
                     var only = places[0];
-                    GlowOff();
-                    Shop(() => RunRules.BuyPick(run, content, index, only.ship, only.socket));
+                    Purchase(p, () => RunRules.BuyPick(run, content, index, only.ship, only.socket), () => SoldItem(p));
                     return;
                 }
                 if (places.Count > 0)
                 {
+                    Sfx.Play("sfx_click");
                     ShowYardPlaces(index);
                     return;
                 }
             }
-            GlowOff();
-            Shop(() => RunRules.BuyPick(run, content, index));
+            Purchase(p, () => RunRules.BuyPick(run, content, index), () => SoldItem(p));
+        }
+
+        /// <summary>What is left on the shelf of something bought: its name and where it went.</summary>
+        Sold SoldItem(RewardPick p)
+        {
+            var (title, _, _) = RunRules.Describe(run, content, p);
+            string line = "The whole fleet can call on it";
+            if (Fleet.IsItem(p.Id))
+            {
+                // the newest one: the fleet may already have had another
+                var item = run.Hold.Where(i => i.Card == p.Id).OrderBy(i => i.Id).LastOrDefault();
+                int ship = item == null ? -1 : Fleet.Where(run, item.Id).ship;
+                line = ship >= 0 ? "Fitted to " + run.Ships[ship].Name : "In the hold";
+            }
+            return new Sold { Title = title, Line = line, Icon = PickIcon(p), Word = content.Faction.YardSold, Ink = Skin.BrassLight };
         }
 
         /// <summary>Which ship takes it: a row per ship with a free hardpoint for it, or per hardpoint it would swap out.</summary>
@@ -369,7 +320,7 @@ namespace Silence.Meta
                     : $"Replaces {Fleet.Ability(old).Name} {Fleet.Mark(old)}, which goes to the hold";
                 var line = Ui.Body(row.transform, what, 16, 60, 40, 600, 22, TextAlignmentOptions.TopLeft, old == null ? Skin.Cyan : Skin.Warn);
                 line.textWrappingMode = TextWrappingModes.NoWrap;
-                Ui.Btn(row.transform, "Fit here", 880 - 16 - 180, 12, 180, 48, () => Shop(() => RunRules.BuyPick(run, content, index, at.ship, at.socket)), 16);
+                Ui.Btn(row.transform, "Fit here", 880 - 16 - 180, 12, 180, 48, () => Purchase(p, () => RunRules.BuyPick(run, content, index, at.ship, at.socket), () => SoldItem(p)), 16, ButtonSound.Outcome);
                 y += 80;
             }
             Ui.PopFooter(d, y);
@@ -387,18 +338,26 @@ namespace Silence.Meta
             StatHeads(d, y + 4);
             y += 30;
             bool any = false;
-            for (int i = 0; i < shop.Picks.Count; i++)
+            foreach (var p in yardShelf)
             {
-                var p = shop.Picks[i];
                 if (p.Kind != "ship") continue;
                 any = true;
-                int index = i;
+                if (yardSold.ContainsKey(p))
+                {
+                    SoldRow(d, p, YardListX, y, YardListW, 112);
+                    y += 120;
+                    continue;
+                }
+                int index = shop.Picks.IndexOf(p);
+                if (index < 0) continue;
                 var hull = content.Hulls.Find(h => h.Id == p.Id);
                 if (hull == null) continue;
                 var (_, _, text) = RunRules.Describe(run, content, p);
                 string blocked = RunRules.CheckBuyPick(run, content, index);
-                var row = YardRow(d, YardListX, y, YardListW, 112, null, hull.Name, hull.Class, Skin.Dim, shop.PickPrices[i], blocked, "Buy",
-                    () => { GlowOff(); Shop(() => RunRules.BuyPick(run, content, index)); }, null, () => text, YardStatX[0] - 108, 92);
+                var row = YardRow(d, p, YardListX, y, YardListW, 112, null, hull.Name, hull.Class, Skin.Dim, shop.PickPrices[index], blocked, "Buy",
+                    () => Purchase(p, () => RunRules.BuyPick(run, content, index),
+                        () => new Sold { Title = hull.Name, Line = "Joined the fleet", Icon = PickIcon(p), Word = content.Faction.YardSold, Ink = Skin.BrassLight }),
+                    blocked == null ? () => GlowShip(FreeBerth, Skin.Cyan) : (Action)null, () => text, YardStatX[0] - 108, 92);
                 // the ship, seen through a window the size of an icon
                 var icon = PickIcon(p);
                 if (icon != null)
@@ -474,18 +433,29 @@ namespace Silence.Meta
             Ui.Stamp(d, "Repairs", 12, lx, y + 4, colW, 18, TextAlignmentOptions.Left, Skin.Brass);
             y += 28;
             bool anyRepair = false;
+            var hullIcon = ArtLibrary.Instance.Sprite("res_hull");
             int per = Mathf.Max(1, RunRules.RepairCostPerHull(run, content)); // a relic can make it cheaper
             for (int i = 0; i < run.Ships.Count; i++)
             {
                 var ship = run.Ships[i];
                 int index = i;
+                string mend = "repair " + i, rebuild = "rebuild " + i;
+                object done = !ship.Alive ? null : yardSold.ContainsKey(rebuild) ? rebuild : yardSold.ContainsKey(mend) ? mend : null;
+                if (done != null)
+                {
+                    anyRepair = true;
+                    SoldRow(d, done, lx, y, colW, rowH);
+                    y += pitch;
+                    continue;
+                }
                 if (!ship.Alive)
                 {
                     // the escort can be rebuilt; a ship that joined later is gone for good
                     if (i != RunRules.EscortIndex) continue;
                     anyRepair = true;
-                    YardRow(d, lx, y, colW, rowH, null, $"Rebuild {ship.Name}", "A new escort from the yard", Skin.Dim, cfg.RebuildEscortCost,
-                        run.Scrap < cfg.RebuildEscortCost ? $"needs {cfg.RebuildEscortCost} {Scrap}" : null, "Buy", () => Shop(() => RunRules.RebuildEscort(run, content)), GlowOff, null);
+                    YardRow(d, rebuild, lx, y, colW, rowH, hullIcon, $"Rebuild {ship.Name}", "A new escort from the yard", Skin.Dim, cfg.RebuildEscortCost,
+                        run.Scrap < cfg.RebuildEscortCost ? $"needs {cfg.RebuildEscortCost} {Scrap}" : null, "Buy", () => Purchase(rebuild, () => RunRules.RebuildEscort(run, content),
+                            () => new Sold { Title = ship.Name, Line = "Back in the line", Icon = hullIcon, Word = content.Faction.YardSold, Ink = Skin.BrassLight }), GlowOff, null);
                     y += pitch;
                     continue;
                 }
@@ -494,8 +464,8 @@ namespace Silence.Meta
                 anyRepair = true;
                 int points = Mathf.Min(missing, run.Scrap / per);
                 string line = points <= 0 || points < missing ? $"Hull {ship.Hull} to {ship.Hull + points} of {ship.MaxHull}" : $"Hull {ship.Hull} to {ship.MaxHull}";
-                YardRow(d, lx, y, colW, rowH, null, $"Repair {ship.Name}", line, Skin.Good, Mathf.Max(per, points * per),
-                    points <= 0 ? $"needs {per} {Scrap} a hull point" : null, "Repair", () => Shop(() => RunRules.Repair(run, content, index)),
+                YardRow(d, mend, lx, y, colW, rowH, hullIcon, $"Repair {ship.Name}", line, Skin.Good, Mathf.Max(per, points * per),
+                    points <= 0 ? $"needs {per} {Scrap} a hull point" : null, "Repair", () => Repair(index, mend, hullIcon),
                     () => GlowShip(index, Skin.Good), () => $"{per} {Scrap} a hull point, as far as the {Scrap} goes.");
                 y += pitch;
             }
@@ -507,9 +477,9 @@ namespace Silence.Meta
             if (run.Officers.Count > 0)
             {
                 int wounded = run.Officers.Count(o => o.Wounded);
-                YardRow(d, lx, y, colW, rowH, null, "Sickbay", wounded == 0 ? "No officer is wounded" : $"{wounded} wounded, one back on duty", Skin.Dim, cfg.HealOfficerCost,
+                YardRow(d, "sickbay", lx, y, colW, rowH, ArtLibrary.Instance.Sprite("icon_sickbay"), "Sickbay", wounded == 0 ? "No officer is wounded" : $"{wounded} wounded, one back on duty", Skin.Dim, cfg.HealOfficerCost,
                     wounded == 0 ? "no officer is wounded" : run.Scrap < cfg.HealOfficerCost ? $"needs {cfg.HealOfficerCost} {Scrap}" : null, "Buy",
-                    () => Shop(() => RunRules.HealOfficer(run, content)), GlowOff, null);
+                    () => Purchase("sickbay", () => RunRules.HealOfficer(run, content)), GlowOff, null);
                 y += pitch;
             }
 
@@ -518,24 +488,42 @@ namespace Silence.Meta
             Ui.Stamp(d, "Upgrades - for the rest of the run, up to Mk III", 12, rx, y + 4, colW, 18, TextAlignmentOptions.Left, Skin.Brass);
             y += 28;
             bool anyUpgrade = false;
-            for (int i = 0; i < shop.Picks.Count; i++)
+            foreach (var p in yardShelf)
             {
-                var p = shop.Picks[i];
                 if (p.Kind != "upgrade") continue;
                 anyUpgrade = true;
-                int index = i;
+                if (yardSold.ContainsKey(p))
+                {
+                    SoldRow(d, p, rx, y, colW, rowH);
+                    y += pitch;
+                    continue;
+                }
+                int index = shop.Picks.IndexOf(p);
+                if (index < 0) continue;
                 var held = p.Item >= 0 ? Fleet.Item(run, p.Item) : null;
                 var (title, where, text) = RunRules.Describe(run, content, p);
-                                    var step = RunRules.UpgradeStep(run, p);
+                var step = RunRules.UpgradeStep(run, p);
                 string mark = held == null ? "" : held.Upgrades.Count + 1 >= 2 ? "Mk III: " : "Mk II: ";
                 string line = step.HasValue ? $"{mark}{step.Value.stat} {step.Value.before} to {step.Value.after}" : where;
-                var (onShip, onSocket) = held != null ? Fleet.Where(run, held.Id) : (-1, -1);
-                string shipName = p.Ship >= 0 && p.Ship < run.Ships.Count ? run.Ships[p.Ship].Name : "";
-                var row = YardRow(d, rx, y, colW, rowH, PickIcon(p), title, line, Skin.Good, shop.PickPrices[i], RunRules.CheckBuyPick(run, content, index), "Buy",
-                    () => { GlowOff(); Shop(() => RunRules.BuyPick(run, content, index)); },
-                    onShip >= 0 ? () => GlowSlot(onShip, onSocket, Skin.BrassLight) : (Action)(() => GlowShip(p.Ship, Skin.BrassLight)),
+                var recipient = RewardImpact.Recipient(run, content, p);
+                string location = recipient.Stored ? "In hold" : recipient.Ship >= 0 ? "On " + recipient.ShipName : "";
+                void Highlight()
+                {
+                    if (recipient.Socket >= 0) GlowSlot(recipient.Ship, recipient.Socket, Skin.BrassLight);
+                    else if (recipient.Ship >= 0) GlowShip(recipient.Ship, Skin.BrassLight);
+                    else GlowOff();
+                }
+                var row = YardRow(d, p, rx, y, colW, rowH, PickIcon(p), title, line, Skin.Good, shop.PickPrices[index], RunRules.CheckBuyPick(run, content, index), "Buy",
+                    () => Purchase(p, () => RunRules.BuyPick(run, content, index),
+                        () => new Sold { Title = title, Line = line, Icon = PickIcon(p), Word = content.Faction.YardSold, Ink = Skin.BrassLight }), Highlight,
                     () => $"{where}.\n\n{text}");
-                if (shipName != "") Ui.Stamp(row.transform, "On " + shipName, 12, 92, 58, 220, 18, TextAlignmentOptions.Left, Skin.Dim).textWrappingMode = TextWrappingModes.NoWrap;
+                if (held != null)
+                {
+                    var icon = row.transform.Find("Icon") as RectTransform;
+                    if (icon != null) icon.anchoredPosition += Vector2.up * 5;
+                    RewardArt.UpgradeTrack(row.transform, 20, rowH - 16, held.Upgrades.Count + 2);
+                }
+                if (location != "") Ui.Stamp(row.transform, location, 12, 92, 58, 220, 18, TextAlignmentOptions.Left, Skin.Dim).textWrappingMode = TextWrappingModes.NoWrap;
                 y += pitch;
             }
             if (!anyUpgrade)
@@ -548,16 +536,29 @@ namespace Silence.Meta
             y += 28;
             var fct = content.Faction;
             string craft = fct.CraftName.TrimEnd('s');
-            YardRow(d, rx, y, colW, rowH, null, $"Load a {craft}", $"{Cap(fct.CraftName)} aboard {run.Darts} of {run.MaxDarts}", Skin.Dim, cfg.DartCost,
-                run.Darts >= run.MaxDarts ? "the hangar is full" : run.Scrap < cfg.DartCost ? $"needs {cfg.DartCost} {Scrap}" : null, "Buy", () => Shop(() => RunRules.BuyDart(run, content)), GlowOff, () => "Costs no time.");
+            YardRow(d, "craft", rx, y, colW, rowH, ArtLibrary.Instance.Sprite(CraftIcon), $"Load a {craft}", $"{Cap(fct.CraftName)} aboard {run.Darts} of {run.MaxDarts}", Skin.Dim, cfg.DartCost,
+                run.Darts >= run.MaxDarts ? "the hangar is full" : run.Scrap < cfg.DartCost ? $"needs {cfg.DartCost} {Scrap}" : null, "Buy", () => Purchase("craft", () => RunRules.BuyDart(run, content)), GlowOff, () => "Costs no time.");
             y += pitch;
             int crewCost = cfg.OrdinalCost * cfg.OrdinalsPerPurchase;
-            YardRow(d, rx, y, colW, rowH, null, fct.HasCouncil ? $"Sign on {cfg.OrdinalsPerPurchase} crew" : $"{fct.CrewVerb} {cfg.OrdinalsPerPurchase} {fct.CrewName}", $"{Cap(fct.CrewName)} {run.Ordinals} of {run.MaxOrdinals}", Skin.Dim, crewCost,
-                run.Ordinals >= run.MaxOrdinals ? $"the {fct.CrewName} are at strength" : run.Scrap < crewCost ? $"needs {crewCost} {Scrap}" : null, "Buy", () => Shop(() => RunRules.BuyOrdinals(run, content)), GlowOff, null);
+            YardRow(d, "crew", rx, y, colW, rowH, ArtLibrary.Instance.Sprite(CrewIcon), fct.HasCouncil ? $"Sign on {cfg.OrdinalsPerPurchase} crew" : $"{fct.CrewVerb} {cfg.OrdinalsPerPurchase} {fct.CrewName}", $"{Cap(fct.CrewName)} {run.Ordinals} of {run.MaxOrdinals}", Skin.Dim, crewCost,
+                run.Ordinals >= run.MaxOrdinals ? $"the {fct.CrewName} are at strength" : run.Scrap < crewCost ? $"needs {crewCost} {Scrap}" : null, "Buy", () => Purchase("crew", () => RunRules.BuyOrdinals(run, content)), GlowOff, null);
             y += pitch;
-            if (y + rowH <= YardListBottom)
-                YardRow(d, rx, y, colW, rowH, null, "Seed false beacons", shop.Sabotaged ? "Already seeded from this yard" : $"Both rivals fall back {cfg.SabotageAmount / 10f:0.0} node", Skin.Dim, cfg.SabotageCost,
-                    shop.Sabotaged ? "the beacons are already seeded" : run.Scrap < cfg.SabotageCost ? $"needs {cfg.SabotageCost} {Scrap}" : null, "Buy", () => Shop(() => RunRules.Sabotage(run, content)), GlowOff, () => "Once a visit. Costs no time.");
+            if (y + rowH > YardListBottom) return;
+            if (yardSold.ContainsKey("beacons")) SoldRow(d, "beacons", rx, y, colW, rowH);
+            else
+                YardRow(d, "beacons", rx, y, colW, rowH, ArtLibrary.Instance.Sprite("icon_beacon"), "Seed false beacons", shop.Sabotaged ? "Already seeded from this yard" : $"Both rivals fall back {cfg.SabotageAmount / 10f:0.0} node", Skin.Dim, cfg.SabotageCost,
+                    shop.Sabotaged ? "the beacons are already seeded" : run.Scrap < cfg.SabotageCost ? $"needs {cfg.SabotageCost} {Scrap}" : null, "Buy", () => Purchase("beacons", () => RunRules.Sabotage(run, content),
+                        () => new Sold { Title = "False beacons", Line = $"Both rivals fell back {cfg.SabotageAmount / 10f:0.0} node", Icon = ArtLibrary.Instance.Sprite("icon_beacon"), Word = content.Faction.YardSold, Ink = Skin.BrassLight }),
+                    GlowOff, () => "Once a visit. Costs no time.");
+        }
+
+        /// <summary>Repair a ship. Made whole, its row is stamped; with the scrap short, the row stays and says what is still missing.</summary>
+        void Repair(int ship, string key, Sprite icon)
+        {
+            var s = run.Ships[ship];
+            bool whole = (s.MaxHull - s.Hull) * RunRules.RepairCostPerHull(run, content) <= run.Scrap;
+            Purchase(key, () => RunRules.Repair(run, content, ship), !whole ? null : (Func<Sold>)(() =>
+                new Sold { Title = s.Name, Line = $"Hull {s.Hull} of {s.MaxHull}", Icon = icon, Word = content.Faction.YardMended, Ink = Skin.Good }));
         }
     }
 }

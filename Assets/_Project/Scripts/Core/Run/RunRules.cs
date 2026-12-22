@@ -32,7 +32,7 @@ namespace Silence.Core.Run
 
         // ================================================================ new run
 
-        public static RunState NewRun(long seed, RunContent c, string starter = null)
+        public static RunState NewRun(long seed, RunContent c, string starter = null, string accolade = null, Profile profile = null)
         {
             var cfg = c.Config;
             var r = new RunState
@@ -91,6 +91,7 @@ namespace Silence.Core.Run
             BuildSector(r, c, rng);
             Keep(r, rng);
             r.Journal.Add(c.Faction.OpeningJournal);
+            Accolades.Issue(r, c, profile, accolade);
             return r;
         }
 
@@ -679,9 +680,20 @@ namespace Silence.Core.Run
         /// The Concord is far enough ahead to have mined the lanes behind it: every ordinary jump costs each
         /// ship hull until the fleet catches up. Jump lanes are not mined.
         /// </summary>
-        public static bool LanesMined(RunState r, RunContent c)
-            => r.CurrentNode >= 0 && c.Config.MineDamage > 0 && r.ConcordProgress - r.PlayerProgress >= c.Config.MineLead
+        public static bool LanesMined(RunState r, RunContent c, int delay = 0)
+            => r.CurrentNode >= 0 && c.Config.MineDamage > 0 && r.ConcordProgress + delay - r.PlayerProgress >= c.Config.MineLead
                && !r.Relics.Any(id => c.Relic(id).MineProof);
+
+        /// <summary>Nominal toll for a legal lane. Hull damage from travel always stops at one hull.</summary>
+        public static (bool jump, bool smuggled, int hull) LaneCost(RunState r, RunContent c, int nodeId)
+        {
+            if (!IsJump(r, nodeId)) return (false, false, LanesMined(r, c) ? c.Config.MineDamage : 0);
+            bool freePass = HasPerk(r, c, "smugglers_lane") && r.SmugglerSector != r.Sector;
+            return (true, freePass, freePass ? 0 : JumpCost(r, c));
+        }
+
+        public static int YardDelay(RunState r, RunContent c, int additional = 0)
+            => (r.Shop.Purchases + additional) * c.Config.ShipyardDelayPerPurchase;
 
         internal static int RelicSum(RunState r, RunContent c, Func<RelicDef, int> value) => r.Relics.Sum(id => value(c.Relic(id)));
 
@@ -909,12 +921,10 @@ namespace Silence.Core.Run
 
             var rng = Rng(r);
             var cfg = c.Config;
-            bool jump = IsJump(r, nodeId);
-            bool mined = !jump && LanesMined(r, c);
+            var (jump, smuggled, cost) = LaneCost(r, c, nodeId);
             int layers = r.Current == null ? 1 : Math.Max(1, node.Layer - r.Current.Layer);
             r.TravelNote = "";
             // Smuggler's Lane: the first jump lane of each sector costs nothing and the rivals do not gain on it
-            bool smuggled = jump && HasPerk(r, c, "smugglers_lane") && r.SmugglerSector != r.Sector;
             if (smuggled)
             {
                 r.SmugglerSector = r.Sector;
@@ -923,15 +933,14 @@ namespace Silence.Core.Run
             }
             else if (jump)
             {
-                int cost = JumpCost(r, c);
                 foreach (var s in r.Ships.Where(s => s.Alive)) ChangeHull(s, -cost);
-                r.TravelNote = cost > 0 ? $"The jump lane shook the fleet: every ship lost {cost} hull, and a node was skipped" : "The old codes held: the jump lane cost nothing";
+                r.TravelNote = cost > 0 ? $"The jump lane shook the fleet: up to {cost} hull lost per ship, and a node was skipped" : "The old codes held: the jump lane cost nothing";
                 r.Journal.Add("Took a jump lane.");
             }
-            else if (mined)
+            else if (cost > 0)
             {
-                foreach (var s in r.Ships.Where(s => s.Alive)) ChangeHull(s, -cfg.MineDamage);
-                r.TravelNote = $"Concord mines in the lane: every ship lost {cfg.MineDamage} hull";
+                foreach (var s in r.Ships.Where(s => s.Alive)) ChangeHull(s, -cost);
+                r.TravelNote = $"{c.Faction.RivalName} mines in the lane: up to {cost} hull lost per ship";
             }
             r.CurrentNode = node.Id;
             node.Visited = true;
@@ -1252,7 +1261,7 @@ namespace Silence.Core.Run
             if (b.Outcome == BattleOutcome.Defeat)
             {
                 r.Journal.Add($"{enc.Name}: the fleet was destroyed on turn {b.Turns}.");
-                r.LastDefeat = new DefeatRecord { Encounter = enc.Name, Sector = r.Sector, Turn = b.Turns };
+                r.LastDefeat = new DefeatRecord { Encounter = enc.Name, Sector = r.Sector, Turn = b.Turns, Evidence = b.Evidence };
                 End(r, RunResult.Defeat);
                 Keep(r, rng);
                 return;
@@ -1263,6 +1272,7 @@ namespace Silence.Core.Run
                 if (enc.Tier == 3)
                 {
                     r.Journal.Add($"{enc.Name}: the gate held. The rivals passed while you fought.");
+                    r.LastDefeat = new DefeatRecord { Encounter = enc.Name, Sector = r.Sector, Turn = b.Turns, Boss = enc.Boss };
                     End(r, RunResult.Outpaced);
                 }
                 else
@@ -1356,10 +1366,11 @@ namespace Silence.Core.Run
             r.Reward.Cards = new List<DeckCard>();
             r.Reward.Spoil = spoil;
             r.Reward.Picks = FieldPicks(r, c, rng, offered, enc.Tier >= 2 || nemesisFight, spoil);
+            string duration = b.Turns == 1 ? "1 turn" : $"{b.Turns} turns";
             r.Reward.Note = nemesisFight && !killed ? $"{enc.Name} got away. Their escorts did not."
-                : killed ? $"{enc.Name} is dead. {c.Nemesis(r.Nemesis.Id).Epitaph}".Trim() : $"{enc.Name} won in {b.Turns} turns. {enc.Aftermath}".Trim();
+                : killed ? $"{enc.Name} is dead. {c.Nemesis(r.Nemesis.Id).Epitaph}".Trim() : $"{enc.Name} won in {duration}. {enc.Aftermath}".Trim();
             if (bounty > 0) r.Reward.Note += $" Bounty for the rare {(b.RareKills == 1 ? "ship" : "ships")}: {bounty} scrap.";
-            r.Journal.Add($"{enc.Name}: won in {b.Turns} turns.");
+            r.Journal.Add($"{enc.Name}: won in {duration}.");
             r.Phase = RunPhase.Reward;
             Keep(r, rng);
         }
@@ -1623,7 +1634,9 @@ namespace Silence.Core.Run
         /// <summary>A pick's name, where it goes, and what it does, for the reward screen.</summary>
         public static (string title, string where, string text) Describe(RunState r, RunContent c, RewardPick p)
         {
-            string ship = p.Ship >= 0 && p.Ship < r.Ships.Count ? r.Ships[p.Ship].Name : "The fleet";
+            var recipient = RewardImpact.Recipient(r, c, p);
+            string ship = recipient.Stored ? "Hold" : recipient.Ship >= 0 ? recipient.ShipName : "The fleet";
+            if (recipient.Socket >= 0) ship += $" / slot {recipient.Socket + 1}";
             switch (p.Kind)
             {
                 case "ship":
@@ -1672,14 +1685,15 @@ namespace Silence.Core.Run
                         return (order.Name, isNew ? "New fleet order" : "Fleet order, upgraded",
                             isNew ? order.Text : $"The fleet has it already: this makes it better. Now: {order.Text} {(order.Cost == 0 ? "Free." : $"Costs {order.Cost} command.")}");
                     var v = FieldBattle.Version(def);
-                    return (v.Name, $"New ability: {ship}", v.Text);
+                    return (v.Name, recipient.Equipment ? ship : $"New ability: {ship}", v.Text);
                 }
             }
         }
 
         /// <summary>A pick takes effect: the module is fitted, the upgrade recorded, the ability or order joins the fleet.</summary>
-        static string ApplyPick(RunState r, RunContent c, RewardPick p)
+        static string ApplyPick(RunState r, RunContent c, RewardPick p, out ItemState received)
         {
+            received = null;
             switch (p.Kind)
             {
                 case "ship":
@@ -1695,11 +1709,13 @@ namespace Silence.Core.Run
                 case "upgrade":
                 {
                     var held = p.Item >= 0 ? Fleet.Item(r, p.Item) : null;
+                    if (p.Item >= 0 && (held == null || held.Card != p.Id)) return "that item is no longer available";
                     if (held != null)
                     {
                         if (held.Upgrades.Count >= Fleet.MaxUpgrades) return "it is already Mk III";
                         r.Journal.Add($"Upgraded: {Describe(r, c, p).title}.");
                         held.Upgrades.Add(p.Upgrade);
+                        received = held;
                     }
                     else
                     {
@@ -1709,7 +1725,7 @@ namespace Silence.Core.Run
                     break;
                 }
                 default:
-                    if (Fleet.IsItem(p.Id)) Fleet.Add(r, c, p.Id, p.Ship);
+                    if (Fleet.IsItem(p.Id)) received = Fleet.Add(r, c, p.Id, p.Ship);
                     else r.Deck.Add(new DeckCard(p.Id, p.Ship));
                     break;
             }
@@ -1718,14 +1734,25 @@ namespace Silence.Core.Run
 
         /// <summary>Take one of the picks a won field battle offers, or -1 for none.</summary>
         public static string TakeFieldReward(RunState r, RunContent c, int index)
+            => TakeFieldReward(r, c, index, out _);
+
+        /// <summary>Return the actual item after committing, never a lookup by name.
+        /// Item -1 means no equipment was received. Ship -1 on an item means the hold.</summary>
+        public static string TakeFieldReward(RunState r, RunContent c, int index, out (int item, int ship, int socket) receipt)
         {
+            receipt = (-1, -1, -1);
             if (r.Phase != RunPhase.Reward || !r.Reward.Active) return "no reward is waiting";
             if (r.Reward.RelicChoices.Count > 0) return "choose a relic first";
             if (index >= r.Reward.Picks.Count) return "no such pick";
             if (index >= 0)
             {
-                string err = ApplyPick(r, c, r.Reward.Picks[index]);
+                string err = ApplyPick(r, c, r.Reward.Picks[index], out var received);
                 if (err != null) return err;
+                if (received != null)
+                {
+                    var (ship, socket) = Fleet.Where(r, received.Id);
+                    receipt = (received.Id, ship, socket);
+                }
             }
             else
             {
@@ -1755,7 +1782,24 @@ namespace Silence.Core.Run
         /// <summary>The briefing has been read. Changes nothing else.</summary>
         public static void DismissBriefing(RunState r) => r.BriefingSeen = true;
 
+        public static bool RememberGreeting(RunState r, string key)
+        {
+            r.Greetings ??= new List<string>();
+            if (r.Greetings.Contains(key)) return false;
+            r.Greetings.Add(key);
+            return true;
+        }
+
         public static int FieldRepairAmount(RunState r, RunContent c) => c.Config.FieldRepair + RelicSum(r, c, x => x.FieldRepair);
+
+        static int RepairGain(ShipState ship, int limit)
+            => ship.Alive ? Math.Max(0, Math.Min(limit, ship.MaxHull - ship.Hull)) : 0;
+
+        public static int FieldRepairTotal(RunState r, RunContent c)
+        {
+            int limit = FieldRepairAmount(r, c);
+            return r.Ships.Sum(s => RepairGain(s, limit));
+        }
 
         /// <summary>Instead of a card: spend the lull on field repairs to every surviving ship.</summary>
         public static string TakeFieldRepair(RunState r, RunContent c)
@@ -1763,8 +1807,7 @@ namespace Silence.Core.Run
             if (r.Phase != RunPhase.Reward || !r.Reward.Active) return "no reward is waiting";
             if (r.Reward.RelicChoices.Count > 0) return "choose a relic first";
             int hull = FieldRepairAmount(r, c);
-            foreach (var s in r.Ships)
-                if (s.Alive) s.Hull = Math.Min(s.MaxHull, s.Hull + hull);
+            foreach (var s in r.Ships) s.Hull += RepairGain(s, hull);
             r.Reward.Picks.Clear();
             r.Reward.Active = false;
             r.Phase = RunPhase.Map;
@@ -2058,7 +2101,7 @@ namespace Silence.Core.Run
                 if (socket < 0) socket = Fleet.Places(r, c, p.Id).Where(x => x.ship == ship).Select(x => x.socket).DefaultIfEmpty(-1).First();
                 if (socket >= 0 && Fleet.Where(r, item.Id) != (ship, socket)) Fleet.Mount(r, c, item.Id, ship, socket);
             }
-            else ApplyPick(r, c, p);
+            else ApplyPick(r, c, p, out _);
             r.Shop.Picks.RemoveAt(index);
             r.Shop.PickPrices.RemoveAt(index);
             return null;
@@ -2297,7 +2340,7 @@ namespace Silence.Core.Run
         {
             if (r.Phase != RunPhase.Shipyard) return "not at a shipyard";
             if (r.Edict.InForce && c.Edict(r.Edict.Id).Kind == "austerity") r.Edict.Progress += r.Shop.Purchases;
-            int delay = r.Shop.Purchases * c.Config.ShipyardDelayPerPurchase;
+            int delay = YardDelay(r, c);
             r.ConcordProgress += delay;
             r.ChorusProgress += delay;
             r.Shop.Active = false;
@@ -2310,6 +2353,8 @@ namespace Silence.Core.Run
         public static int Score(RunState r)
         {
             int score = r.BattlesWon * 50 + r.NodesVisited * 10 + r.Scrap + r.Relics.Count * 25 + (r.Sector - 1) * 300;
+            // The pre-flight exchange alone must never change a score.
+            if (!string.IsNullOrEmpty(r.Accolade)) score += Accolades.Cost - 25;
             if (r.Nemesis.LastOutcome == NemesisOutcome.Killed) score += 100;
             if (r.Result == RunResult.Victory)
             {

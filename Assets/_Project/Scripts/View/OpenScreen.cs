@@ -96,7 +96,8 @@ namespace Silence.View
         int forecastAt = -1, forecastTurn = -1;
         // the same, with the helm ship at the move under the pointer
         List<OpenAi.Threat> ghostForecast;
-        (Vec, int, int) ghostKey = (default, -1, -1);
+        (Vec, int, int, int) ghostKey = (default, -1, -1, -1);
+        string moveHint;
         /// <summary>A move being dragged out: pressed at the destination, the pointer since then picks the facing (-1: not yet).</summary>
         Vector2? dragMove;
         int dragHeading = -1;
@@ -156,6 +157,7 @@ namespace Silence.View
         Vector2 pointer;
 
         float exX, exY;
+        bool compact;
         RectTransform topRoot, topRight, bottomRoot, room, backdrop, scanRoot, boardRoot, hintRoot, topShade, topRim, bottomShade, bottomScan, bottomRim, bottomGlow;
         TextMeshProUGUI raceLabel;
         RectTransform commsRoot;
@@ -164,7 +166,7 @@ namespace Silence.View
         /// <summary>Ships with a model are drawn here as live pixel art; the rest stay sprites. Null when the models are not built.</summary>
         PixelStage stage;
         TextMeshProUGUI hint, turnLabel, deckLabel;
-        Button endTurn;
+        Button endTurn, doneShip;
         readonly List<Shown> shown = new List<Shown>();
         readonly List<Image> rockImages = new List<Image>();
         readonly List<CardView> handViews = new List<CardView>();
@@ -193,6 +195,7 @@ namespace Silence.View
         static readonly Color ChipBg = new Color(0.03f, 0.04f, 0.06f, 0.88f);
         readonly List<Image> pips = new List<Image>(), sockets = new List<Image>();
         string flash = "";
+        bool upgradeHint;
         float flashUntil;
         Image hintGlass;
         /// <summary>Whether an ability's tooltip is up (the hint line hides under it), and where each slot sits.</summary>
@@ -237,12 +240,13 @@ namespace Silence.View
             input.BeginDrag = OnBeginDrag;
             input.Drag = e =>
             {
+                if (logRoot != null || helpShade != null || asking || hailing) return;
                 if (dragMove != null) { DragFacing(e); return; }
                 camF += new Vector2(-e.delta.x, e.delta.y) / Ui.Scale; ClampCam(); ViewChanged();
             };
             input.EndDrag = OnEndDrag;
             input.Scroll = e => { if ((e.scrollDelta.y > 0) == (scale == 1)) Zoom(Layout(e.position)); };
-            input.Exit = () => { if (hoverShip != -1 || helmPreview != -1 || movePreview != null) { hoverShip = -1; helmPreview = -1; movePreview = null; Redraw(); } };
+            input.Exit = () => { if (hoverShip != -1 || helmPreview != -1 || movePreview != null) { hoverShip = -1; helmPreview = -1; movePreview = null; PlaceShips(); Redraw(); ShowHint(); } };
 
             // The holo deck: no steel plates. The header is projected text over a lit rim, the fleet and the enemy
             // are panes of glass at the table's corners, and everything else sits in one glass console along the
@@ -274,11 +278,14 @@ namespace Silence.View
             panelRoot = Ui.Box(root, "Panels", 0, 0, Ui.RefW, Ui.RefH);
             // one line of guidance just above the console; it gives way to the tooltip of a hovered ability
             // a little taller on a drawn plate, so the line clears its frame
-            float hintH = Ui.KitOn ? 34f : 28f;
+            const float hintH = 44f;
             hintGlass = Glass(root, "Hint", 400, ConsoleY - 10 - hintH, 1120, hintH, HoloA(0.2f), 0.6f);
             hintRoot = hintGlass.rectTransform;
-            hint = Ui.Label(hintGlass.transform, "", Skin.Body, 16, Skin.Text, 14, Ui.KitOn ? 5 : 6, 1092, 18, TextAlignmentOptions.Top);
+            hint = Ui.Label(hintGlass.transform, "", Skin.Body, 16, Skin.Text, 14, 0, 1092, hintH, TextAlignmentOptions.Center);
             hint.textWrappingMode = TextWrappingModes.NoWrap;
+            hint.overflowMode = TextOverflowModes.Ellipsis;
+            skipCoach = HoloBtn(hintRoot, "Skip tips", 996, 4, 118, 36, EndCoach);
+            Tip.On(skipCoach.targetGraphic, "Skip tips", "Hide opening tips. Replay them from Help during a battle.");
 
             var bottom = bottomRoot = Ui.Box(root, "Bottom", 0, ConsoleY, Ui.RefW, Ui.RefH - ConsoleY);
             var glass = Ui.Fill(bottom, "Glass", 0, 0, Ui.RefW, Ui.RefH - ConsoleY, new Color(0.012f, 0.035f, 0.055f, 0.92f));
@@ -302,7 +309,9 @@ namespace Silence.View
             handRoot = Ui.Box(root, "Hand", 0, 0, Ui.RefW, Ui.RefH);
             descRoot = Ui.Box(root, "Description", 0, 0, Ui.RefW, Ui.RefH);
             // the next ship that still has something to do, then the end of the turn
-            nextShip = HoloBtn(bottom, "Next ship  -  Tab", 1640, 14, 250, 44, NextHelm, 16);
+            doneShip = HoloBtn(bottom, "Done  F", 1640, 14, 94, 44, DoneWithShip, 16);
+            Tip.On(doneShip.targetGraphic, "Done", "Finish with this ship for the turn. Its remaining actions stay unused. Key F.");
+            nextShip = HoloBtn(bottom, "Next ship  Tab", 1740, 14, 150, 44, NextHelm, 16);
             Tip.On(nextShip.targetGraphic, "Next ship", "Select the next ship that still has something to do. Key Tab.");
             endGlow = Ui.Img(bottom, "Ready", Skin.Select, 1636, 64, 258, 72, Skin.Good, true);
             endGlow.gameObject.AddComponent<Blink>().Speed = 2.5f;
@@ -324,6 +333,7 @@ namespace Silence.View
         /// <summary>Fit the frame to the screen: everything that reaches an edge is placed for the size it is now.</summary>
         void Frame()
         {
+            compact = Ui.Compact;
             exX = Ui.ExtraX;
             exY = Ui.ExtraY;
             // a pixel over each side, for odd sizes
@@ -341,7 +351,7 @@ namespace Silence.View
             Ui.Place(topRight, exX, 0, Ui.RefW, TopH);
             Ui.Place(turnLabel.rectTransform, 24f - exX, 13, 300, 20);
             Ui.Place(panelRoot, 0, -exY, Ui.RefW, Ui.RefH);
-            Ui.Place(hintRoot, 400, ConsoleY - 38 + exY, 1120, 28);
+            Ui.Place(hintRoot, 400, ConsoleY - 54 + exY, 1120, 44);
             Ui.Place(bottomRoot, 0, ConsoleY + exY, Ui.RefW, consoleH);
             Ui.Place(bottomShade, x, 0, w, consoleH + 1f);
             Ui.Place(bottomScan, x, 0, w, consoleH + 1f);
@@ -354,16 +364,21 @@ namespace Silence.View
         /// <summary>The window changed size: fit the frame again and redraw what hangs on it.</summary>
         void LateUpdate()
         {
-            if (battle == null || exX == Ui.ExtraX && exY == Ui.ExtraY) return;
+            bool reflow = compact != Ui.Compact;
+            if (battle == null || !reflow && exX == Ui.ExtraX && exY == Ui.ExtraY) return;
             Frame();
             ClampCam();
             ViewChanged();
             RebuildPanels();
+            if (reflow) RebuildHand();
+            ShowHint();
         }
 
         /// <summary>A shade over the whole screen, whatever its size; what is placed on it keeps the layout's coordinates.</summary>
         Transform Shade(string name, float dim)
         {
+            // The board can still receive EndDrag after a modal takes the pointer.
+            if (dragMove != null) Cancel();
             var holder = Ui.Box(overlayRoot, name, 0, 0, Ui.RefW, Ui.RefH);
             Ui.Fill(holder, "Dim", -exX - 1f, -exY - 1f, Ui.RefW + exX * 2f + 2f, Ui.RefH + exY * 2f + 2f, new Color(0f, 0f, 0f, dim)).raycastTarget = true;
             return holder;
@@ -380,6 +395,16 @@ namespace Silence.View
             battle = createField != null ? createField() : OpenContent.BreakersYard(seed);
             titleLabel.text = (battle.Title != "" ? battle.Title : "Breaker's Yard").ToUpperInvariant();
             battle.Start();
+            shownCrew = battle.Ordinals;
+            endReady = false;
+            contacts.Clear();
+            shownUpgrades.Clear();
+            doneTurn = battle.Turn;
+            doneShips.Clear();
+            undoBurns.Clear();
+            helm = -1;
+            coach = null;
+            ResetDecision();
             logCursor = battle.Log.Count;
             selected = null;
             focus = null;
@@ -418,12 +443,14 @@ namespace Silence.View
             DrawFloor();
             mode = Mode.Idle;
             PickHelm();
-            OpeningFlash();
-            Refresh();
-            // the first field battle ever: the coach walks through one turn
-            if (coach == null && PlayerPrefs.GetInt(CoachSeenKey, 0) == 0) StartCoach();
-            // otherwise the enemy opens with a hail, when the encounter has one
-            else if (createField != null && !string.IsNullOrEmpty(BattleLauncher.HailLine)) StartCoroutine(Hail(BattleLauncher.HailSpeaker, BattleLauncher.HailLine));
+            if (PlayerPrefs.GetInt(CoachSeenKey, 0) == 0) StartCoach();
+            else
+            {
+                OpeningFlash();
+                Refresh();
+                if (createField != null && !string.IsNullOrEmpty(BattleLauncher.HailLine))
+                    StartCoroutine(Hail(BattleLauncher.HailSpeaker, BattleLauncher.HailLine));
+            }
         }
 
         // ---------------------------------------------------------------- the opening hail
@@ -449,6 +476,7 @@ namespace Silence.View
             hailClick = false;
             var shade = Shade("Hail", 0.18f);
             shade.GetChild(0).gameObject.AddComponent<PointerRelay>().Click = _ => hailClick = true;
+            // Keep a skip pressed during the pan or slide through the rest of this hail.
             yield return GlideTo(lead, 0.8f);
 
             // the plate: the ship on the left, who speaks above, what they say below
@@ -468,7 +496,7 @@ namespace Silence.View
 
             // slide in from the right
             var rt = plate.rectTransform;
-            for (float t = 0; t < 0.3f; t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
+            for (float t = 0; t < 0.3f && !hailClick; t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
             {
                 float k = 1f - Mathf.Pow(1f - t / 0.3f, 3f);
                 Ui.Place(rt, X + (1f - k) * 160f, Y, W, H);
@@ -483,7 +511,6 @@ namespace Silence.View
             said.ForceMeshUpdate();
             int total = said.textInfo.characterCount;
             float shown01 = 0f;
-            hailClick = false;
             for (int n = 0; n < total && !hailClick;)
             {
                 shown01 += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f) * 42f;
@@ -497,7 +524,6 @@ namespace Silence.View
                 yield return null;
             }
             said.maxVisibleCharacters = total;
-            hailClick = false;
             for (float t = 0; t < 1.8f + line.Length * 0.02f && !hailClick; t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f)) yield return null;
 
             // out, and back to your own ship
@@ -507,17 +533,18 @@ namespace Silence.View
                 yield return null;
             }
             Destroy(shade.gameObject);
+            // Hand back the controls only after the camera stops moving.
+            if (helm >= 0) yield return GlideTo(helm, 0.6f);
             hailing = false;
             // the hail covered the opening line: say it again
             if (battle.Turn == 1) OpeningFlash();
-            if (helm >= 0) yield return GlideTo(helm, 0.6f);
+            ShowHint();
         }
 
-        /// <summary>The opening line: how the enemy came on (R6) when it is not a plain line ahead, else how to give orders.</summary>
+        /// <summary>Only special deployments need an opening announcement.</summary>
         void OpeningFlash()
         {
             if (battle.SetupLine != "") Flash($"<color=#d9573f>{battle.SetupLine}.</color> Turn and face before they close.", 10f);
-            else Flash("Each ship: click in its ring to move it, click which way to face, then spend its actions on its abilities. Leftover actions can go on Guard. Fleet orders sit on the right.", 12f);
         }
 
         /// <summary>Ease the camera to centre on a ship.</summary>
@@ -526,7 +553,7 @@ namespace Silence.View
             var from = camF;
             Centre(shipId);
             var to = camF;
-            for (float t = 0; t < time; t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
+            for (float t = 0; t < time && !hailClick; t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
             {
                 float k = Mathf.SmoothStep(0f, 1f, t / time);
                 camF = Vector2.Lerp(from, to, k);
@@ -879,13 +906,16 @@ namespace Silence.View
             }
         }
 
+        const int RingSegments = 72;
+        static readonly Vector2[] circle = Enumerable.Range(0, RingSegments + 1)
+            .Select(i => Dir(i * 360f / RingSegments)).ToArray();
+
         void Ring(ShapeGraphic g, Vector2 centre, float radius, Color col, float width = 2f, int dash = 0)
         {
-            const int n = 72;
-            for (int i = 0; i < n; i++)
+            for (int i = 0; i < RingSegments; i++)
             {
                 if (dash > 0 && i / dash % 2 == 1) continue;
-                g.Line(Polar(centre, i * 360f / n, radius), Polar(centre, (i + 1) * 360f / n, radius), width, col);
+                g.Line(P(centre + circle[i] * radius), P(centre + circle[i + 1] * radius), width, col);
             }
         }
 
@@ -1066,8 +1096,12 @@ namespace Silence.View
         {
             under.Clear();
             over.Clear();
-            Ui.Clear(labelRoot);
+            usedCallouts = usedChips = labelOrder = 0;
+            showingShot = false;
+            aimLabels.Clear();
+            moveHint = null;
             bool busy = mode == Mode.Busy;
+            if (mode == Mode.Target) ReserveAimSpace();
             bool preview = Previewing(out var pTarget, out var pHit);
 
             // What the selected card or the hovered ship can reach.
@@ -1101,27 +1135,35 @@ namespace Silence.View
                     var a = P(Polar(c0, k * 360f / n, cl.Radius));
                     var b2 = P(Polar(c0, (k + 1) * 360f / n, cl.Radius));
                     var mid = P(c0);
-                    under.Quad(mid, a, b2, mid, new Color(tint.r, tint.g, tint.b, fill));
+                    under.Tri(mid, a, b2, new Color(tint.r, tint.g, tint.b, fill));
                 }
                 Ring(under, c0, cl.Radius, new Color(tint.r, tint.g, tint.b, 0.55f), 1f, 3);
             }
 
             // what each enemy will fire at as things stand: a faint red line to each ship its guns will hit. A ship that
             // has got clear of every gun aimed at it leaves a grey line, SLIPPED, so the dodge reads as the dodge it is.
-            var threats = !busy && mode != Mode.Over ? Threats() : null;
-            if (!busy && mode != Mode.Over)
+            bool showIntent = !busy && mode != Mode.Over && mode != Mode.Target && !faceMode;
+            var threats = (showIntent || (endHover && !busy && mode != Mode.Over)) ? Threats() : null;
+            if (showIntent)
                 foreach (var en in battle.Ships)
                 {
                     if (!en.Alive || en.Side != OpenSide.Enemy || en.IsCraft || en.Id >= shown.Count || !shown[en.Id].Alive) continue;
                     var top = Model(shown[en.Id].Pos) + new Vector2(0f, -en.Radius * U * 0.9f - 26f);
                     bool hotAim = en.Id == hoverShip;
-                    var mine = threats.Where(x => x.ShooterId == en.Id).ToList();
+                    shooterShots.Clear();
+                    shotTargets.Clear();
+                    foreach (var threat in threats)
+                    {
+                        if (threat.ShooterId != en.Id) continue;
+                        shooterShots.Add(threat);
+                        if (!shotTargets.Contains(threat.TargetId)) shotTargets.Add(threat.TargetId);
+                    }
                     bool slipped = OpenAi.Slipped(battle, en);
                     if (slipped)
                         under.Dashed(P(shown[en.Id].Pos), P(shown[en.IntentTargetId].Pos), 1f, WithA(Muted, hotAim ? 0.8f : 0.4f), 4f, 8f);
-                    foreach (int id in mine.Select(x => x.TargetId).Distinct())
+                    foreach (int id in shotTargets)
                         under.Dashed(P(shown[en.Id].Pos), P(shown[id].Pos), hotAim ? 2f : 1f, new Color(EnemyCol.r, EnemyCol.g, EnemyCol.b, hotAim ? 0.9f : 0.45f), 10f, 8f);
-                    if (mine.Count > 0) Callout(top, (slipped ? "SLIPPED  -  NOW " : "") + GunsText(mine), EnemyCol);
+                    if (shooterShots.Count > 0) Callout(top, (slipped ? "SLIPPED  -  NOW " : "") + GunsText(), EnemyCol);
                     else if (slipped) Callout(top, "SLIPPED  -  NO SHOT", Muted);
                     else if (en.IntentTargetId < 0 && en.IntentText != "" && en.IntentText != "CLOSING") Callout(top, en.IntentText, EnemyCol);
                     // where it has declared it will move once it has fired: a dotted track to a ring its own size
@@ -1205,6 +1247,7 @@ namespace Silence.View
                 Ring(under, shown[held.Id].Pos, held.Radius + 250f, line, 1f, 2);
             }
 
+            int hunted = busy ? -1 : HuntedId();
             for (int i = 0; i < shown.Count; i++)
             {
                 var sh = shown[i];
@@ -1227,7 +1270,7 @@ namespace Silence.View
                     var under0 = P(sh.Pos) + new Vector2(0f, ship.Radius * U * KY * 1.414f + 26f);
                     bool lit = i == cardShip;
                     // the commander's quarry (the ship that hurt it most last time) carries the word in the race's pink
-                    Callout(under0, ship.Name.ToUpperInvariant() + (ship.Id == HuntedId() ? $"  <color=#{Gloss.Race}>HUNTED</color>" : ""), lit ? CallSignCol : NameCol);
+                    Callout(under0, ship.Name.ToUpperInvariant() + (ship.Id == hunted ? $"  <color=#{Gloss.Race}>HUNTED</color>" : ""), lit ? CallSignCol : NameCol);
                     if (Waiting(ship) && mode != Mode.Target)
                         Callout(Model(sh.Pos) + new Vector2(0f, -ship.Radius * U * 0.9f - 26f), $"{ship.AP} AP", ActionCol);
                     if (lit)
@@ -1281,15 +1324,14 @@ namespace Silence.View
                     float after = Mathf.Round(fullW * Mathf.Clamp01((sh.Hull - pHit.Hull) / (float)ship.MaxHull));
                     over.Rect(b.x - bw, b.y + 8, after, bh, col);
                     over.Rect(b.x - bw + after, b.y + 8, now - after, bh, previewBlink ? Color.white : WithA(col, 0.35f));
-                    Callout(new Vector2(b.x, b.y + 34f), $"-{pHit.Hull} HULL", Skin.Bad);
                 }
                 else over.Rect(b.x - bw, b.y + 8, now, bh, col);
 
                 // Shields by side: arcs round the base, one line per point; a side with none is a red dash.
-                // The selected ship, the hovered one and every enemy while you aim show their numbers; the side a shot
+                // The selected ship and the focused target show their numbers. The side a shot
                 // would land on is lit white, and the points the shot would strip off it blink.
                 int facing = -1;
-                bool aimingAt = mode == Mode.Target && selected != null && selected.Kind == OpenKind.Fire && !selected.IsOrder && ship.Side == OpenSide.Enemy;
+                bool aimingAt = previewed;
                 if (aimingAt) facing = (int)OpenMath.ArcOf(ship.Pos, ship.Heading, battle.Get(selected.SourceId).Pos);
                 if (!busy) ShieldArcs(sh.Pos, ship.Radius, heading, sh.Arcs, i == helm || i == hoverShip || aimingAt, facing, previewed ? pHit.Absorbed : 0);
                 // Armor by side, inside the shields: steel plates, one per point, only on the ships whose shield numbers show
@@ -1298,38 +1340,44 @@ namespace Silence.View
 
             if (!busy && selected != null && selected.IsOrder && selected.Target != OpenTarget.None)
             {
-                // an order waits for a ship: mark every ship it could go to
                 foreach (var t in battle.Live(selected.Target == OpenTarget.Enemy ? OpenSide.Enemy : OpenSide.Player))
-                {
-                    var at = Model(shown[t.Id].Pos);
                     Ring(under, shown[t.Id].Pos, t.Radius + 300f, CallSignCol, 2f, 2);
-                    Callout(at + new Vector2(0, -t.Radius * U - 30), "CLICK: " + selected.Name.ToUpperInvariant(), CallSignCol);
-                }
             }
             if (!busy && selected != null && selected.Kind == OpenKind.Fire && !selected.IsOrder)
             {
                 var src = battle.Get(selected.SourceId);
+                var focused = pTarget ?? AimTarget(src);
                 foreach (var t in battle.Live(OpenSide.Enemy))
                 {
-                    var shot = battle.CheckNow(src, selected.Weapon, t);
+                    bool clear = battle.ClearShotNow(src, selected, t);
+                    if (clear) Ring(under, shown[t.Id].Pos, t.Radius + 300f, Lit, t == focused ? 3f : 1.5f, 2);
+                    if (t != focused) continue;
                     var at = Model(shown[t.Id].Pos);
-                    if (shot == Shot.Clear)
+                    if (clear) over.Line(Model(shown[src.Id].Pos), at, 2f, Lit);
+                    string prediction, detail = "";
+                    Color ink = Lit;
+                    if (!clear)
                     {
-                        over.Line(Model(shown[src.Id].Pos), at, t.Id == hoverShip ? 3f : 2f, Lit);
-                        if (selected.Weapon.Missile)
-                        {
-                            int gap = Mathf.Max(0, OpenMath.Dist(src.Pos, t.Pos) - t.Radius);
-                            int turns = Mathf.Max(1, (gap + selected.Weapon.Speed - 1) / selected.Weapon.Speed);
-                            bool rocks = battle.Sight(src.Pos, t.Pos) != null;
-                            Callout(at + new Vector2(0, -t.Radius * U - 34), rocks ? "WRECK IN THE WAY  CLICK TO LAUNCH" : $"IMPACT IN {turns}  CLICK TO LAUNCH", rocks ? Skin.Bad : Lit);
-                        }
-                        else Callout(at + new Vector2(0, -t.Radius * U - 34), $"{Predict(src, selected.Weapon, t)}  CLICK TO FIRE", Lit);
+                        var shot = battle.CheckNow(src, selected.Weapon, t);
+                        prediction = shot == Shot.OutOfArc ? "OUT OF ARC" : shot == Shot.OutOfRange ? "OUT OF RANGE" : "PATH BLOCKED";
+                        ink = Skin.Warn;
+                    }
+                    else if (selected.Weapon.Missile)
+                    {
+                        int gap = Mathf.Max(0, OpenMath.Dist(src.Pos, t.Pos) - t.Radius);
+                        int speed = Mathf.Max(1, selected.Weapon.Speed);
+                        int turns = Mathf.Max(1, (gap + speed - 1) / speed);
+                        prediction = $"EST. IMPACT IN {turns} TURN{(turns == 1 ? "" : "S")}";
                     }
                     else
                     {
-                        if (shot == Shot.Blocked) over.Dashed(Model(shown[src.Id].Pos), at, 1f, Skin.Dim, 6f, 8f);
-                        Callout(at + new Vector2(0, -t.Radius * U - 34), shot == Shot.Blocked ? "NO LINE OF SIGHT" : shot == Shot.OutOfRange ? "OUT OF RANGE" : "OUT OF ARC", Muted);
+                        // The same first hit drives both the blinking pips and the headline.
+                        var hit = preview ? pHit : battle.PreviewShot(src, selected, t, expend);
+                        prediction = Predict(src, t, hit, out detail);
+                        if (hit.Hull >= t.Hull) ink = Skin.Good;
+                        else if (hit.Hull == 0 && hit.Absorbed > 0) ink = Skin.Cyan;
                     }
+                    ShotLabel(at + new Vector2(0, -t.Radius * U - 48), prediction, detail, ink);
                 }
             }
             foreach (var kv in wakes)
@@ -1360,11 +1408,18 @@ namespace Silence.View
                     if (m.Alive && m.Marked > 0 && shown[m.Id].Alive) Ring(under, shown[m.Id].Pos, m.Radius + 450f, CallSignCol, 2f);
             }
             if (!busy && mode == Mode.Idle && helm >= 0 && shown[helm].Alive) DrawMove();
+            RetireLabels(callouts, usedCallouts);
+            RetireLabels(chips, usedChips);
+            if (!showingShot && shotBox != null && shotBox.gameObject.activeSelf) shotBox.gameObject.SetActive(false);
         }
+
+        // Reuse the buffer across redraws. Individual missile marks and paths stay visible.
+        readonly List<(Vector2 at, OpenMissile missile, int turns, int count)> flightLabels = new List<(Vector2, OpenMissile, int, int)>();
 
         /// <summary>Salvos in flight: a bright mark at model height, a faint line to the target and, between turns, when they land.</summary>
         void DrawMissiles(bool busy)
         {
+            flightLabels.Clear();
             foreach (var kv in flying)
             {
                 var (pos, target, mine) = kv.Value;
@@ -1413,7 +1468,26 @@ namespace Silence.View
                 var m = battle.Missiles.Find(x => x.Id == kv.Key);
                 if (m == null) continue;
                 int turns = battle.TurnsToImpact(m);
-                Callout(at + new Vector2(0, -18), mine ? (turns <= 1 ? "IMPACT THIS TURN" : $"IMPACT IN {turns}") : (turns <= 1 ? "INCOMING NEXT TURN" : $"INCOMING IN {turns}"), col);
+                int slot = 0;
+                for (; slot < flightLabels.Count; slot++)
+                {
+                    var group = flightLabels[slot];
+                    var first = group.missile;
+                    if (first.SourceId != m.SourceId || first.Side != m.Side || first.TargetId != m.TargetId ||
+                        first.Name != m.Name || group.turns != turns || (at - group.at).sqrMagnitude > 24f * 24f) continue;
+                    flightLabels[slot] = (group.at, first, turns, group.count + 1);
+                    break;
+                }
+                if (slot == flightLabels.Count) flightLabels.Add((at, m, turns, 1));
+            }
+            foreach (var (at, missile, turns, count) in flightLabels)
+            {
+                bool mine = missile.Side == OpenSide.Player;
+                var col = mine ? Skin.Hex("ffc46a") : Skin.Hex("ff6a50");
+                string eta = mode == Mode.Target ? $"{(mine ? "IMPACT" : "INCOMING")} {Mathf.Max(1, turns)}"
+                    : mine ? (turns <= 1 ? "IMPACT THIS TURN" : $"IMPACT IN {turns}") : (turns <= 1 ? "INCOMING NEXT TURN" : $"INCOMING IN {turns}");
+                if (count > 1) eta = $"{count}x {eta}";
+                Callout(at + new Vector2(0, -18), eta, col);
             }
         }
 
@@ -1440,25 +1514,17 @@ namespace Silence.View
             if (s.MoveLeft > 0)
             {
                 // a faint disc and a dashed edge: everywhere it can go this turn
-                const int n = 72;
                 var fill = new Color(PlayerCol.r, PlayerCol.g, PlayerCol.b, 0.05f);
-                for (int k = 0; k < n; k++)
-                    under.Quad(P(c), P(c), P(c + Dir(k * 360f / n) * s.MoveLeft), P(c + Dir((k + 1) * 360f / n) * s.MoveLeft), fill);
+                var center = P(c);
+                for (int k = 0; k < RingSegments; k++)
+                    under.Tri(center, P(c + circle[k] * s.MoveLeft), P(c + circle[k + 1] * s.MoveLeft), fill);
                 Ring(under, c, s.MoveLeft, RingBack, 5f, 2);
                 Ring(under, c, s.MoveLeft, new Color(PlayerCol.r, PlayerCol.g, PlayerCol.b, 0.85f), 2f, 2);
             }
-            // and a ring past it for each Burn its actions can pay for: the outermost is as far as it can get this turn
+            // Keep the free ring prominent. Show only the furthest paid boundary until a course is picked.
             var burnCard = BurnOf(s);
-            int burnsLeft = BurnsLeft(s);
-            for (int k = 1; k <= burnsLeft && burnCard != null; k++)
-            {
-                int r = s.MoveLeft + k * burnCard.Amount * OpenMath.Span;
-                bool last = k == burnsLeft;
-                Ring(under, c, r, RingBack, last ? 5f : 4f, 3);
-                Ring(under, c, r, WithA(BurnCol, last ? 0.95f : 0.6f), last ? 2f : 1f, 3);
-                // tagged, so they do not read as the backdrop's own circles
-                Callout(P(c + new Vector2(r, r) * 0.7071f), burnsLeft > 1 ? $"BURN x{k}" : "BURN", WithA(BurnCol, last ? 1f : 0.75f));
-            }
+            int extra = BurnReach(s);
+            if (extra > 0) Ring(under, c, s.MoveLeft + extra, WithA(BurnCol, 0.38f), 1.5f, 3);
             if (movePreview == null) return;
             var to = movePreview.Value;
             var toV = new Vec(Mathf.RoundToInt(to.x), Mathf.RoundToInt(to.y));
@@ -1467,6 +1533,8 @@ namespace Silence.View
             bool mined = stop == Stop.None && battle.MineOnPath(s, s.Pos, toV);
             int burnsNeeded = BurnsFor(s, to);
             bool burn = burnsNeeded > 0;
+            int ap = s.AP - burnsNeeded * (burnCard?.Cost ?? 0);
+            int heat = s.Heat + (burnCard != null ? burnsNeeded * battle.HeatCost(burnCard) : 0);
             var col = stop != Stop.None ? Skin.Bad : mined ? Skin.Warn : burn ? BurnCol : Color.white;
             under.Dashed(P(c), P(to), 2f, col, 8f, 6f);
             Ring(under, to, s.Radius, col, 2f, 2);
@@ -1477,29 +1545,40 @@ namespace Silence.View
                 if (dragMove != null) under.Line(Polar(to, face, s.Radius), Polar(to, face, s.Radius + 1600f), 3f, Color.white);
                 if (RangesOn)
                     foreach (var a in s.Abilities)
-                        if (a.Kind == OpenKind.Fire && a.Weapon != null && !a.Weapon.Missile)
+                        if (a.Kind == OpenKind.Fire && !a.Weapon.Missile && a.Cost <= ap && battle.WhyNot(s, a) == null)
                             WeaponArcs(to, face, s.Radius, a.Weapon, new Color(Lit.r, Lit.g, Lit.b, 0.08f), OpenBattle.Jam(s));
             }
             float spans = (to - c).magnitude / 1000f;
             if (stop == Stop.None)
             {
                 // how exposed it would be there when the turn ends
-                if (ghostKey != (toV, face, battle.Log.Count))
+                if (ghostKey != (toV, face, battle.Log.Count, s.Id))
                 {
-                    ghostKey = (toV, face, battle.Log.Count);
+                    ghostKey = (toV, face, battle.Log.Count, s.Id);
                     ghostForecast = OpenAi.Forecast(battle, out _, s.Id, toV, face);
                 }
                 int guns = 0, loss = 0, soak = 0;
                 bool laned = false;
                 foreach (var x in ghostForecast) if (x.TargetId == s.Id) { if (x.Lane) laned = true; else guns++; loss += x.Hull; soak += x.Absorbed; }
-                string cost = loss > 0 ? $"-{loss} HULL" : $"-{soak} SHIELD";
-                string exposure = laned ? (guns > 0 ? $"IN THE LANE, UNDER {guns} GUN{(guns > 1 ? "S" : "")}" : "IN THE LANE") : $"UNDER {guns} GUN{(guns > 1 ? "S" : "")}";
-                Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 44f), guns > 0 || laned ? $"{exposure}  {cost}" : "CLEAR OF THEIR GUNS", guns > 0 || laned ? (loss > 0 ? Skin.Bad : Skin.Cyan) : Skin.Good);
+                int available = battle.GunsAfterMove(s, toV, face, ap);
+                string paid = burn ? $"Burn x{burnsNeeded}" : "Free move";
+                string hot = heat >= s.HeatCap + OpenBattle.StrainMargin ? "  STRAIN" : heat > s.HeatCap ? "  REDLINE" : "";
+                string direction = $"{spans:0.#} spans   {face:000}°";
+                string availableText = available == 0 ? "No shots" : $"{available} gun{(available == 1 ? "" : "s")} ready";
+                string song = SongChange(s, toV);
+                moveHint = $"{(song == "" ? paid + "   " + direction : song)}   {ap} AP left   Heat {heat}/{s.HeatCap}{hot}   {availableText}";
+
+                string danger = mined ? "MINE ON PATH" : laned ? "IN THE LANE"
+                    : guns > 0 ? $"UNDER {guns} GUN{(guns == 1 ? "" : "S")}" : "CLEAR OF GUNS";
+                if (loss > 0) danger += $"   -{loss} HULL";
+                else if (soak > 0) danger += $"   -{soak} SHIELD";
+                var at = P(to) + new Vector2(0f, s.Radius * U * 0.7f + 26f);
+                if (at.y > ConsoleY + exY - 54f) at.y = P(to).y - s.Radius * U - 34f;
+                if (burn) danger = $"BURN  -{s.AP - ap} AP  +{heat - s.Heat} HEAT    " + danger;
+                Callout(at, danger, mined || loss > 0 ? Skin.Bad : burn || guns > 0 || laned ? Skin.Warn : Skin.Cyan);
             }
-            string how = dragMove != null ? "RELEASE" : "CLICK, OR DRAG TO FACE";
-            Callout(P(to) + new Vector2(0f, s.Radius * U * 0.7f + 22f), mined ? $"MOVE {spans:0.#} SPANS  -  SETS OFF A MINE"
-                : stop != Stop.None ? (stop == Stop.Wreck ? "WRECKAGE IN THE WAY" : stop == Stop.Edge ? "OFF THE FIELD" : stop == Stop.Ship ? "AN ENEMY IN THE WAY" : stop == Stop.Tether ? "TETHERED: NO FURTHER" : "ONE OF YOURS IS THERE")
-                : burn ? $"{(burnsNeeded > 1 ? $"BURN x{burnsNeeded}" : "BURN")} AND MOVE {spans:0.#} SPANS  -  {how}" : $"MOVE {spans:0.#} SPANS  -  {how}", col);
+            else moveHint = stop == Stop.Wreck ? "Wreckage blocks this course." : stop == Stop.Edge ? "Outside the field."
+                : stop == Stop.Ship ? "An enemy blocks this course." : stop == Stop.Tether ? "Tethered. Stay closer." : "Another ship occupies this spot.";
         }
 
         /// <summary>
@@ -1561,28 +1640,47 @@ namespace Silence.View
                 bool now = OpenMath.Norm(a) == s.Heading, hover = OpenMath.Norm(a) == helmPreview;
                 under.Line(Polar(c, a, s.Radius), Polar(c, a, reach), hover ? 3f : now ? 2f : 2f, hover ? Color.white : now ? CallSignCol : WithA(PlayerCol, 0.8f));
             }
-            Callout(Polar(c, helmPreview >= 0 ? helmPreview : s.Heading, reach + 700f), helmPreview >= 0 ? $"FACE {helmPreview:000}  -  CLICK" : "CLICK WHICH WAY TO FACE", Color.white);
+            if (helmPreview >= 0)
+                Callout(Polar(c, helmPreview, reach + 1400f), $"{helmPreview:000}°", Color.white);
         }
 
-        /// <summary>The rules' own sum for a shot, so what is shown is what is dealt: band, focus fire, mark, shields, armor.</summary>
-        HitResult Forecast(OpenShip from, OpenWeapon w, OpenShip target)
+        // Keyboard and pointer have the same initial focus. Hover always wins, even for a blocked shot.
+        OpenShip AimTarget(OpenShip src)
         {
-            bool past = expend && selected != null && selected.Weapon == w && selected.ExpendIgnoresShields;
-            int dmg = w.Damage + from.Overcharge + (expend && selected != null && selected.Weapon == w ? selected.ExpendBonus : 0);
-            return battle.Resolve(from.Pos, from, dmg, target, w.Source, past, w);
+            var hover = battle.Get(hoverShip);
+            if (hover != null && hover.Alive && hover.Side == OpenSide.Enemy) return hover;
+            OpenShip craft = null;
+            foreach (var t in battle.Ships)
+            {
+                if (!battle.ClearShotNow(src, selected, t)) continue;
+                if (!t.IsCraft) return t;
+                craft ??= t;
+            }
+            return craft;
         }
 
-        /// <summary>The enemy under the pointer while a gun is aimed and can fire at it: what the shot would take off it.</summary>
+        string NoShotReason(OpenShip ship, OpenCard gun)
+        {
+            bool turn = false;
+            foreach (var target in battle.Live(OpenSide.Enemy))
+            {
+                var shot = battle.CheckNow(ship, gun.Weapon, target);
+                if (shot == Shot.Blocked || shot == Shot.Clear) return "PATH BLOCKED. MOVE TO CLEAR THE LINE.";
+                if (shot == Shot.OutOfArc && OpenMath.Dist(ship.Pos, target.Pos) - target.Radius <= gun.Weapon.Range + battle.Steady(ship)) turn = true;
+            }
+            return turn ? "OUT OF ARC. TURN TO BRING A TARGET INTO VIEW." : "OUT OF RANGE. PREVIEW A MOVE.";
+        }
+
+        /// <summary>The focused enemy's hull and shield preview.</summary>
         bool Previewing(out OpenShip target, out HitResult r)
         {
             target = null;
             r = default;
             if (mode != Mode.Target || selected == null || selected.Kind != OpenKind.Fire || selected.IsOrder || selected.Weapon.Missile) return false;
-            if (hoverShip < 0 || battle.Ships[hoverShip].Side != OpenSide.Enemy || !battle.Ships[hoverShip].Alive) return false;
             var src = battle.Get(selected.SourceId);
-            if (battle.CheckNow(src, selected.Weapon, battle.Ships[hoverShip]) != Shot.Clear) return false;
-            target = battle.Ships[hoverShip];
-            r = Forecast(src, selected.Weapon, target);
+            target = AimTarget(src);
+            if (target == null || !battle.ClearShotNow(src, selected, target)) return false;
+            r = battle.PreviewShot(src, selected, target, expend);
             return true;
         }
 
@@ -1590,21 +1688,71 @@ namespace Silence.View
         string CritWord(OpenShip target, int arc)
         {
             string what = battle.CritOutcome(target, arc, out var gun);
-            return what == "ARMOR BREACHED" ? $", CRIT: BREACHES {ArcName((OpenArc)arc)}" : what == "ENGINE HIT" ? ", CRIT: ENGINES"
-                : what == "GUN OUT" ? $", CRIT: {gun.Name.ToUpperInvariant()} OUT" : ", CRITICAL";
+            return what == "ARMOR BREACHED" ? "BREACH" : what == "ENGINE HIT" ? "ENGINE HIT"
+                : what == "GUN OUT" ? $"{gun.Name.ToUpperInvariant()} OUT" : "CRITICAL";
         }
 
-        string Predict(OpenShip from, OpenWeapon w, OpenShip target)
+        string Predict(OpenShip from, OpenShip target, HitResult r, out string detail)
         {
+            var w = selected.Weapon;
             var arc = OpenMath.ArcOf(target.Pos, target.Heading, from.Pos);
-            var r = Forecast(from, w, target);
-            string band = r.Band > 0 ? "POINT BLANK  " : r.Band < 0 ? "LONG RANGE  " : "";
-            if (w.Type == OpenDamage.Ion) return $"{band}-{r.Absorbed} SHIELDS {ArcName(arc)}, IONISED {target.Ionised + w.Stacks}";
-            string after = w.Type == OpenDamage.Plasma && r.Past ? $", BURNING {target.Burning + w.Stacks}" : "";
-            int plate = PlateOn(target, (int)arc);
-            string armor = r.Armored > 0 ? $", ARMOR {plate} TAKES {r.Armored}" : w.Type == OpenDamage.Lance && r.Past && plate > 0 ? ", PAST ARMOR" : "";
-            return band + (r.Hull > 0 ? $"{r.Hull} HULL TO {ArcName(arc)}" + (r.Hull >= OpenBattle.CritThreshold ? CritWord(target, (int)arc) : "")
-                : r.Armored > 0 ? $"ARMOR HOLDS {ArcName(arc)}" : "SHIELDS ONLY") + armor + after;
+            detail = (w.Shots > 1 ? "FIRST HIT  /  " : "") + ArcName(arc);
+            if (r.Band != 0) detail += r.Band > 0 ? "  /  POINT BLANK" : "  /  LONG RANGE";
+            if (r.Deflected) return "RING DEFLECTS";
+            if (w.Type == OpenDamage.Ion)
+            {
+                detail += $"  /  IONISED {target.Ionised + w.Stacks}";
+                return $"-{r.Absorbed} SHIELDS";
+            }
+            if (r.Hull > 0 && r.Absorbed > 0) detail += $"  /  -{r.Absorbed} SHIELDS";
+            if (r.Armored > 0) detail += $"  /  {r.Armored} BLOCKED";
+            else if (w.Type == OpenDamage.Lance && r.Past && PlateOn(target, (int)arc) > 0) detail += "  /  PAST ARMOR";
+            if (w.Type == OpenDamage.Plasma && r.Past) detail += $"  /  BURNING {target.Burning + w.Stacks}";
+            if (w.Push > 0 && r.Hull < target.Hull) detail += w.PullOnly || pull ? "  /  PULL" : "  /  PUSH";
+            if (r.Hull == 0) return r.Absorbed > 0 ? $"-{r.Absorbed} SHIELDS" : r.Armored > 0 ? "ARMOR HOLDS" : "NO DAMAGE";
+            string effect = r.Hull >= target.Hull ? "  /  LETHAL" : r.Hull >= OpenBattle.CritThreshold ? "  /  " + CritWord(target, (int)arc) : "";
+            return $"{r.Hull} HULL" + effect;
+        }
+
+        Image shotBox, shotRule;
+        TextMeshProUGUI shotHeadline, shotDetail;
+        bool showingShot;
+
+        void ShotLabel(Vector2 at, string headline, string detail, Color ink)
+        {
+            if (shotBox == null)
+            {
+                shotBox = Ui.Fill(labelRoot, "Shot", 0, 0, 1, 1, new Color(0.025f, 0.04f, 0.075f, 0.97f));
+                shotRule = Ui.Fill(shotBox.transform, "Rule", 0, 0, 1, 2, ink);
+                shotHeadline = Ui.Heading(shotBox.transform, "", 16, 0, 0, 1, 34, TextAlignmentOptions.Center);
+                shotDetail = Ui.Label(shotBox.transform, "", Skin.Body, 16, Skin.Text, 0, 33, 1, 18, TextAlignmentOptions.Center);
+                shotHeadline.textWrappingMode = shotDetail.textWrappingMode = TextWrappingModes.NoWrap;
+            }
+            showingShot = true;
+            shotHeadline.text = headline;
+            shotDetail.text = detail;
+            shotRule.color = shotHeadline.color = ink;
+            float w = Mathf.Ceil(Mathf.Max(shotHeadline.preferredWidth, shotDetail.preferredWidth) / 2) * 2 + 24;
+            float h = detail.Length > 0 ? 56 : 36;
+            at.x = Mathf.Clamp(at.x, w / 2 - exX + 4, Ui.RefW + exX - w / 2 - 4);
+            at.y = Mathf.Clamp(at.y, TopH - exY + h / 2 + 4, ConsoleY + exY - h / 2 - 4);
+            // Ship names and armor stay by their arcs. Fit the larger readout and
+            // subsequent missile timers around those marks and the ship sprites.
+            for (int i = 0; i < shown.Count; i++)
+            {
+                if (!shown[i].Alive || i == helm) continue;
+                var pos = Model(shown[i].Pos);
+                float r = Mathf.Max(18, battle.Ships[i].Radius * U);
+                aimLabels.Add(new Rect(pos.x - r * 1.5f, pos.y - r, 3 * r, 2 * r));
+            }
+            at.y = AimLabelY(at, w, h + 4);
+            PositionLabel(shotBox.rectTransform, Mathf.Round(at.x - w / 2), Mathf.Round(at.y - h / 2), w, h);
+            if (shotRule.rectTransform.sizeDelta.x != w)
+            {
+                shotRule.rectTransform.sizeDelta = new Vector2(w, 2);
+                shotHeadline.rectTransform.sizeDelta = new Vector2(w, 34);
+                shotDetail.rectTransform.sizeDelta = new Vector2(w, 18);
+            }
         }
 
         static string ArcName(OpenArc arc) => arc == OpenArc.Fore ? "FORE" : arc == OpenArc.Aft ? "AFT" : arc == OpenArc.Port ? "PORT" : "STARBOARD";
@@ -1640,10 +1788,14 @@ namespace Silence.View
             }
         }
 
+        // Consumed synchronously by either StatusChips or StatusWords.
+        readonly List<(string icon, string text, Color col, string words)> statusBuffer = new List<(string, string, Color, string)>();
+
         /// <summary>A ship's statuses as (icon, what the chip says, colour, the words for the hint line).</summary>
-        static List<(string icon, string text, Color col, string words)> Statuses(OpenShip ship)
+        List<(string icon, string text, Color col, string words)> Statuses(OpenShip ship)
         {
-            var list = new List<(string, string, Color, string)>();
+            var list = statusBuffer;
+            list.Clear();
             if (ship.Burning > 0) list.Add(("st_fire", ship.Burning.ToString(), Skin.Warn, $"Burning {ship.Burning}"));
             if (ship.Ionised > 0) list.Add(("st_ion", ship.Ionised.ToString(), Skin.Cyan, $"Ionised {ship.Ionised}"));
             if (ship.Marked > 0) list.Add(("st_mark", ship.Marked.ToString(), Skin.Bad, $"Marked {ship.Marked}"));
@@ -1661,10 +1813,12 @@ namespace Silence.View
             for (int a = 0; a < 4; a++)
             {
                 if (!ship.Breached[a]) continue;
-                sides += ArcName((OpenArc)a).Substring(0, 1);
-                names += (names == "" ? "" : ", ") + ArcName((OpenArc)a).ToLowerInvariant();
+                var arc = (OpenArc)a;
+                string side = arc == OpenArc.Fore ? "BOW" : arc == OpenArc.Starboard ? "STBD" : ArcName(arc);
+                sides += (sides == "" ? "" : "/") + side;
+                names += (names == "" ? "" : ", ") + OpenNarration.SideName(arc);
             }
-            if (sides != "") list.Add(("st_breach", sides, ArmorCol, "Breached " + names));
+            if (sides != "") list.Add(("st_breach", sides, Skin.BrassLight, "Breached " + names));
             if (ship.Evading > 0) list.Add(("st_evade", "", ship.Side == OpenSide.Player ? PlayerCol : EnemyCol, "Evading"));
             return list;
         }
@@ -1676,28 +1830,29 @@ namespace Silence.View
             if (list.Count == 0) return;
             const float h = 18f, gap = 3f;
             float total = -gap;
-            var widths = new List<float>();
+            static float Width(string text) => 18f + (text.Length > 0 ? 2f + text.Length * 8f : 0f);
+            foreach (var s in list) total += Width(s.text) + gap;
+            float x = Mathf.Round(at.x - total / 2f), y = Mathf.Round(at.y - h / 2f);
             foreach (var s in list)
             {
-                float w = 3f + 12f + (s.text.Length > 0 ? 2f + s.text.Length * 8f : 0f) + 3f;
-                widths.Add(w);
-                total += w + gap;
-            }
-            float x = Mathf.Round(at.x - total / 2f), y = Mathf.Round(at.y - h / 2f);
-            for (int i = 0; i < list.Count; i++)
-            {
-                var s = list[i];
-                var bg = Ui.Fill(labelRoot, "Status", x, y, widths[i], h, new Color(0.04f, 0.05f, 0.07f, 0.9f));
-                bg.raycastTarget = false;
-                Ui.Fill(bg.transform, "Edge", 0, h - 2, widths[i], 2, s.col).raycastTarget = false;
-                Ui.Art(bg.transform, s.icon, 3, 2, 1f, s.col).raycastTarget = false;
-                if (s.text.Length > 0)
+                float width = Width(s.text);
+                var chip = RentLabel(chips, ref usedChips, true);
+                PositionLabel(chip.Box.rectTransform, x, y, width, h);
+                chip.Edge.rectTransform.sizeDelta = new Vector2(width, 2);
+                chip.Edge.color = s.col;
+                var sprite = ArtLibrary.Instance.Sprite(s.icon);
+                if (chip.Icon.sprite != sprite)
                 {
-                    var t = Ui.Label(bg.transform, s.text, Skin.Stencil, 12, s.col, 17, 2, widths[i] - 19, 14, TextAlignmentOptions.Left);
-                    t.textWrappingMode = TextWrappingModes.NoWrap;
-                    t.raycastTarget = false;
+                    chip.Icon.sprite = sprite;
+                    chip.Icon.enabled = sprite != null;
+                    if (sprite != null) chip.Icon.rectTransform.sizeDelta = sprite.rect.size;
                 }
-                x += widths[i] + gap;
+                chip.Icon.color = s.col;
+                chip.Text.rectTransform.sizeDelta = new Vector2(Mathf.Max(0, width - 19), 14);
+                chip.Text.text = s.text;
+                chip.Text.color = s.col;
+                if (mode == Mode.Target) aimLabels.Add(new Rect(x, y, width, h));
+                x += width + gap;
             }
         }
 
@@ -1789,13 +1944,28 @@ namespace Silence.View
             return forecast;
         }
 
+        readonly List<OpenAi.Threat> shooterShots = new List<OpenAi.Threat>();
+        readonly List<int> shotTargets = new List<int>();
+        readonly System.Text.StringBuilder gunsBuffer = new System.Text.StringBuilder();
+
         /// <summary>One enemy's guns in the forecast, by target: "LANCE 4 + BROADSIDE 3 AT SIXTH VERDICT".</summary>
-        string GunsText(List<OpenAi.Threat> shots)
+        string GunsText()
         {
-            var parts = new List<string>();
-            foreach (int id in shots.Select(x => x.TargetId).Distinct())
-                parts.Add(string.Join(" + ", shots.Where(x => x.TargetId == id).Select(x => $"{x.Weapon} {x.Damage}")) + " AT " + battle.Get(id).Name);
-            return string.Join(";  ", parts).ToUpperInvariant();
+            var text = gunsBuffer.Clear();
+            foreach (int id in shotTargets)
+            {
+                if (text.Length > 0) text.Append(";  ");
+                bool first = true;
+                foreach (var shot in shooterShots)
+                {
+                    if (shot.TargetId != id) continue;
+                    if (!first) text.Append(" + ");
+                    text.Append(shot.Weapon).Append(' ').Append(shot.Damage);
+                    first = false;
+                }
+                text.Append(" AT ").Append(battle.Get(id).Name);
+            }
+            return text.ToString().ToUpperInvariant();
         }
 
         /// <summary>The ship of yours the commander hunts (its quarry from your last meeting), or -1.</summary>
@@ -1806,15 +1976,144 @@ namespace Silence.View
             return quarry != null && quarry.Alive ? quarry.Id : -1;
         }
 
+        // In target mode a missile countdown can land on top of the shot estimate.
+        // Keep each label close to its anchor and use the nearest free line.
+        readonly List<Rect> aimLabels = new List<Rect>();
+
+        void ReserveAimSpace()
+        {
+            // Rosters, the active description, the helm ship and live ammunition.
+            aimLabels.Add(new Rect(12 - exX, 52 - exY, 352, 70 + battle.Live(OpenSide.Player).Count(s => !s.IsCraft) * 80));
+            int count = battle.Ships.Count(s => s.Side == OpenSide.Enemy && !s.IsCraft);
+            float strip = Mathf.Min(864f, count * 156f);
+            aimLabels.Add(new Rect(Ui.RefW + exX - strip - 20, 50 - exY, strip, 145));
+            for (int i = 0; i < shown.Count; i++)
+            {
+                if (!shown[i].Alive || battle.Ships[i].IsCraft) continue;
+                var at = Model(shown[i].Pos);
+                // Protect the helm brackets and the center of each sprite. A larger
+                // exclusion zone here would push the ship's own name out of place.
+                aimLabels.Add(i == helm ? new Rect(at.x - 88, at.y - 38, 176, 74)
+                    : new Rect(at.x - 42 * scale, at.y - 16 * scale, 84 * scale, 32 * scale));
+            }
+            foreach (var missile in flying.Values)
+            {
+                var at = Model(missile.Pos);
+                aimLabels.Add(new Rect(at.x - 18, at.y - 9, 36, 18));
+            }
+            if (descRoot.Find("Description") is RectTransform pane)
+                aimLabels.Add(new Rect(pane.anchoredPosition.x, exY - pane.anchoredPosition.y, pane.rect.width, pane.rect.height));
+        }
+
+        float AimLabelY(Vector2 at, float w, float height = 20f)
+        {
+            float x = at.x - w / 2f;
+            for (int i = 0; i <= 24; i++)
+            {
+                float y = at.y + (i % 2 == 0 ? i / 2 : -(i + 1) / 2) * 21f;
+                if (y - height / 2 < 44f - exY || y + height / 2 > ConsoleY + exY - 2f) continue;
+                var rect = new Rect(x, y - height / 2, w, height);
+                bool taken = false;
+                foreach (var other in aimLabels)
+                    if (rect.Overlaps(other)) { taken = true; break; }
+                if (taken) continue;
+                aimLabels.Add(rect);
+                return y;
+            }
+            aimLabels.Add(new Rect(x, at.y - height / 2, w, height));
+            return at.y;
+        }
+
+        // These belong to labelRoot for this screen's lifetime. Keep separate pools so
+        // numbers never inherit an icon or edge, and preserve the original paint order.
+        sealed class BattleLabel
+        {
+            public Image Box, Icon, Edge;
+            public TextMeshProUGUI Text;
+        }
+
+        readonly List<BattleLabel> callouts = new List<BattleLabel>();
+        readonly List<BattleLabel> chips = new List<BattleLabel>();
+        int usedCallouts, usedChips, labelOrder;
+
+        BattleLabel RentLabel(List<BattleLabel> pool, ref int used, bool chip)
+        {
+            if (used == pool.Count)
+            {
+                var box = Ui.Fill(labelRoot, chip ? "Status" : "Callout", 0, 0, 18, 18, new Color(0.04f, 0.05f, 0.07f, 0.9f));
+                var label = new BattleLabel { Box = box };
+                if (chip)
+                {
+                    label.Edge = Ui.Fill(box.transform, "Edge", 0, 16, 18, 2, Color.white);
+                    label.Icon = Ui.Img(box.transform, "Icon", null, 3, 2, 12, 12);
+                    label.Icon.enabled = false;
+                }
+                label.Text = Ui.Label(box.transform, "", Skin.Stencil, 12, Color.white, chip ? 17 : 0, chip ? 2 : 3,
+                    18, 14, chip ? TextAlignmentOptions.Left : TextAlignmentOptions.Center);
+                label.Text.textWrappingMode = TextWrappingModes.NoWrap;
+                pool.Add(label);
+            }
+            return pool[used++];
+        }
+
+        void PositionLabel(RectTransform box, float x, float y, float w, float h)
+        {
+            var pos = new Vector2(x, -y);
+            if (box.anchoredPosition != pos) box.anchoredPosition = pos;
+            var size = new Vector2(w, h);
+            if (box.sizeDelta != size) box.sizeDelta = size;
+            if (box.GetSiblingIndex() != labelOrder) box.SetSiblingIndex(labelOrder);
+            labelOrder++;
+            if (!box.gameObject.activeSelf) box.gameObject.SetActive(true);
+        }
+
+        static void RetireLabels(List<BattleLabel> pool, int used)
+        {
+            for (int i = used; i < pool.Count; i++)
+            {
+                var obj = pool[i].Box.gameObject;
+                if (!obj.activeSelf) break; // the rest of this pool is already parked
+                obj.SetActive(false);
+            }
+        }
+
         void Callout(Vector2 at, string text, Color col)
         {
-            float w = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]*>", "").Length * 8f + 16f;
-            var bg = Ui.Fill(labelRoot, "Callout", Mathf.Round(at.x - w / 2f), Mathf.Round(at.y - 9f), w, 18, new Color(0.04f, 0.05f, 0.07f, 0.9f));
-            var t = Ui.Label(bg.transform, text, Skin.Stencil, 12, col, 0, 3, w, 14, TextAlignmentOptions.Center);
-            t.textWrappingMode = TextWrappingModes.NoWrap;
+            int letters = text.IndexOf('<') < 0 ? text.Length : System.Text.RegularExpressions.Regex.Replace(text, "<[^>]*>", "").Length;
+            float w = letters * 8f + 16f;
+            // Keep the small shield numbers anchored to the arc they describe.
+            if (mode == Mode.Target && text.Length > 2)
+            {
+                at.x = Mathf.Clamp(at.x, w / 2 - exX + 4, Ui.RefW + exX - w / 2 - 4);
+                at.y = Mathf.Clamp(at.y, TopH + 12 - exY, ConsoleY + exY - 12);
+                at.y = AimLabelY(at, w);
+            }
+            else if (mode == Mode.Target) aimLabels.Add(new Rect(at.x - w / 2f, at.y - 10, w, 20));
+            var label = RentLabel(callouts, ref usedCallouts, false);
+            PositionLabel(label.Box.rectTransform, Mathf.Round(at.x - w / 2f), Mathf.Round(at.y - 9f), w, 18);
+            if (label.Text.rectTransform.sizeDelta.x != w) label.Text.rectTransform.sizeDelta = new Vector2(w, 14);
+            label.Text.text = text;
+            label.Text.color = col;
         }
 
         // ---------------------------------------------------------------- HUD
+
+        int shownCrew;
+        bool endReady;
+        int quickVictim = -1;
+        static void RememberPointer()
+        {
+            var button = Mouse.current?.leftButton;
+            if (button != null && (button.isPressed || button.wasReleasedThisFrame))
+                BattleLauncher.PointerBlockedUntil = Time.realtimeSinceStartupAsDouble + 0.35;
+        }
+
+        void RefreshCommand()
+        {
+            deckLabel.text = $"{battle.Command} OF {battle.MaxCommand} LEFT"
+                + (shownCrew >= 0 ? $"\n<color=#{Gloss.CrewColour}>{battle.CrewName.ToUpperInvariant()} {shownCrew}</color>" : "")
+                + (battle.Hangar >= 0 ? $"\n{Gloss.Craft.ToUpperInvariant()} {battle.Hangar} IN, {battle.CraftOut(OpenSide.Player)} OUT" : "");
+        }
 
         void Refresh()
         {
@@ -1826,16 +2125,13 @@ namespace Silence.View
                 sockets[i].gameObject.SetActive(i < battle.MaxCommand);
                 pips[i].gameObject.SetActive(i < battle.Command);
             }
-            deckLabel.text = $"{battle.Command} OF {battle.MaxCommand} LEFT"
-                + (battle.Ordinals >= 0 ? $"\n<color=#{Gloss.CrewColour}>{battle.CrewName.ToUpperInvariant()} {battle.Ordinals}</color>" : "")
-                + (battle.Hangar >= 0 ? $"\n{Gloss.Craft.ToUpperInvariant()} {battle.Hangar} IN, {battle.CraftOut(OpenSide.Player)} OUT" : "");
+            if (mode != Mode.Busy) shownCrew = battle.Ordinals;
+            RefreshCommand();
             endTurn.interactable = mode != Mode.Busy && mode != Mode.Over;
             nextShip.interactable = mode == Mode.Idle;
-            int waiting = Waiting();
-            bool ready = waiting == 0 && mode != Mode.Busy && mode != Mode.Over;
-            endGlow.gameObject.SetActive(ready);
-            endStatus.text = mode == Mode.Busy ? "" : ready ? "FLEET READY  -  END THE TURN" : $"{waiting} SHIP{(waiting == 1 ? "" : "S")} CAN STILL ACT  -  TAB";
-            endStatus.color = ready ? Skin.Good : Skin.Warn;
+            doneShip.interactable = mode == Mode.Idle && helm >= 0 && !doneShips.Contains(helm) && !battle.Get(helm).Guarding;
+            UpdateEndStatus();
+            PrepareCoach();
             RebuildPanels();
             RebuildHand();
             Redraw();
@@ -1910,7 +2206,8 @@ namespace Silence.View
                 tag.raycastTarget = true;
                 var p = tag.transform;
                 int id = s.Id;
-                tag.gameObject.AddComponent<PointerRelay>().Click = _ => { if (shown[id].Alive && mode == Mode.Idle) { helm = id; Refresh(); } };
+                tag.gameObject.AddComponent<PointerRelay>().Click = _ => { if (shown[id].Alive && mode == Mode.Idle) SelectHelm(id); };
+                if (coach != null && s == suggestedShip) MarkOpportunity(p, w, h);
                 bool waiting = Waiting(s);
                 if (sh.Alive)
                 {
@@ -1947,12 +2244,14 @@ namespace Silence.View
                 for (int k = 0; k < s.MaxAP; k++)
                     Ui.Img(p, "AP", Skin.Pip, w - 24 - k * 18, sel ? 48 : 9, 14, 14, k < s.AP ? ActionCol : PipOff);
                 if (sel) Ui.Label(p, "ACTIONS", Skin.Stencil, 12, ActionCol, x0, 47, 80, 16);
-                // its guns: a red square each, dark once fired, so who still has shots reads from the corner of the eye
+                // The same clear-shot check drives the roster, coach and weapon tiles.
                 for (int k = 0; k < guns.Count; k++)
                 {
-                    var pip = Ui.Fill(p, "Gun", w - 20 - s.MaxAP * 18 - 8 - k * 10, sel ? 51 : 12, 8, 8, guns[guns.Count - 1 - k].Wait == 0 ? Skin.Bad : PipOff);
+                    var gun = guns[guns.Count - 1 - k];
+                    var pip = Ui.Fill(p, "Gun", w - 20 - s.MaxAP * 18 - 8 - k * 10, sel ? 51 : 12, 8, 8,
+                        sh.Alive && TargetList(s, gun).Count > 0 ? Skin.Good : PipOff);
                     pip.raycastTarget = true;
-                    Tip.On(pip, "Guns", "A red square for each weapon this ship has not fired this turn; dark once it has fired or while it rests.");
+                    Tip.On(pip, gun.Name, "A lit square means this weapon has a clear shot now.");
                 }
                 ThinBar(p, x0, 32 + row, tw - 78, 6, sh.Hull / (float)s.MaxHull, Skin.Good);
                 ThinBar(p, x0, 40 + row, tw - 78, 3, s.Heat / (float)s.HeatCap, Skin.Warn);
@@ -1967,11 +2266,15 @@ namespace Silence.View
             var enemies = battle.Ships.Where(x => x.Side == OpenSide.Enemy && !x.IsCraft).ToList();
             // as wide as a name needs, narrower when the enemy is many
             const float EH = 110f, Gap = 8f;
-            float EW = Mathf.Floor(Mathf.Clamp((980f + Gap) / Mathf.Max(1, enemies.Count) - Gap, 100f, 148f));
+            // A large boss group otherwise covers the last ally in the opening formation.
+            float EW = Mathf.Floor(Mathf.Clamp((856f + Gap) / Mathf.Max(1, enemies.Count) - Gap, 96f, 148f));
             float ex = Ui.RefW + exX - 20f - enemies.Count * (EW + Gap) + Gap;
             var aims = new Dictionary<int, int>();
+            int echoNumber = 0;
             foreach (var s in enemies)
             {
+                // The strip includes lost ships, so each Echo keeps its number after a kill.
+                if (s.Echo) echoNumber++;
                 var sh = shown[s.Id];
                 bool aiming = sh.Alive && s.IntentTargetId >= 0 && battle.Get(s.IntentTargetId).Alive;
                 bool dodged = aiming && mode != Mode.Busy && OpenAi.Slipped(battle, s);
@@ -1992,7 +2295,14 @@ namespace Silence.View
                     ThinBar(b, Ui.KitOn ? 12 : 8, 64, EW - (Ui.KitOn ? 24 : 16), 5, sh.Hull / (float)s.MaxHull, EnemyCol);
                     // its name (portraits crop the big hulls), and the ship of yours it aims at
                     // a rare variant's name is in gold, the colour of what it pays
-                    var nm = Ui.Label(b, s.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Hex(s.Rare ? Gloss.Relic : Gloss.Plain), 4, 72, EW - 8, 18, TextAlignmentOptions.Center);
+                    string caption = s.Name;
+                    if (s.Echo)
+                    {
+                        if (caption.StartsWith("Echo of the ")) caption = caption.Substring("Echo of the ".Length);
+                        else if (caption.StartsWith("Echo of ")) caption = caption.Substring("Echo of ".Length);
+                        caption = $"E{echoNumber}  {caption}";
+                    }
+                    var nm = Ui.Label(b, caption.ToUpperInvariant(), Skin.Stencil, 12, Skin.Hex(s.Rare ? Gloss.Relic : Gloss.Plain), 4, 72, EW - 8, 18, TextAlignmentOptions.Center);
                     nm.textWrappingMode = TextWrappingModes.NoWrap;
                     nm.overflowMode = TextOverflowModes.Ellipsis;
                     if (aiming)
@@ -2014,7 +2324,8 @@ namespace Silence.View
                 ex += EW + Gap;
             }
             int alive = enemies.Count(s => shown[s.Id].Alive);
-            string threat = $"{alive} ENEM{(alive == 1 ? "Y" : "IES")}";
+            int craft = battle.Ships.Count(s => s.Side == OpenSide.Enemy && s.IsCraft && shown[s.Id].Alive);
+            string threat = $"{alive} SHIP{(alive == 1 ? "" : "S")}" + (craft > 0 ? $" + {craft} CRAFT" : "");
             // each card already names its own target; the line only calls out focus fire
             var focus = aims.Where(kv => kv.Value >= 2).OrderByDescending(kv => kv.Value).ToList();
             if (focus.Count > 0)
@@ -2095,7 +2406,7 @@ namespace Silence.View
                 if (twoRows) SlotStep = 68f;
                 SlotSize = SlotStep >= 100f ? 88f : SlotStep - 4f;
                 float x = AbilityX;
-                int row = 0, key = 0;
+                int row = 0;
                 for (int g = 0; g < GroupNames.Length; g++)
                 {
                     var members = barOrder.Where(a => GroupOf(a) == g).ToList();
@@ -2105,13 +2416,7 @@ namespace Silence.View
                     float headY = ConsoleY + (twoRows ? 4f + row * 86f : 6f), y = twoRows ? headY + 14f : SlotY;
                     // one colour for every group: red, cyan and orange already mean damage, shields and heat on this screen
                     var col = Holo;
-                    // the heading: for weapons, how many have not fired yet, so what is left to shoot with reads at a glance
                     string head = GroupNames[g];
-                    if (g == 0)
-                    {
-                        int left = members.Count(a => a.Wait == 0);
-                        head += width >= 150f ? $"   <color=#ffffff>{left} OF {members.Count} LEFT</color>" : $" <color=#ffffff>{left}/{members.Count}</color>";
-                    }
                     // drawn plates reach a little above their slots: the heading moves up out of their way, and the rule
                     // that tied a group together is not needed over plates that already stand together
                     var title = Ui.Label(handRoot, head, Skin.Stencil, 12, col, x, headY - SlotRim, Mathf.Max(width, 150f), 14);
@@ -2125,19 +2430,21 @@ namespace Silence.View
                         bool lit = why == null && live && (a.Kind != OpenKind.Fire || targets > 0);
                         var well = Slot(a, x, y, why == null && live, WithA(col, lit ? 0.85f : why == null ? 0.4f : 0.2f));
                         Ui.Fill(well.transform, "Key", 4, 4, 16, 18, ChipBg);
-                        Ui.Label(well.transform, key < 10 ? ((key + 1) % 10).ToString() : "-", Skin.Stencil, 12, key < 10 ? Skin.Text : Muted, 4, 6, 16, 14, TextAlignmentOptions.Center);
-                        key++;
+                        string key = BarKey(a);
+                        if (key != "") Ui.Label(well.transform, key, Skin.Stencil, 12, Skin.Text, 4, 6, 16, 14, TextAlignmentOptions.Center);
+                        if (coach != null && a == suggestedGun) MarkOpportunity(well.transform, SlotSize, SlotSize);
                         if (a.Kind == OpenKind.Guard) { Ui.Fill(well.transform, "All", SlotSize - 34, 4, 30, 18, ChipBg); Ui.Label(well.transform, "ALL", Skin.Stencil, 12, ActionCol, SlotSize - 34, 6, 30, 14, TextAlignmentOptions.Center); }
                         else
                             for (int k = 0; k < a.Cost; k++)
                                 Ui.Img(well.transform, "AP", Skin.Pip, SlotSize - 20 - k * 16, 5, 14, 14, ActionCol);
                         Effect(well.transform, a);
-                        if (a.Heat > 0)
+                        int heat = battle.HeatCost(a);
+                        if (heat > 0)
                         {
                             // it would take the ship over its heat cap: a red chip, and the plate burns red, so it reads before it is hovered
-                            bool redline = why == null && ship.Heat + a.Heat > ship.HeatCap;
+                            bool redline = why == null && ship.Heat + heat > ship.HeatCap;
                             Ui.Fill(well.transform, "Heat", 4, 24, 24, 16, redline ? Skin.Bad : ChipBg);
-                            Ui.Label(well.transform, $"+{a.Heat}", Skin.Stencil, 12, redline ? Color.white : Skin.Warn, 4, 25, 24, 14, TextAlignmentOptions.Center);
+                            Ui.Label(well.transform, $"+{heat}", Skin.Stencil, 12, redline ? Color.white : Skin.Warn, 4, 25, 24, 14, TextAlignmentOptions.Center);
                             if (redline && well.transform.parent != handRoot)
                             {
                                 var plate = well.transform.parent.GetComponent<Image>();
@@ -2188,7 +2495,7 @@ namespace Silence.View
                 if (why != null && live)
                 {
                     Ui.Fill(well.transform, "Off", 4, 4, SlotSize - 8, SlotSize - 8, new Color(0f, 0f, 0f, 0.45f));
-                    Chip(well.transform, c.Wait > 0 ? (c.Wait == 1 && c.Cooldown == 0 ? "GIVEN" : $"REST {c.Wait}") : "NO COMMAND", c.Wait > 0 ? NameCol : CommandCol);
+                    Chip(well.transform, c.Wait > 0 ? (c.Wait == 1 && c.Cooldown == 0 ? "GIVEN" : $"REST {c.Wait}") : cost > battle.Command ? "NO CMD" : "SILENCED", c.Wait > 0 ? NameCol : CommandCol);
                 }
                 Ui.Label(handRoot, c.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Muted, x + SlotSize / 2f - LabelW / 2f, y + SlotSize + 5, LabelW, 30, TextAlignmentOptions.Top);
                 handOrder.Add(c);
@@ -2239,7 +2546,13 @@ namespace Silence.View
             if (c == selected) Ui.Img(handRoot, "Selected", Skin.Select, x - 3 - rimOut, y - 3 - rimOut, SlotSize + 6 + rimOut * 2f, SlotSize + 6 + rimOut * 2f, Skin.BrassLight, true);
             var relay = well.gameObject.AddComponent<PointerRelay>();
             relay.Click = _ => OnCard(c);
-            relay.Enter = () => { focus = c; DrawDescription(); MarkFocus(x, y, size); };
+            relay.Enter = () =>
+            {
+                focus = c;
+                if (coach != null && c == suggestedGun) coach.Inspected = helm;
+                DrawDescription();
+                MarkFocus(x, y, size);
+            };
             relay.Exit = () => { if (focus == c) { focus = null; DrawDescription(); MarkFocus(-1, -1); } };
             return well;
         }
@@ -2275,13 +2588,22 @@ namespace Silence.View
         }
 
         /// <summary>Why an ability cannot be used, in a word or two.</summary>
+        string BarKey(OpenCard card)
+        {
+            int i = barOrder.IndexOf(card);
+            return i >= 0 && i < 10 ? ((i + 1) % 10).ToString() : "";
+        }
+
         string Short(OpenShip s, OpenCard a)
         {
+            if (a.Stolen) return "STOLEN";
+            if (a.CrewCost > 0 && a.CrewCost > battle.Ordinals) return "NO CREW";
+            if (s.Silenced > 0 && a.Kind != OpenKind.Fire && a.Kind != OpenKind.Passive) return "SILENCED";
             if (a.Kind == OpenKind.Fire && a.Weapon != null && a.Weapon.Disabled > 0) return "KNOCKED OUT";
-            if (a.Wait > 0) return a.Cooldown == 0 ? "FIRED" : $"REST {a.Wait}";
+            if (a.Wait > 0) return a.Cooldown == 0 ? (a.Kind == OpenKind.Fire ? "FIRED" : "USED") : $"REST {a.Wait}";
             if (a.Kind == OpenKind.Passive) return "ALWAYS ON";
             if (a.Kind == OpenKind.Guard && s.Guarding) return "ON GUARD";
-            if (s.AP < System.Math.Max(1, a.Cost)) return SlotSize < 80f ? "NO AP" : "NO ACTIONS";
+            if (s.AP < System.Math.Max(1, a.Cost)) return s.AP == 0 ? "NO AP" : $"NEED {a.Cost} AP";
             if (a.Kind == OpenKind.Burn) return "NO ROOM";
             if (a.Kind == OpenKind.Launch) return battle.Hangar <= 0 ? "EMPTY" : "MAX OUT";
             return "NOT NOW";
@@ -2303,6 +2625,12 @@ namespace Silence.View
             var sh = shown[s.Id];
             // straight on the console's glass: the model on the left, its numbers in a column beside it
             var card = Ui.Box(handRoot, "Ship card", 0, ConsoleY, 400, Ui.RefH - ConsoleY);
+            if (compact)
+            {
+                CompactReadout(card, s, sh);
+                ShipControls(card, live);
+                return;
+            }
             var model = ShipSprite(s.Art, s.Heading);
             if (model != null)
                 Ui.Img(card, "Model", model, Mathf.Round(76 - model.rect.width / 2f), Mathf.Round(66 - model.rect.height / 2f), model.rect.width, model.rect.height);
@@ -2320,20 +2648,39 @@ namespace Silence.View
             for (int k = 0; k < s.MaxAP; k++)
                 Ui.Img(card, "AP", Skin.Pip, 222 + k * 20, 152, 16, 16, k < s.AP ? ActionCol : PipOff);
             Ui.Label(card, $"{s.AP} OF {s.MaxAP} LEFT", Skin.Stencil, 12, ActionCol, 230 + s.MaxAP * 20, 152, 130, 16);
-            if (live)
-            {
-                // a move that can still be taken back puts Back beside Done
-                bool back = battle.CanUndo;
-                var done = HoloBtn(card, back ? "Done" : "Done  -  F", back ? 78 : 12, 134, back ? 62 : 128, 36, DoneWithShip, 16);
-                done.interactable = !doneShips.Contains(s.Id) && !s.Guarding;
-                Tip.On(done.targetGraphic, "Done", "Finish with this ship for the turn, leaving any actions unspent. Key F.");
-                if (back)
-                {
-                    var undoBtn = HoloBtn(card, "Back", 12, 134, 62, 36, TakeBack, 16);
-                    string who = battle.Get(battle.UndoShip)?.Name ?? "the ship";
-                    Tip.On(undoBtn.targetGraphic, "Back", $"Take back the last move: {who} slides back where it was, facing as it did. Moves can be taken back until any ship acts or the turn ends, or a move picks up salvage or sets off a mine. Backspace or Ctrl+Z.");
-                }
-            }
+            ShipControls(card, live);
+        }
+
+        // The roster already shows the selected ship. Spend the room on costs and state at small sizes.
+        void CompactReadout(RectTransform card, OpenShip s, Shown sh)
+        {
+            var name = Ui.Heading(card, s.Name, 16, 14, 4, 376, 32, TextAlignmentOptions.Left, NameCol);
+            name.textWrappingMode = TextWrappingModes.NoWrap;
+            name.overflowMode = TextOverflowModes.Ellipsis;
+            Ui.Heading(card, $"Hull {sh.Hull}/{s.MaxHull}", 16, 14, 38, 184, 32, TextAlignmentOptions.Left, Skin.Good);
+            Ui.Heading(card, $"Heat {s.Heat}/{s.HeatCap}", 16, 202, 38, 188, 32, TextAlignmentOptions.Left, Skin.Warn);
+            ThinBar(card, 14, 72, 174, 5, sh.Hull / (float)s.MaxHull, Skin.Good);
+            ThinBar(card, 202, 72, 174, 5, s.Heat / (float)s.HeatCap, Skin.Warn);
+            Ui.Heading(card, $"{s.AP} AP", 16, 14, 87, 110, 32, TextAlignmentOptions.Left, ActionCol);
+            Ui.Heading(card, $"Move {s.MoveLeft / 1000f:0.#}", 16, 138, 87, 160, 32, TextAlignmentOptions.Left, Skin.Cyan);
+            Ui.Label(card, $"TURN {OpenBattle.FaceLimit(s)}°", Skin.Stencil, 12, Skin.Text, 296, 96, 90, 18, TextAlignmentOptions.Right);
+            var sides = Ui.Label(card, "SHIELDS / ARMOR BY SIDE", Skin.Stencil, 12, Skin.Cyan, 154, 134, 230, 36, TextAlignmentOptions.Center);
+            sides.raycastTarget = true;
+            Tip.On(sides, "Shields / armor", () => string.Join("\n", Enumerable.Range(0, 4).Select(i =>
+                $"{ArcName((OpenArc)i)}    {sh.Arcs[i]} shields   {PlateOn(s, i)} armor")), Gloss.Shield);
+        }
+
+        // Burn is an ability. Undo restores the move that followed it, never the ability.
+        readonly Stack<int> undoBurns = new Stack<int>();
+
+        void ShipControls(Transform card, bool live)
+        {
+            if (!live || !battle.CanUndo) return;
+            var undo = HoloBtn(card, "Undo move", 12, 134, 128, 36, TakeBack, 16);
+            string who = battle.Get(battle.UndoShip)?.Name ?? "the ship";
+            int burns = undoBurns.Count > 0 ? undoBurns.Peek() : 0;
+            string paid = burns > 0 ? $" {burns} Burn{(burns == 1 ? "" : "s")} already paid. AP and heat stay spent." : "";
+            Tip.On(undo.targetGraphic, "Undo move", $"Restore {who}'s last position and facing.{paid} Backspace or Ctrl+Z.");
         }
 
         /// <summary>How far the ship can still move this turn and how far it can turn, with what to click.</summary>
@@ -2413,6 +2760,27 @@ namespace Silence.View
             }
         }
 
+        void ToggleExpend()
+        {
+            if (mode != Mode.Target || selected == null || selected.ExpendCost <= 0 || battle.Ordinals < selected.ExpendCost) return;
+            expend = !expend;
+            RefreshAim();
+        }
+
+        void TogglePull()
+        {
+            if (mode != Mode.Target || selected?.Weapon == null || selected.Weapon.Push <= 0 || selected.Weapon.PullOnly) return;
+            pull = !pull;
+            RefreshAim();
+        }
+
+        void RefreshAim()
+        {
+            RebuildHand(); // includes DrawDescription, even when the pointer has not moved
+            Redraw();
+            ShowHint();
+        }
+
         /// <summary>
         /// The explanation panel: what the hovered (or chosen) ability or order does, what it costs, and what it can
         /// do right now; with nothing hovered, a word on the steered ship and what is left for it.
@@ -2442,16 +2810,27 @@ namespace Silence.View
             string why = order ? battle.WhyNot(c) : ship != null ? AbilityWhyNot(ship, c) : null;
 
             // the name, and what it costs on the same line when both fit; otherwise the costs go under the name
-            var name = Ui.Label(well, c.Name.ToUpperInvariant(), Skin.Stencil, 12, order ? CommandCol : NameCol, 14, 10, W, 18);
+            var face = compact ? Skin.Body : Skin.Stencil;
+            int size = compact ? 16 : 12;
+            var name = Ui.Label(well, c.Name.ToUpperInvariant(), face, size, order ? CommandCol : NameCol, 14, 10, W, 18);
             name.textWrappingMode = TextWrappingModes.NoWrap;
             var costs = new List<string>();
             if (order) costs.Add(Cmd + (battle.CostOf(c) == 0 ? "FREE" : $"{battle.CostOf(c)} COMMAND") + E);
             else if (c.Kind == OpenKind.Guard) costs.Add(A + "TAKES THE ACTIONS LEFT" + E);
+            else if (compact) costs.Add(A + $"{c.Cost} AP" + E);
             else costs.Add(A + $"{c.Cost} ACTION{(c.Cost == 1 ? "" : "S")}" + E);
-            if (c.Heat > 0) costs.Add(Ht + $"+{c.Heat} HEAT" + E);
+            int heat = battle.HeatCost(c);
+            if (c.Heat > 0) costs.Add(Ht + $"+{heat} HEAT" + E);
+            int spend = c.CrewCost + (c == selected && expend ? c.ExpendCost : 0);
+            if (spend > 0 && battle.Ordinals >= 0)
+            {
+                string left = spend <= battle.Ordinals ? $"{battle.Ordinals - spend} LEFT" : $"{battle.Ordinals} AVAILABLE";
+                costs.Add($"<color=#{Gloss.CrewColour}>-{spend} {battle.CrewName.ToUpperInvariant()}  ({left})</color>");
+            }
             if (c.Kind == OpenKind.Fire) costs.Add(c.Cooldown > 0 ? $"RESTS {c.Cooldown} TURN{(c.Cooldown == 1 ? "" : "S")} AFTER" : "ONCE A TURN");
             else if (c.Cooldown > 0) costs.Add($"RESTS {c.Cooldown} TURN{(c.Cooldown == 1 ? "" : "S")} AFTER");
-            var cost = Ui.Label(well, (order ? "FLEET ORDER  -  " : (ship != null ? ship.Name.ToUpperInvariant() + "  -  " : "")) + string.Join("   ", costs), Skin.Stencil, 12, Muted, 14, 10, W, 18, TextAlignmentOptions.Right);
+            string owner = compact || spend > 0 ? "" : order ? "FLEET ORDER  -  " : ship != null ? ship.Name.ToUpperInvariant() + "  -  " : "";
+            var cost = Ui.Label(well, owner + string.Join("   ", costs), face, size, Muted, 14, 10, W, 18, TextAlignmentOptions.Right);
             cost.textWrappingMode = TextWrappingModes.NoWrap;
             float ty = 34f;
             if (Mathf.Ceil(name.GetPreferredValues(name.text).x) + 24f + Mathf.Ceil(cost.GetPreferredValues(cost.text).x) > W)
@@ -2462,20 +2841,24 @@ namespace Silence.View
             }
 
             // what it does, then how it works, each as tall as its lines
-            ty += Fit(Ui.Body(well, Tint(c.Text), 16, 14, ty, W, 20), W) + 8f;
+            // A Quiet Engine changes the price printed in the ability's base text too.
+            string rules = heat == c.Heat ? c.Text : c.Text?.Replace($"+{c.Heat} Heat", $"+{heat} Heat");
+            ty += Fit(Ui.Body(well, Tint(rules), 16, 14, ty, W, 20), W) + 8f;
             string how = HowItWorks(c);
             if (how != "") ty += Fit(Ui.Body(well, how, 16, 14, ty, W, 20, TextAlignmentOptions.TopLeft, Muted), W) + 8f;
 
             // the line that says what happens now; heat past the cap gets a red band of its own above it
-            int over = ship != null && !order ? ship.Heat + c.Heat - ship.HeatCap : 0;
-            bool hot = why == null && c.Heat > 0 && over > 0;
+            int over = ship != null && !order ? ship.Heat + heat - ship.HeatCap : 0;
+            bool hot = why == null && heat > 0 && over > 0;
             if (hot)
             {
                 bool strain = over >= OpenBattle.StrainMargin;
                 string head = strain ? "REACTOR STRAIN" : "REDLINE";
-                string say = strain
-                    ? $"This takes {ship.Name} to {ship.Heat + c.Heat} of {ship.HeatCap} Heat. Ending the turn {over} over the cap strains the reactor: -{OpenBattle.StrainDamage} hull, straight through shields."
-                    : $"This takes {ship.Name} to {ship.Heat + c.Heat} of {ship.HeatCap} Heat. Ending the turn {over} over the cap sets it Burning {over}. Vent first, or end the turn cooler.";
+                int fire = Mathf.Max(0, over - battle.Perks.StatusWard);
+                string effect = strain ? $"costs {Mathf.Min(ship.Hull, OpenBattle.StrainDamage)} hull through shields."
+                    : fire > 0 ? $"adds {fire} Burning. Vent first, or end the turn cooler."
+                    : "adds no Burning thanks to your protection.";
+                string say = $"This takes {ship.Name} to {ship.Heat + heat} of {ship.HeatCap} Heat. Ending the turn {over} over the cap {effect}";
                 var band = Ui.Fill(well, "Overheat", 8, ty, DescW - 16, 20, WithA(Skin.Bad, 0.2f));
                 var bar = Ui.Fill(well, "Overheat bar", 8, ty, 4, 20, Skin.Bad);
                 Ui.Label(well, "!  " + head, Skin.Stencil, 12, Color.white, 20, ty + 6, W - 8, 18);
@@ -2489,14 +2872,16 @@ namespace Silence.View
             string line; Color col;
             if (why != null) { line = why.ToUpperInvariant(); col = Skin.Warn; }
             else if (hot) { line = c == selected && mode == Mode.Target ? "CLICK A TARGET TO USE IT ANYWAY.  ESC PUTS IT BACK." : "YOU CAN STILL USE IT: THE HEAT ONLY COUNTS WHEN THE TURN ENDS."; col = Skin.Warn; }
-            else if (c == selected && mode == Mode.Target) { line = c.Target == OpenTarget.Ally ? "CLICK ONE OF YOUR SHIPS.  ESC PUTS IT BACK." : "CLICK AN ENEMY ON THE TABLE.  ESC PUTS IT BACK."; col = Skin.BrassLight; }
+            else if (c == selected && mode == Mode.Target) { line = c.Target == OpenTarget.Ally ? "CLICK ONE OF YOUR SHIPS.  ESC PUTS IT BACK." : "CHOOSE A TARGET.  ESC CANCELS."; col = Skin.BrassLight; }
             else if (!order && c.Kind == OpenKind.Fire && ship != null)
             {
                 var list = TargetList(ship, c);
-                line = list.Count > 0 ? "CAN HIT NOW:  " + string.Join(",  ", list.Select(t => t.Name.ToUpperInvariant())) : c.Weapon.Missile ? "NO ENEMY IN RANGE ON A CLEAR LINE." : "NO ENEMY IN ITS ARC AND RANGE.  TURN OR CLOSE IN NEXT TURN.";
+                line = list.Count > 0 ? "CAN HIT NOW:  " + string.Join(",  ", list.Select(t => t.Name.ToUpperInvariant())) : NoShotReason(ship, c);
                 col = list.Count > 0 ? Skin.Good : Muted;
             }
-            else { line = "READY.  CLICK IT" + (order ? "." : " OR PRESS " + (ship.Abilities.IndexOf(c) + 1) + "."); col = Skin.Good; }
+            else { line = "READY"; col = Skin.Good; }
+            string shortcut = BarKey(c);
+            if (shortcut != "" && c != selected) line = $"[{shortcut}]  " + line;
 
             // a toggle that rides along with the next use sits at the right of that line
             bool toggle = false;
@@ -2504,7 +2889,7 @@ namespace Silence.View
             {
                 // Expend: a toggle that rides along with the next use of this ability
                 bool can = battle.Ordinals >= c.ExpendCost;
-                var btn = HoloBtn(well, expend ? "Expend: on" : "Expend: off", W - 136, ty - 4, 150, 24, () => { expend = !expend; DrawDescription(); RebuildHand(); }, 12, Skin.Hex(Gloss.CrewColour));
+                var btn = HoloBtn(well, expend ? "Expend: on" : "Expend: off", W - 136, ty - 4, 150, 24, ToggleExpend, 12, Skin.Hex(Gloss.CrewColour));
                 btn.interactable = can;
                 Tip.On(btn.targetGraphic, "Expend", $"Spend {c.ExpendCost} {battle.CrewName} for +{c.ExpendBonus} damage{(c.ExpendIgnoresShields ? ", past shields" : "")}. You have {battle.Ordinals}. Key E.");
                 toggle = true;
@@ -2512,10 +2897,15 @@ namespace Silence.View
             if (!order && c == selected && ship != null && mode == Mode.Target && c.Weapon != null && c.Weapon.Push > 0 && !c.Weapon.PullOnly)
             {
                 // Push or pull: a toggle that rides along with the next shot of this weapon
-                var btn = HoloBtn(well, pull ? "Pull: on" : "Pull: off", W - 136, ty - 4, 150, 24, () => { pull = !pull; DrawDescription(); RebuildHand(); }, 12, Skin.Hex(Gloss.Danger));
+                var btn = HoloBtn(well, pull ? "Pull: on" : "Pull: off", W - 136, ty - 4, 150, 24, TogglePull, 12, Skin.Hex(Gloss.Danger));
                 btn.gameObject.name = "PullToggle";
                 Tip.On(btn.targetGraphic, "Push or pull", $"Off: the target is shoved {c.Weapon.Push / 1000} spans away from this ship. On: it is shoved that far toward this ship. Shoved into a rock it takes {OpenBattle.ShoveRockDamage} damage. Key P.");
                 toggle = true;
+            }
+            if (spend > 0 && spend == battle.Ordinals && why == null)
+            {
+                line = "NO CREW LEFT AFTER THIS.  ORDERS WILL COST +1 COMMAND.";
+                col = Skin.Warn;
             }
             float lw = toggle ? W - 160 : W;
             var status = Ui.Label(well, line, Skin.Stencil, 12, col, 14, ty, lw, 18);
@@ -2528,7 +2918,7 @@ namespace Silence.View
             var paneEdge = well.Find("Edge") as RectTransform;
             if (paneEdge != null && paneEdge.anchorMin == paneEdge.anchorMax) paneEdge.sizeDelta = new Vector2(DescW, h);
             Ui.Place(stem.rectTransform, stem.rectTransform.anchoredPosition.x, y + h, 2, SlotY - y - h);
-            if (hot) HeatPreview(ship, c);
+            if (hot) HeatPreview(ship, heat);
         }
 
         /// <summary>Makes a label as tall as its wrapped lines and returns that height.</summary>
@@ -2543,9 +2933,15 @@ namespace Silence.View
         /// While an ability that would take the steered ship over its heat cap is hovered, its heat bar on the ship card
         /// shows where the heat would go: the bar red and the number it would reach.
         /// </summary>
-        void HeatPreview(OpenShip s, OpenCard c)
+        void HeatPreview(OpenShip s, int heat)
         {
-            int after = s.Heat + c.Heat;
+            int after = s.Heat + heat;
+            if (compact)
+            {
+                Ui.Fill(descRoot, "Heat number", 200, ConsoleY + 37, 190, 42, ChipBg);
+                Ui.Heading(descRoot, $"Heat {after}/{s.HeatCap}", 16, 202, ConsoleY + 38, 188, 32, TextAlignmentOptions.Left, Skin.Bad);
+                return;
+            }
             Ui.Fill(descRoot, "Heat over", 196, ConsoleY + 65, 130, 6, Skin.Bad);
             Ui.Fill(descRoot, "Heat number", 328, ConsoleY + 59, 60, 18, new Color(ChipBg.r, ChipBg.g, ChipBg.b, 1f));
             Ui.Label(descRoot, $"{after}/{s.HeatCap}", Skin.Mono, 12, Skin.Bad, 330, ConsoleY + 60, 56, 16, TextAlignmentOptions.Right);
@@ -2557,11 +2953,11 @@ namespace Silence.View
             battle.DriftEnd(ship, out var stop);
             var hits = ship.Abilities.Where(a => a.Kind == OpenKind.Fire && battle.WhyNot(ship, a) == null && TargetList(ship, a).Count > 0).Select(a => a.Name).ToList();
             string what = Crash(stop) && !doneShips.Contains(ship.Id)
-                ? "its course runs into something."
+                ? "change course to avoid a collision."
                 : hits.Count > 0 && ship.AP > 0
                     ? $"it can fire now: {string.Join(", ", hits)}. Click one, then an enemy."
                     : ship.Guarding ? "on guard: it fires at the first enemy that moves into its arc, or shoots down a salvo aimed at it."
-                    : ship.AP > 0 ? "nothing in reach. Shield, burn or turn, put its actions on Guard, or press Done."
+                    : ship.AP > 0 ? "no clear shot. Preview a move, choose a system or press Done."
                     : "its actions are spent. Set its course if you have not, then Tab to the next ship.";
             return $"<color=#{Gloss.Plain}>{ship.Name}</color>: {what}";
         }
@@ -2569,17 +2965,20 @@ namespace Silence.View
         void Flash(string text, float seconds)
         {
             flash = text;
+            upgradeHint = false;
             flashUntil = Time.unscaledTime + seconds;
         }
 
         void ShowHint()
         {
             if (hint == null) return;
-            if (mode == Mode.Busy) hint.text = "";
-            else if (mode == Mode.Target && selected.IsOrder) hint.text = $"{selected.Name}: click {(selected.Target == OpenTarget.Ally ? "one of your ships" : "an enemy")}. Esc to put it back.";
-            else if (mode == Mode.Target) hint.text = selected.Weapon.Missile
-                ? $"{selected.Name}: click an enemy inside the range ring. Any arc; {(selected.Weapon.Seeker ? "a Seeker steers round wrecks" : "wrecks in the salvo's path stop it")}. Esc to put it back."
-                : $"{selected.Name}: click an enemy in the lit arc. Wrecks and rocks block fire. Esc to put it back.";
+            bool showCoach = false;
+            if (mode != Mode.Idle || asking || logRoot != null || helpShade != null || hailing)
+                hint.text = "";
+            else if (faceMode)
+                hint.text = "Choose a heading in the fan. A / D to turn. Esc to keep course.";
+            else if (moveHint != null) hint.text = moveHint;
+            else if (Time.unscaledTime < endConfirmUntil) hint.text = flash;
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
@@ -2590,9 +2989,33 @@ namespace Silence.View
                     + "  It fires first, then moves to the ring it shows.";
             }
             else if (Time.unscaledTime < flashUntil) hint.text = flash;
+            else if (coach != null && coachHint != null && (suggestedGun == null || coach.Inspected != helm))
+            {
+                hint.text = coachHint;
+                showCoach = true;
+            }
             else if (helm >= 0 && battle.Ships[helm].Alive) hint.text = StatusWords(battle.Ships[helm]) + ShipAdvice(battle.Ships[helm]);
             else hint.text = "Pick a ship, click in its ring to move it, then click which way it faces.";
-            hintGlass.gameObject.SetActive(hint.text != "" && !tooltipShown);
+            bool visible = hint.text != "" && !tooltipShown;
+            if (cue != null) cue.gameObject.SetActive(visible && showCoach);
+            skipCoach.gameObject.SetActive(showCoach);
+            // Short decisions get the larger baked face. Long descriptions keep their normal size.
+            float width = showCoach ? 972f : 1092f;
+            hint.rectTransform.sizeDelta = new Vector2(width, 44f);
+            bool prominent = visible && (showCoach || faceMode || moveHint != null || endConfirmUntil > Time.unscaledTime
+                || upgradeHint && hint.text == flash && Time.unscaledTime < flashUntil);
+            hint.font = Skin.ForScreen(prominent ? Skin.Heading : Skin.Body);
+            hint.fontSize = Skin.Snap(prominent ? Skin.Heading : Skin.Body, 16);
+            hint.fontStyle = prominent ? FontStyles.UpperCase : FontStyles.Normal;
+            if (prominent && hint.GetPreferredValues(hint.text).x > width)
+            {
+                hint.font = Skin.ForScreen(Skin.Body);
+                hint.fontSize = Skin.Snap(Skin.Body, 16);
+                hint.fontStyle = FontStyles.Normal;
+            }
+            hint.color = showCoach ? Skin.BrassLight : Skin.Text;
+            endStatus.gameObject.SetActive(!showCoach && !faceMode && moveHint == null && Time.unscaledTime >= endConfirmUntil);
+            hintGlass.gameObject.SetActive(visible);
         }
 
         // ---------------------------------------------------------------- input
@@ -2623,6 +3046,7 @@ namespace Silence.View
         readonly List<Burst> bursts = new List<Burst>();
         /// <summary>Ships under way right now: their engines are lit.</summary>
         readonly HashSet<int> thrusting = new HashSet<int>();
+        readonly HashSet<(OpenEventKind kind, int id)> moving = new HashSet<(OpenEventKind, int)>();
         /// <summary>Ships tinted by a hit: until when, how long, and in what colour.</summary>
         readonly Dictionary<int, (float Until, float Life, Color Col)> flashed = new Dictionary<int, (float, float, Color)>();
 
@@ -2942,7 +3366,7 @@ namespace Silence.View
         }
 
         /// <summary>What a shot does where it lands: shields ripple on the table, hull throws sparks and tints the ship, and the table shakes by the damage.</summary>
-        void Impact(OpenEvent e, Shown target)
+        void Impact(OpenEvent e, Shown target, bool critical, bool grouped)
         {
             var ship = battle.Ships[e.TargetId];
             // the hit knocks the ship back along the line of fire: further the harder it lands, a nudge if shields or armor take it
@@ -2958,16 +3382,17 @@ namespace Silence.View
                 SparkBurst(target.Pos, Mathf.Min(16, 5 + e.Amount), Skin.Hex("ffc46a"));
                 Tint(e.TargetId, new Color(1f, 0.35f, 0.3f));
                 Jolt(Mathf.Min(0.7f, 0.22f + 0.05f * e.Amount));
-                Hear(e.Amount >= OpenBattle.CritThreshold ? "sfx_hit_heavy" : "sfx_hit", target.Pos);
-                if (e.Absorbed > 0) Hear("sfx_shield", target.Pos, 0.5f);
+                Hear(e.Amount >= OpenBattle.CritThreshold ? "sfx_hit_heavy" : "sfx_hit", target.Pos, grouped ? 0.55f : 1f);
+                if (critical) Hear("sfx_crit", target.Pos, 0.7f);
+                if (e.Absorbed > 0 && !critical && !grouped) Hear("sfx_shield", target.Pos, 0.5f);
             }
             else
             {
                 if (e.Absorbed == 0) SparkBurst(target.Pos, 4, Muted, 0.25f);
                 Jolt(0.12f);
-                Hear(e.Absorbed > 0 ? "sfx_shield" : "sfx_armor", target.Pos);
+                Hear(critical ? "sfx_crit" : e.Absorbed > 0 ? "sfx_shield" : "sfx_armor", target.Pos, grouped ? 0.55f : 1f);
             }
-            if (e.Armored > 0)
+            if (e.PlateBlocked > 0)
             {
                 // the plating on that side takes some of it: a steel flash along the struck side
                 int a = (int)e.Arc;
@@ -2975,7 +3400,7 @@ namespace Silence.View
                     A0 = target.Heading + ArcFrom[a] + 6f, A1 = target.Heading + ArcTo[a] - 6f });
                 bursts.Add(new Burst { Plane = target.Pos, Radius = ship.Radius + 250f, Col = Color.white, Life = 0.18f, Born = Time.unscaledTime, Arc = true,
                     A0 = target.Heading + ArcFrom[a] + 6f, A1 = target.Heading + ArcTo[a] - 6f });
-                if (e.Amount > 0) Hear("sfx_armor", target.Pos, 0.4f);
+                if (e.Amount > 0 && !critical && !grouped) Hear("sfx_armor", target.Pos, 0.4f);
             }
             if (e.Absorbed > 0 && target.Arcs[(int)e.Arc] == 0)
             {
@@ -3085,9 +3510,9 @@ namespace Silence.View
         void Update()
         {
             TickFeel();
-            TickCoach();
+            if (finishedField != null && (mode == Mode.Busy || mode == Mode.Over)) RememberPointer();
             var kb = Keyboard.current;
-            if (kb == null || battle == null) return;
+            if (kb == null || battle == null || helpShade != null) return;
             // the opening hail holds the keys: any of them skips ahead
             if (hailing)
             {
@@ -3101,7 +3526,7 @@ namespace Silence.View
                 previewBlink = !previewBlink;
                 Redraw();
             }
-            if (kb.escapeKey.wasPressedThisFrame) Cancel();
+            if (kb.escapeKey.wasPressedThisFrame && !asking && logRoot == null) Cancel();
             // hold Space while they act to play it at 4x (read before the busy return; Space centres the helm otherwise)
             if (mode == Mode.Busy) ApplySpeed();
             if (kb.lKey.wasPressedThisFrame && !asking)
@@ -3109,31 +3534,27 @@ namespace Silence.View
                 if (logRoot == null) ShowLog();
                 else CloseLog();
             }
+            if (mode == Mode.Over && endReady && logRoot == null && kb.enterKey.wasPressedThisFrame)
+            {
+                Continue();
+                return;
+            }
             if (mode == Mode.Busy || mode == Mode.Over || asking || logRoot != null) return;
             if (kb.rKey.wasPressedThisFrame) ToggleRanges();
-            if (kb.enterKey.wasPressedThisFrame) OnEndTurn();
-            if (kb.f9Key.wasPressedThisFrame) BotTurn();
+            if (kb.enterKey.wasPressedThisFrame) { OnEndTurn(); return; }
+            if (kb.f9Key.wasPressedThisFrame) { BotTurn(); return; }
             bool ctrl = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
             if (kb.backspaceKey.wasPressedThisFrame || (ctrl && kb.zKey.wasPressedThisFrame)) TakeBack();
             else if (kb.zKey.wasPressedThisFrame) Zoom(new Vector2(Cx, Cy));
             if (kb.spaceKey.wasPressedThisFrame) Centre(helm);
-            if (kb.eKey.wasPressedThisFrame && mode == Mode.Target && selected != null && selected.ExpendCost > 0 && battle.Ordinals >= selected.ExpendCost)
-            {
-                expend = !expend;
-                DrawDescription();
-            }
+            if (kb.eKey.wasPressedThisFrame) ToggleExpend();
+            if (kb.pKey.wasPressedThisFrame) TogglePull();
             var pan = new Vector2((kb.rightArrowKey.isPressed ? 1 : 0) - (kb.leftArrowKey.isPressed ? 1 : 0), (kb.downArrowKey.isPressed ? 1 : 0) - (kb.upArrowKey.isPressed ? 1 : 0));
             if (pan != Vector2.zero)
             {
                 camF += pan * 900f * Time.unscaledDeltaTime;
                 ClampCam();
                 ViewChanged();
-            }
-            if (kb.pKey.wasPressedThisFrame && mode == Mode.Target && selected != null && selected.Weapon != null && selected.Weapon.Push > 0 && !selected.Weapon.PullOnly)
-            {
-                pull = !pull;
-                DrawDescription();
-                RebuildHand();
             }
             if (mode == Mode.Idle && helm >= 0)
             {
@@ -3146,6 +3567,11 @@ namespace Silence.View
             // 1 to 9 and then 0: the abilities as the bar shows them, weapons first
             for (int i = 0; i < 10; i++)
                 if (kb[Key.Digit1 + i].wasPressedThisFrame && helm >= 0 && i < barOrder.Count) OnCard(barOrder[i]);
+            if (endConfirmUntil > 0 && Time.unscaledTime >= endConfirmUntil)
+            {
+                endConfirmUntil = 0;
+                ShowHint();
+            }
             if (flashUntil > 0 && Time.unscaledTime >= flashUntil)
             {
                 flashUntil = 0;
@@ -3153,10 +3579,15 @@ namespace Silence.View
             }
         }
 
+        void OnApplicationFocus(bool focused)
+        {
+            if (!focused && dragMove != null) Cancel();
+        }
+
         void Cancel()
         {
-            if (mode != Mode.Target) return;
-            selected = null;
+            if (mode != Mode.Target && !(mode == Mode.Idle && (faceMode || dragMove != null))) return;
+            ResetDecision();
             mode = Mode.Idle;
             Refresh();
         }
@@ -3164,6 +3595,8 @@ namespace Silence.View
         void OnPointer(PointerEventData e, bool click)
         {
             if (battle == null || mode == Mode.Busy || mode == Mode.Over || asking || dragMove != null) return;
+            if (click && coach != null) coach.OpeningPointer = null;
+            if (!click && mode == Mode.Idle && !faceMode && ParkedPointer(e.position)) return;
             if (click && e.button == PointerEventData.InputButton.Right)
             {
                 Cancel();
@@ -3191,10 +3624,10 @@ namespace Silence.View
                 if (click && hit >= 0 && battle.Ships[hit].Side == OpenSide.Player && !battle.Ships[hit].IsCraft)
                 {
                     // a click on the steered ship turns it; on another of yours, steers that one
-                    faceMode = hit == helm && !faceMode;
+                    bool chooseFacing = hit == helm && !faceMode;
+                    ResetDecision();
+                    faceMode = chooseFacing;
                     helm = hit;
-                    helmPreview = -1;
-                    movePreview = null;
                     Refresh();
                     return;
                 }
@@ -3210,7 +3643,6 @@ namespace Silence.View
                 }
                 if (click && preview >= 0)
                 {
-                    faceMode = false;
                     Turn(preview);
                     return;
                 }
@@ -3254,6 +3686,7 @@ namespace Silence.View
                 return;
             }
             if (dest == null) return;
+            if (coach != null) coach.OpeningPointer = null;
             dragMove = dest;
             movePreview = dest;
             dragHeading = -1;
@@ -3265,10 +3698,11 @@ namespace Silence.View
             var s = battle.Ships[helm];
             pointer = ToPlane(Layout(e.position));
             int h = FaceToward(s, dragMove.Value, pointer);
-            if (h == dragHeading) return;
+            if (h == dragHeading && moveHint != null) return;
             dragHeading = h;
             PlaceShips();
             Redraw();
+            ShowHint();
         }
 
         void OnEndDrag(PointerEventData e)
@@ -3400,10 +3834,19 @@ namespace Silence.View
                 string no = battle.Use(s.Id, burn, OpenChoice.None);
                 if (no != null) { Act(no); return; }
             }
+            if (!battle.CanUndo) undoBurns.Clear();
             string why = battle.MoveTo(s.Id, to);
-            // moved: face where the drag pointed, or pick the facing next with a click (a key, or a click elsewhere, leaves it facing the way it went)
-            if (why == null && face >= 0) battle.Face(s.Id, face);
-            faceMode = why == null && face < 0;
+            if (why == null)
+            {
+                if (battle.CanUndo) undoBurns.Push(burns);
+                bool faced = face >= 0 && battle.Face(s.Id, face) == null;
+                faceMode = !faced && s.Alive && OpenBattle.FaceLimit(s) > 0;
+                if (coach != null)
+                {
+                    coach.Moved = true;
+                    coach.Faced |= faced;
+                }
+            }
             Act(why);
         }
 
@@ -3411,18 +3854,21 @@ namespace Silence.View
         void AskBurn(OpenShip s, OpenCard burn, int burns, System.Action go)
         {
             asking = true;
+            ShowHint();
             var shade = Shade("BurnAsk", 0.45f);
             var d = Glass(shade, "Ask", 710, 380, 500, 220, HoloA(0.8f), 0.95f).transform;
             Ui.Heading(d, burns > 1 ? $"Burn {burns} times to get there?" : "Burn to get there?", 16, 0, 20, 500, 32, TextAlignmentOptions.Center, Skin.Cyan);
-            int heat = s.Heat + burns * burn.Heat;
+            int costHeat = battle.HeatCost(burn);
+            int heat = s.Heat + burns * costHeat;
             string strain = s.HeatCap > 0 && heat >= s.HeatCap + OpenBattle.StrainMargin ? " Reactor strain if the turn ends there." : "";
             string cost = burns > 1
-                ? $"{burns} Burns give {burns * burn.Amount} more: {burns * burn.Cost} actions, +{burns * burn.Heat} Heat."
-                : $"A Burn gives {burn.Amount} more: {burn.Cost} action, +{burn.Heat} Heat.";
-            Ui.Body(d, $"{s.Name} has {s.MoveLeft / 1000f:0.#} spans left. {cost}{strain}", 16, 30, 64, 440, 44, TextAlignmentOptions.Top);
+                ? $"{burns} Burns give {burns * burn.Amount} more: {burns * burn.Cost} actions, +{burns * costHeat} Heat."
+                : $"A Burn gives {burn.Amount} more: {burn.Cost} action, +{costHeat} Heat.";
+            if (heat > s.HeatCap && strain == "") strain = " Above the heat cap.";
+            Ui.Body(d, $"{cost} {s.AP - burns * burn.Cost} AP left. Heat {heat}/{s.HeatCap}.{strain}", 16, 30, 55, 440, 62, TextAlignmentOptions.Top);
             void Close() { asking = false; Destroy(shade.gameObject); }
             HoloBtn(d, "Burn and move", 30, 120, 210, 44, () => { Close(); go(); }, 16, Skin.Cyan);
-            HoloBtn(d, "Cancel", 260, 120, 210, 44, () => { Close(); Refresh(); }, 16);
+            Ui.Hotkey(HoloBtn(d, "Cancel", 260, 120, 210, 44, () => { Close(); Refresh(); }, 16), Key.Escape);
             Button never = null;
             never = HoloBtn(d, "Don't ask again", 130, 176, 240, 28, () => { PlayerPrefs.SetInt(SettingsPanel.BurnAskKey, 0); Close(); go(); }, 12);
             Tip.On(never.targetGraphic, "Don't ask again", "Burn without asking whenever a move needs it. Shift-click does the same for one move. Turn the question back on in Help.");
@@ -3439,7 +3885,13 @@ namespace Silence.View
         void Turn(int heading)
         {
             if (helm < 0 || mode != Mode.Idle) return;
-            Act(battle.Face(helm, heading));
+            string why = battle.Face(helm, heading);
+            if (why == null)
+            {
+                faceMode = false;
+                if (coach != null) coach.Faced = true;
+            }
+            Act(why);
         }
 
         void PickHelm()
@@ -3462,73 +3914,53 @@ namespace Silence.View
             return Targets(s);
         }
 
-        /// <summary>Has a weapon that can fire now, at something in reach.</summary>
-        bool Targets(OpenShip s) => s.AP > 0 && s.Abilities.Any(a => a.Kind == OpenKind.Fire && battle.WhyNot(s, a) == null && TargetList(s, a).Count > 0);
+        bool Targets(OpenShip s) => battle.ReadyGun(s) != null;
 
-        /// <summary>The enemies a weapon can hit now (a salvo: along a clear line).</summary>
         List<OpenShip> TargetList(OpenShip s, OpenCard a)
-            => battle.Live(OpenSide.Enemy).Where(t => battle.CheckNow(s, a.Weapon, t) == Shot.Clear && (!a.Weapon.Missile || a.Weapon.Seeker || battle.Sight(s.Pos, t.Pos) == null)).ToList();
+            => battle.Live(OpenSide.Enemy).Where(t => battle.ClearShotNow(s, a, t)).ToList();
 
-        int Waiting() => battle.Ships.Count(Waiting);
+        // Reuse the exact destination for the coach's Tab hint and the key itself.
+        OpenShip NextInCycle()
+        {
+            var mine = battle.Live(OpenSide.Player).Where(x => !x.IsCraft).ToList();
+            if (mine.Count == 0) return null;
+            int i = Mathf.Max(0, mine.FindIndex(x => x.Id == helm));
+            for (int k = 1; k < mine.Count; k++)
+            {
+                var other = mine[(i + k) % mine.Count];
+                if (Waiting(other)) return other;
+            }
+            return mine[(i + 1) % mine.Count];
+        }
 
-        /// <summary>The next ship in fleet order (after the steered one) that is still to act; any ship of yours if none is.</summary>
+        void ResetDecision()
+        {
+            faceMode = false;
+            helmPreview = hoverShip = dragHeading = -1;
+            dragMove = movePreview = null;
+            selected = focus = null;
+            MarkFocus(-1, -1);
+            endConfirmUntil = flashUntil = 0f;
+        }
+
+        void SelectHelm(int id)
+        {
+            ResetDecision();
+            helm = id;
+            Refresh();
+        }
+
         void NextHelm()
         {
-            if (mode != Mode.Idle) return;
-            var mine = battle.Ships.Where(x => x.Alive && x.Side == OpenSide.Player && !x.IsCraft).ToList();
-            if (mine.Count == 0) return;
-            LeftUnused(helm, "");
-            int i = Mathf.Max(0, mine.FindIndex(x => x.Id == helm));
-            for (int k = 1; k <= mine.Count; k++)
-            {
-                var c = mine[(i + k) % mine.Count];
-                if (!Waiting(c)) continue;
-                helm = c.Id;
-                Refresh();
-                return;
-            }
-            helm = mine[(i + 1) % mine.Count].Id;
-            Refresh();
+            if (mode == Mode.Idle && NextInCycle() is OpenShip ship) SelectHelm(ship.Id);
         }
 
         /// <summary>Why an ability cannot be used now, as the console shows it.</summary>
         string AbilityWhyNot(OpenShip ship, OpenCard a) => battle.WhyNot(ship, a);
 
-        /// <summary>Leaving a ship with actions unspent: say so, plainly, in the middle of the screen.</summary>
-        void LeftUnused(int id, string verb)
-        {
-            var s = battle.Get(id);
-            if (s == null || !s.Alive || s.Side != OpenSide.Player || s.IsCraft || s.Guarding || s.AP <= 0 || doneShips.Contains(id)) return;
-            if (notice != null) StopCoroutine(notice);
-            notice = StartCoroutine(Notice($"{s.Name.ToUpperInvariant()}{verb}  -  {s.AP} ACTION{(s.AP == 1 ? "" : "S")} LEFT UNUSED"));
-        }
-
-        Coroutine notice;
-        GameObject noticeGlass;
-
-        IEnumerator Notice(string text)
-        {
-            if (noticeGlass != null) Destroy(noticeGlass);
-            float w = Mathf.Max(360f, text.Length * 12f + 64f);
-            var g = Glass(overlayRoot, "Notice", Mathf.Round((Ui.RefW - w) / 2f), ConsoleY - 92 + exY, w, 40, Skin.Warn, 0.9f);
-            noticeGlass = g.gameObject;
-            var t = Ui.Label(g.transform, text, Skin.Heading, 16, Skin.Warn, 0, 11, w, 18, TextAlignmentOptions.Center);
-            t.textWrappingMode = TextWrappingModes.NoWrap;
-            var group = g.gameObject.AddComponent<CanvasGroup>();
-            group.blocksRaycasts = false;
-            for (float k = 0; k < 2.6f; k += Time.unscaledDeltaTime)
-            {
-                if (g == null) yield break;
-                group.alpha = k < 2f ? 1f : 1f - (k - 2f) / 0.6f;
-                yield return null;
-            }
-            if (g != null) Destroy(g.gameObject);
-        }
-
-        /// <summary>When the steered ship has nothing left to do this turn, move on to the next that has.</summary>
         /// <summary>
         /// A ship of yours that can still do something this turn: an action to spend or ring left to move in.
-        /// Wider than Waiting, which only counts a shot that could be taken now.
+        /// Waiting flags a decision worth confirming. HasLeft also counts optional movement or support.
         /// </summary>
         bool HasLeft(OpenShip s)
             => s.Alive && s.Side == OpenSide.Player && !s.IsCraft && !s.Guarding && !doneShips.Contains(s.Id)
@@ -3556,6 +3988,7 @@ namespace Silence.View
             string why = battle.UndoMove();
             if (why == null)
             {
+                if (undoBurns.Count > 0) undoBurns.Pop();
                 helm = id;
                 doneShips.Remove(id);
                 faceMode = false;
@@ -3567,7 +4000,8 @@ namespace Silence.View
         void DoneWithShip()
         {
             if (helm < 0 || mode != Mode.Idle) return;
-            LeftUnused(helm, " DONE");
+            if (battle.Get(helm).Guarding || doneShips.Contains(helm)) return;
+            ResetDecision();
             doneShips.Add(helm);
             AdvanceIfDone();
             Refresh();
@@ -3587,6 +4021,15 @@ namespace Silence.View
                 Flash($"<color=#f0a040>{why}</color>", 3f);
                 ShowHint();
                 return;
+            }
+            faceMode = false;
+            movePreview = null;
+            helmPreview = -1;
+            if (focus != card) { focus = null; MarkFocus(-1, -1); }
+            if (coach != null)
+            {
+                coach.OpeningPointer = null;
+                if (card.Kind == OpenKind.Fire) coach.Inspected = helm;
             }
             // a Feral ship's gun picks its own target: fire at once
             var src = card.IsOrder ? null : battle.Get(card.SourceId);
@@ -3620,41 +4063,100 @@ namespace Silence.View
                 ShowHint();
                 return;
             }
+            if (coach != null && selected != null)
+            {
+                if (selected.Kind == OpenKind.Fire) coach.Fired = true;
+                else if (selected.Kind == OpenKind.Launch) coach.Launched = true;
+                else coach.UsedAbility = true;
+            }
+            var used = selected;
             selected = null;
-            StartCoroutine(Playback());
+            StartCoroutine(Playback(used));
+        }
+
+        // An accepted use, once per fitted copy per fight. No bonus is inferred from a hit or a name.
+        readonly HashSet<int> shownUpgrades = new HashSet<int>();
+
+        string UpgradeReadout(OpenCard a)
+        {
+            if (a == null || a.ItemId < 0 || a.Weapon == null || string.IsNullOrEmpty(a.ItemMark)
+                || !shownUpgrades.Add(a.ItemId)) return null;
+            var w = a.Weapon;
+            string benefit;
+            switch (a.LastUpgrade)
+            {
+                case "cool": benefit = $"+{battle.HeatCost(a)} heat"; break;
+                case "range": benefit = $"range {w.Range / 1000f:0.#}"; break;
+                case "stacks": benefit = $"{w.Stacks} " + (w.Type == OpenDamage.Ion ? "Ionised" : w.Type == OpenDamage.Acid ? "Corroded" : "Burning"); break;
+                case "quick": benefit = a.Cooldown == 1 ? "rests 1 turn" : $"rests {a.Cooldown} turns"; break;
+                case "damage": benefit = w.Type == OpenDamage.Ion ? $"up to {2 * w.Damage} shields" : $"{w.Damage} base damage"; break;
+                default: return null;
+            }
+            return $"{a.Name} {a.ItemMark}   /   {benefit}";
+        }
+
+        OpenShip ImminentCrash()
+        {
+            foreach (var ship in battle.Live(OpenSide.Player))
+            {
+                if (ship.IsCraft) continue;
+                battle.DriftEnd(ship, out var stop);
+                if (Crash(stop)) return ship;
+            }
+            return null;
+        }
+
+        OpenShip FirstShooter() => battle.Ships.FirstOrDefault(s => HasLeft(s) && Targets(s));
+        int OptionalActions() => battle.Ships.Where(HasLeft).Sum(s => s.AP);
+
+        void UpdateEndStatus()
+        {
+            bool idle = mode == Mode.Idle && !faceMode;
+            var risk = idle ? ImminentCrash() : null;
+            var shooter = idle ? FirstShooter() : null;
+            int actions = idle ? OptionalActions() : 0;
+            bool ready = idle && risk == null && !battle.Ships.Any(Waiting);
+            endGlow.gameObject.SetActive(ready && actions == 0);
+            endStatus.text = !idle ? "" : risk != null ? "COLLISION ON COURSE"
+                : shooter != null ? $"{shooter.Name.ToUpperInvariant()} CAN FIRE"
+                : actions > 0 ? $"NO SHOTS   {actions} AP LEFT" : "END TURN WHEN READY";
+            endStatus.overflowMode = TextOverflowModes.Ellipsis;
+            endStatus.color = risk != null ? Skin.Bad : ready ? Skin.Good : Skin.Warn;
         }
 
         void OnEndTurn()
         {
-            if (mode == Mode.Busy || mode == Mode.Over) return;
-            int waiting = Waiting();
-            if (Time.unscaledTime > endConfirmUntil)
+            if (mode == Mode.Busy || mode == Mode.Over || asking || logRoot != null || helpShade != null) return;
+            if (Time.unscaledTime >= endConfirmUntil)
             {
-                // a course into something is never ended on by accident: name the ship, say what it costs, and go to it
-                foreach (var s in battle.Live(OpenSide.Player))
+                ResetDecision();
+                mode = Mode.Idle;
+                var risk = ImminentCrash();
+                if (risk != null)
                 {
-                    if (s.IsCraft) continue;
-                    battle.DriftEnd(s, out var stop);
-                    if (!Crash(stop)) continue;
+                    battle.DriftEnd(risk, out var stop);
                     endConfirmUntil = Time.unscaledTime + 4f;
-                    helm = s.Id;
+                    helm = risk.Id;
                     Centre(helm);
+                    string danger = stop == Stop.Edge ? "reaches the edge" : stop == Stop.Wreck ? "hits wreckage (-3 hull)" : "hits a ship (-1 hull)";
+                    Flash($"<color=#ffad58>{risk.Name} {danger}. End turn again to accept.</color>", 4f);
                     Refresh();
-                    if (notice != null) StopCoroutine(notice);
-                    notice = StartCoroutine(Notice($"{s.Name.ToUpperInvariant()} {(stop == Stop.Edge ? "RUNS INTO THE EDGE" : stop == Stop.Wreck ? "HITS WRECKAGE, -3 HULL" : "HITS A SHIP, -1 HULL")}  -  END TURN AGAIN TO ACCEPT"));
+                    return;
+                }
+                var shooter = FirstShooter();
+                var waiting = shooter ?? battle.Ships.FirstOrDefault(Waiting);
+                if (waiting != null)
+                {
+                    endConfirmUntil = Time.unscaledTime + 4f;
+                    string reason = shooter != null ? $"{shooter.Name} can still fire {battle.ReadyGun(shooter).Name}."
+                        : $"{waiting.Name} has not acted yet.";
+                    Flash($"<color=#f0a040>{reason} End turn again to continue.</color>", 4f);
+                    Refresh();
                     return;
                 }
             }
-            if (waiting > 0 && Time.unscaledTime > endConfirmUntil)
-            {
-                // ships still to act: say so once; a second press within a few seconds ends the turn anyway
-                endConfirmUntil = Time.unscaledTime + 4f;
-                Flash($"<color=#f0a040>{waiting} ship{(waiting == 1 ? " has" : "s have")} not moved yet, or still has a target in reach. End turn again to go anyway, or press Tab to go to {(waiting == 1 ? "it" : "them")}.</color>", 4f);
-                ShowHint();
-                return;
-            }
-            endConfirmUntil = 0f;
-            selected = null;
+            ResetDecision();
+            if (coach != null) coach.EndedTurn = true;
             battle.EndTurn();
             StartCoroutine(Playback());
         }
@@ -3679,6 +4181,7 @@ namespace Silence.View
         {
             // once only: a second click (or the autopilot) while the map loads must not finish the battle twice
             if (mode != Mode.Over || finishedField == null) return;
+            RememberPointer();
             var finish = finishedField;
             finishedField = null;
             finish(battle);
@@ -3686,10 +4189,36 @@ namespace Silence.View
 
         // ---------------------------------------------------------------- playback
 
-        IEnumerator Playback()
+        IEnumerator Playback(OpenCard used = null)
         {
+            string upgrade = UpgradeReadout(used);
+            string result = null;
+            bool pendingFace = faceMode && battle.Turn == doneTurn;
+            ResetDecision();
+            faceMode = pendingFace;
             mode = Mode.Busy;
             Refresh();
+            // Resolve each shot's strongest visible consequence before the first tracer leaves.
+            // All events still reach playback and the Log in their original order.
+            var consequences = new Dictionary<int, OpenEvent>();
+            for (int i = logCursor; i < battle.Log.Count; i++)
+            {
+                var effect = battle.Log[i];
+                if (effect.CriticalMarker || (effect.Effect == OpenEffect.None && effect.Kind != OpenEventKind.Destroyed)) continue;
+                if (!OpenFightReport.LinkedHit(battle, effect, i, out _)) continue;
+                if (!consequences.ContainsKey(effect.HitRef) || effect.Kind == OpenEventKind.Destroyed)
+                    consequences[effect.HitRef] = effect;
+            }
+            // Only the decisive hit overlaps its own breakup. Earlier kills and multi-hit timing stay intact.
+            quickVictim = -1;
+            if (finishedField != null && battle.Outcome == OpenOutcome.Victory && BattleLauncher.CondenseVictory != null)
+            {
+                int last = battle.Log.FindLastIndex(e => e.Kind == OpenEventKind.Destroyed);
+                if (last >= logCursor && OpenFightReport.LinkedHit(battle, battle.Log[last], last, out var shot)
+                    && battle.Get(shot.TargetId).Side == OpenSide.Enemy && !battle.Get(shot.TargetId).IsCraft
+                    && shot.ShipId != shot.TargetId && BattleLauncher.CondenseVictory(battle))
+                    quickVictim = shot.TargetId;
+            }
             while (logCursor < battle.Log.Count)
             {
                 if (battle.TheirTurnsFrom.Contains(logCursor)) theirPlayback = true;
@@ -3700,6 +4229,12 @@ namespace Silence.View
                 var sh = e.ShipId >= 0 ? shown[e.ShipId] : null;
                 switch (e.Kind)
                 {
+                    case OpenEventKind.CrewPaid:
+                        shownCrew = e.RemainingCrew;
+                        RefreshCommand();
+                        ShowContact(e.ShipId, $"-{e.Amount} {battle.CrewName.ToUpperInvariant()}",
+                            $"{e.RemainingCrew + e.Amount} > {e.RemainingCrew}", Skin.Hex(Gloss.CrewColour), true);
+                        break;
                     case OpenEventKind.Moved when e.Text == "UNDO":
                     {
                         // a move taken back: no engines and no turn, it just slides back where it was
@@ -3766,15 +4301,26 @@ namespace Silence.View
                     case OpenEventKind.Moved:
                     case OpenEventKind.MissileMoved:
                     {
-                        // Everything that moves at this point moves together: a fleet under way, salvos in flight.
-                        var group = new List<OpenEvent> { e };
+                        // A ship cannot turn toward two paths at once. Leave its next leg for
+                        // the next group, while distinct ships and missiles still move together.
+                        moving.Clear();
+                        var group = new List<OpenEvent>();
                         var held = new List<OpenEvent>();
+                        static (OpenEventKind, int) Mover(OpenEvent move) =>
+                            (move.Kind, move.Kind == OpenEventKind.Moved ? move.ShipId : move.Amount);
+                        moving.Add(Mover(e));
+                        group.Add(e);
                         while (logCursor < battle.Log.Count)
                         {
-                            var k = battle.Log[logCursor].Kind;
-                            if (k == OpenEventKind.Moved || k == OpenEventKind.MissileMoved) group.Add(battle.Log[logCursor++]);
-                            else if (k == OpenEventKind.Collision) held.Add(battle.Log[logCursor++]); // shown once the fleet has stopped
+                            var next = battle.Log[logCursor];
+                            if (next.Kind == OpenEventKind.Collision) held.Add(next);
+                            else if (next.Kind == OpenEventKind.Moved || next.Kind == OpenEventKind.MissileMoved)
+                            {
+                                if (next.Text == "UNDO" || !moving.Add(Mover(next))) break;
+                                group.Add(next);
+                            }
                             else break;
+                            logCursor++;
                         }
                         var turns = new List<(int, int)>();
                         foreach (var g in group)
@@ -3939,7 +4485,7 @@ namespace Silence.View
                         else
                         {
                             // guns: a flash at the muzzle and three tracers, one after another
-                            Hear("sfx_battery", gun.Pos);
+                            Hear("sfx_battery", gun.Pos, speedSet >= 4f ? 0.65f : 1f);
                             SparkBurst(gun.Pos, 4, col, 0.15f);
                             for (float t = 0; t < 0.26f; t += Time.deltaTime)
                             {
@@ -3958,16 +4504,14 @@ namespace Silence.View
                         }
                         target.Hull -= e.Amount;
                         target.Arcs[(int)e.Arc] = Mathf.Max(0, target.Arcs[(int)e.Arc] - e.Absorbed);
-                        Impact(e, target);
-                        var at = Model(target.Pos);
-                        // the number grows with the hit; a hard one lands white-hot before it cools to red
-                        if (e.Amount > 0) Floater(at + new Vector2(0, -70), "-" + e.Amount, Skin.Bad, e.Amount >= 2 * OpenBattle.CritThreshold ? 48 : e.Amount >= OpenBattle.CritThreshold ? 36 : 24, e.Amount >= OpenBattle.CritThreshold);
-                        if (e.Band != 0) Floater(at + new Vector2(0, -100), e.Band > 0 ? "POINT BLANK" : "LONG RANGE", e.Band > 0 ? Lit : Muted, 12);
-                        if (e.Focus > 0) Floater(at + new Vector2(0, -116), "FOCUS FIRE", Lit, 12);
-                        if (e.Absorbed > 0) Floater(at + new Vector2(0, 46), e.Amount > 0 ? $"SHIELDS TOOK {e.Absorbed}" : "SHIELDS HOLD", Skin.Cyan, 12);
-                        else if (e.Deflected) Floater(at + new Vector2(0, 46), "THE RING TURNS IT  -  HIT THE OPEN SIDE", Skin.Cyan, 12);
-                        else if (e.Amount == 0) Floater(at + new Vector2(0, 46), "ARMOR HOLDS", Muted, 12);
-                        Flash($"{battle.Ships[e.ShipId].Name} hit {battle.Ships[e.TargetId].Name} to {ArcName(e.Arc).ToLowerInvariant()} with {e.Text}: -{e.Amount} hull" + (e.Absorbed > 0 || e.Armored > 0 ? $" ({e.Absorbed} to shields, {e.Armored} to armor)" : ""), 5f);
+                        consequences.TryGetValue(logCursor, out var effect);
+                        bool grouped = ShowHit(e, effect);
+                        Impact(e, target, effect.Effect != OpenEffect.None, grouped);
+                        string summary = grouped && contacts.TryGetValue(e.TargetId, out var cluster)
+                            ? $"{battle.Get(e.TargetId).Name}   {cluster.Label.text}" : OpenNarration.Describe(battle, e);
+                        if (upgrade != null && used.SourceId == e.ShipId && !e.Chain)
+                            result = $"{battle.Get(e.TargetId).Name}   {HitWords(e.Amount, e.Absorbed, e.Deflected)}";
+                        Flash(summary, 3f);
                         hint.text = flash;
                         Redraw();
                         RebuildPanels();
@@ -3976,7 +4520,8 @@ namespace Silence.View
                         if (e.Amount > 0 && !Fast) yield return new WaitForSecondsRealtime(e.Amount >= OpenBattle.CritThreshold ? 0.1f : 0.06f);
                         // one weapon landing again at once (an autocannon's second shot, a sweep, a jump, a shot going through) follows on quickly
                         bool more = logCursor < battle.Log.Count && battle.Log[logCursor].Kind == OpenEventKind.Fired && battle.Log[logCursor].ShipId == e.ShipId && battle.Log[logCursor].Text == e.Text && !e.Missile;
-                        yield return new WaitForSeconds(more ? 0.1f : 0.38f);
+                        if (quickVictim < 0 || effect.Kind != OpenEventKind.Destroyed || effect.ShipId != quickVictim)
+                            yield return new WaitForSeconds(more ? 0.1f : 0.38f);
                         break;
                     }
                     case OpenEventKind.Shields:
@@ -3989,6 +4534,7 @@ namespace Silence.View
                         yield return new WaitForSeconds(0.2f);
                         break;
                     case OpenEventKind.Boost:
+                        if (e.CriticalMarker || (e.Effect != OpenEffect.None && consequences.ContainsKey(e.HitRef))) break;
                         if (e.Text == "SEEKER LOCKS ON" && flying.TryGetValue(e.Amount, out var seeking)) flying[e.Amount] = (seeking.Pos, e.ShipId, seeking.Mine);
                         yield return BoostShown(e, sh);
                         break;
@@ -4028,14 +4574,7 @@ namespace Silence.View
                         yield return new WaitForSeconds(0.12f);
                         break;
                     case OpenEventKind.Critical:
-                        Floater(Model(sh.Pos) + new Vector2(0, -96), e.Text == "CRITICAL" ? e.Text : "CRITICAL  " + e.Text, Skin.Bad, 12);
-                        SparkBurst(sh.Pos, 14, Skin.Bad, 0.5f);
-                        Tint(e.ShipId, new Color(1f, 0.3f, 0.25f), 0.35f);
-                        Jolt(0.5f);
-                        Hear("sfx_crit", sh.Pos);
-                        Flash($"Critical on {battle.Ships[e.ShipId].Name}" + (e.Amount == 6 ? ": engines hit, a span less speed for the rest of the fight." : "."), 5f);
-                        hint.text = flash;
-                        yield return new WaitForSeconds(0.35f);
+                        // The linked shot has already shown the changed side or system at contact.
                         break;
                     case OpenEventKind.Overheat:
                         sh.Hull -= e.Amount;
@@ -4062,7 +4601,8 @@ namespace Silence.View
                         PlaceShips();
                         break;
                     case OpenEventKind.Destroyed:
-                        Floater(P(sh.Pos) + new Vector2(0, -40), "DESTROYED", Skin.Bad, 24);
+                        if (!consequences.ContainsKey(e.HitRef))
+                            Floater(P(sh.Pos) + new Vector2(0, -40), "DESTROYED", Skin.Bad, 24);
                         Hear(battle.Ships[e.ShipId].IsCraft ? "sfx_pop" : "sfx_explosion", sh.Pos);
                         // it breaks up: the table jumps, blasts spread across it one after another, and the hull burns out
                         flashed.Remove(e.ShipId);
@@ -4081,12 +4621,21 @@ namespace Silence.View
                                 SparkBurst(sh.Pos, 10, Skin.Warn, 1.1f, 0.3f);
                             }
                         }
+                        bool decisive = e.ShipId == quickVictim;
+                        if (decisive)
+                        {
+                            var banner = Glass(root, "Victory", 764, 112, 392, 64, Skin.BrassLight, 0.94f);
+                            Ui.Heading(banner.transform, "Victory", 32, 0, 4, 392, 56, TextAlignmentOptions.Center, Skin.BrassLight);
+                            if (logRoot != null) logRoot.SetAsLastSibling();
+                            Sfx.Play("sfx_victory");
+                        }
                         if (!Fast) yield return new WaitForSecondsRealtime(0.08f);
-                        for (float t = 0; t < 0.55f; t += Time.deltaTime)
+                        float burn = decisive ? 0.38f : 0.55f;
+                        for (float t = 0; t < burn; t += Time.deltaTime)
                         {
                             // flickers white and red as it goes
                             bool hot = FlashOn && Mathf.FloorToInt(t * 6f) % 2 == 0 && t < 0.34f;
-                            sh.Img.color = hot ? new Color(1f, 0.85f, 0.6f, 1f) : new Color(1f, 1f - t * 1.6f, 1f - t * 1.6f, 1f - t / 0.55f);
+                            sh.Img.color = hot ? new Color(1f, 0.85f, 0.6f, 1f) : new Color(1f, 1f - t * 1.6f, 1f - t * 1.6f, 1f - t / burn);
                             yield return null;
                         }
                         sh.Alive = false;
@@ -4102,7 +4651,8 @@ namespace Silence.View
             helmPreview = -1;
             wakes.Clear();
             PickHelm();
-            if (battle.Turn != doneTurn)
+            bool newTurn = battle.Turn != doneTurn;
+            if (newTurn)
             {
                 // a new turn: everyone is to act again, starting from the flagship
                 doneShips.Clear();
@@ -4110,10 +4660,23 @@ namespace Silence.View
                 helm = -1;
                 PickHelm();
             }
-            AdvanceIfDone();
+            // A free facing decision belongs to the mover even after spending the last AP.
+            if (!faceMode) AdvanceIfDone();
             mode = battle.Outcome == OpenOutcome.Ongoing ? Mode.Idle : Mode.Over;
+            if (coach != null && (coach.EndedTurn || newTurn || mode == Mode.Over)) EndCoach();
             Refresh();
-            if (mode == Mode.Over) ShowEnd();
+            if (mode == Mode.Over)
+            {
+                // Help (including its Settings) and the Log must stay reachable when a hit ends the fight.
+                while (helpShade != null || logRoot != null) yield return null;
+                ShowEnd();
+            }
+            else if (upgrade != null)
+            {
+                Flash(result == null ? upgrade : $"{upgrade}   /   {result}", 3f);
+                upgradeHint = true;
+                ShowHint();
+            }
         }
 
         static float PathLength(OpenEvent g)
@@ -4214,6 +4777,151 @@ namespace Silence.View
             return m;
         }
 
+        // One contact per target. At 4x, update a single short-lived total for successive light hits.
+        sealed class Contact
+        {
+            public Image Plate;
+            public TextMeshProUGUI Label, Detail;
+            public Image Edge;
+            public int Hull, Shields, Count;
+            public float Last;
+            public bool Groupable, Important;
+        }
+
+        readonly Dictionary<int, Contact> contacts = new Dictionary<int, Contact>();
+
+        static string HitWords(int hull, int shields, bool deflected, int count = 1)
+        {
+            if (count > 1)
+            {
+                string total = hull > 0 && shields > 0 ? $"{hull} HULL + {shields} SHIELDS"
+                    : hull > 0 ? $"{hull} HULL" : shields > 0 ? $"{shields} SHIELDS" : "BLOCKED";
+                return $"{count} HITS  /  {total}";
+            }
+            if (hull > 0) return $"{hull} HULL";
+            if (shields > 0) return shields == 1 ? "1 SHIELD STRIPPED" : $"{shields} SHIELDS STRIPPED";
+            return deflected ? "DEFLECTED" : "BLOCKED";
+        }
+
+        bool ShowHit(OpenEvent e, OpenEvent effect)
+        {
+            bool kill = effect.Kind == OpenEventKind.Destroyed;
+            bool big = kill || effect.Effect != OpenEffect.None;
+            bool minor = !big && e.Amount < OpenBattle.CritThreshold;
+            bool groupable = speedSet >= 4f && minor;
+            var tone = e.Amount > 0 ? HullTone : e.Absorbed > 0 ? Skin.Cyan : Skin.Text;
+            if (contacts.TryGetValue(e.TargetId, out var prev) && prev.Plate != null)
+            {
+                if (groupable && prev.Groupable && Time.unscaledTime - prev.Last < 0.65f)
+                {
+                    prev.Hull += e.Amount;
+                    prev.Shields += e.Absorbed;
+                    prev.Last = Time.unscaledTime;
+                    prev.Label.text = HitWords(prev.Hull, prev.Shields, false, ++prev.Count);
+                    prev.Label.color = prev.Hull > 0 ? HullTone : prev.Shields > 0 ? Skin.Cyan : Skin.Text;
+                    FitContact(prev, e.TargetId);
+                    return true;
+                }
+                // Let the previous breach remain legible through a rapid follow-up.
+                if (minor && prev.Important && Time.unscaledTime - prev.Last < 0.85f) return false;
+            }
+            string sub = kill ? "FINISHED BY " + battle.Get(e.ShipId).Name.ToUpperInvariant()
+                : OpenFightReport.EffectText(effect).ToUpperInvariant();
+            string main = big && e.Amount == 0 && e.Absorbed == 0 ? battle.Get(e.TargetId).Name.ToUpperInvariant()
+                : HitWords(e.Amount, e.Absorbed, e.Deflected);
+            var cue = ShowContact(e.TargetId, main, sub, tone, big);
+            cue.Groupable = groupable;
+            cue.Hull = e.Amount;
+            cue.Shields = e.Absorbed;
+            return false;
+        }
+
+        Contact ShowContact(int id, string main, string detail, Color tone, bool important)
+        {
+            if (contacts.TryGetValue(id, out var prior) && prior.Plate != null)
+            {
+                prior.Plate.gameObject.SetActive(false);
+                Destroy(prior.Plate.gameObject);
+            }
+            var plate = Ui.Fill(overlayRoot, "Contact", 0, 0, 400, 0, new Color(0.012f, 0.026f, 0.06f, 0.98f));
+            var label = Ui.Label(plate.transform, main, Skin.Mono, 32, tone, 0, 0, 400, 44, TextAlignmentOptions.Center);
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            var cue = new Contact { Plate = plate, Label = label, Count = 1, Important = important, Last = Time.unscaledTime };
+            if (important)
+            {
+                cue.Detail = Ui.Label(plate.transform, detail, Skin.Body, 32, Skin.BrassLight, 0, 35, 400, 42, TextAlignmentOptions.Center);
+                cue.Detail.textWrappingMode = TextWrappingModes.NoWrap;
+                cue.Edge = Ui.Fill(plate.transform, "Edge", 0, 82, 400, 3, Skin.BrassLight);
+            }
+            FitContact(cue, id);
+            contacts[id] = cue;
+            StartCoroutine(FadeContact(id, cue));
+            return cue;
+        }
+
+        static Color HullTone => Skin.Hex("ff957b");
+
+        // Prefer the space over the ship, then below or alongside it if another hull is there.
+        void FitContact(Contact cue, int id)
+        {
+            float w = Mathf.Ceil(Mathf.Max(cue.Label.preferredWidth, cue.Detail != null ? cue.Detail.preferredWidth : 0) + 32);
+            float h = cue.Important ? 85 : 44;
+            cue.Label.rectTransform.sizeDelta = new Vector2(w, 44);
+            if (cue.Important)
+            {
+                cue.Detail.rectTransform.sizeDelta = new Vector2(w, 42);
+                cue.Edge.rectTransform.sizeDelta = new Vector2(w, 3);
+            }
+            var at = Model(shown[id].Pos);
+            float left = Mathf.Clamp(at.x - w / 2, 12, Ui.RefW - w - 12);
+            var box = new Rect(left, at.y - h - 60, w, h);
+            bool Clear(Rect test)
+            {
+                if (test.y < 52 || test.yMax > 842 || test.x < 8 || test.xMax > Ui.RefW - 8) return false;
+                foreach (var ship in battle.Ships)
+                {
+                    if (ship.Id == id || !shown[ship.Id].Alive) continue;
+                    var p = Model(shown[ship.Id].Pos);
+                    if (test.Overlaps(new Rect(p.x - 54, p.y - 38, 108, 84))) return false;
+                }
+                foreach (var other in contacts.Values)
+                {
+                    if (other == cue || other.Plate == null || !other.Plate.gameObject.activeSelf) continue;
+                    var r = other.Plate.rectTransform;
+                    if (test.Overlaps(new Rect(r.anchoredPosition.x, -r.anchoredPosition.y, r.rect.width, r.rect.height))) return false;
+                }
+                return true;
+            }
+            if (!Clear(box))
+            {
+                var below = new Rect(left, at.y + 74, w, h);
+                var side = new Rect(at.x - w - 92, at.y - h / 2, w, h);
+                var right = new Rect(at.x + 92, at.y - h / 2, w, h);
+                if (Clear(below)) box = below;
+                else if (Clear(side)) box = side;
+                else if (Clear(right)) box = right;
+                else box.y = Mathf.Clamp(box.y, 52, 842 - h);
+            }
+            cue.Plate.rectTransform.sizeDelta = box.size;
+            cue.Plate.rectTransform.anchoredPosition = new Vector2(Mathf.Round(box.x), -Mathf.Round(box.y));
+        }
+
+        IEnumerator FadeContact(int id, Contact cue)
+        {
+            var group = cue.Plate.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            float hold = cue.Important ? 1.25f : 0.78f;
+            while (cue.Plate != null)
+            {
+                float age = Time.unscaledTime - cue.Last;
+                if (age > hold + 0.2f) break;
+                group.alpha = Mathf.Clamp01((hold + 0.2f - age) / 0.2f);
+                yield return null;
+            }
+            if (contacts.TryGetValue(id, out var current) && current == cue) contacts.Remove(id);
+            if (cue.Plate != null) Destroy(cue.Plate.gameObject);
+        }
+
         void Floater(Vector2 at, string text, Color col, float size, bool hot = false)
         {
             var t = Ui.Label(overlayRoot, text, size >= 24 ? Skin.Mono : Skin.Stencil, size, col, at.x - 200, at.y - size / 2f, 400, size + 4, TextAlignmentOptions.Center);
@@ -4246,7 +4954,7 @@ namespace Silence.View
                 if (cool != null) t.color = s < 0.18f ? Color.Lerp(Color.white, cool.Value, s / 0.18f) : cool.Value;
                 // it jumps up out of the hit and drops back before it drifts away (big numbers jump further)
                 float pop = s < 0.2f ? Mathf.Sin(s / 0.2f * Mathf.PI) * (size >= 24 ? size / 2f : 5f) : 0f;
-                t.rectTransform.anchoredPosition = new Vector2(Mathf.Round(at.x - 200), -Mathf.Round(at.y - size / 2f - s * 26f - pop));
+                t.rectTransform.anchoredPosition = new Vector2(Mathf.Round(at.x - 200), -Mathf.Round(at.y - size / 2f - (SettingsPanel.ReduceMotion ? 0 : s * 26f + pop)));
                 t.alpha = s < 0.8f ? 1f : 1f - (s - 0.8f) / 0.3f;
                 yield return null;
             }
@@ -4327,6 +5035,7 @@ namespace Silence.View
 
             var shade = Shade("LogShade", 0.7f);
             logRoot = (RectTransform)shade;
+            ShowHint();
             const float W = 1240f;
             var d = Ui.Plate(shade, "Log", (Ui.RefW - W) / 2f, 80, W, 900).rectTransform;
             Ui.PopHeader(d, "This fight", "Log", closable: true);
@@ -4370,181 +5079,222 @@ namespace Silence.View
             if (logRoot == null) return;
             Destroy(logRoot.gameObject);
             logRoot = null;
+            ShowHint();
         }
 
-        /// <summary>What the player's fleet did in this fight, read from the battle's log.</summary>
-        sealed class FightStats
+        /// <summary>Bring the verdict down over the field, count through the fight, then name the top gun.</summary>
+        IEnumerator VictorySequence()
         {
-            public int Kills, Enemies, Dealt, Stripped, Crits, Taken, Lost, Fleet, Best = -1;
-            public string BestBy = "", TopShip = "";
-            public int TopDamage;
-        }
-
-        FightStats Tally()
-        {
-            var t = new FightStats();
-            var byShip = new Dictionary<int, int>();
-            foreach (var e in battle.Log)
-            {
-                if (e.ShipId < 0 || e.ShipId >= battle.Ships.Count) continue;
-                var who = battle.Ships[e.ShipId];
-                switch (e.Kind)
-                {
-                    case OpenEventKind.Fired:
-                        if (e.TargetId < 0 || e.TargetId >= battle.Ships.Count) break;
-                        if (who.Side == OpenSide.Player && battle.Ships[e.TargetId].Side == OpenSide.Enemy)
-                        {
-                            t.Dealt += e.Amount;
-                            t.Stripped += e.Absorbed;
-                            if (e.Amount >= OpenBattle.CritThreshold) t.Crits++;
-                            if (e.Amount > t.Best) { t.Best = e.Amount; t.BestBy = who.Name; }
-                            byShip[who.Id] = (byShip.TryGetValue(who.Id, out var d) ? d : 0) + e.Amount;
-                        }
-                        else if (who.Side == OpenSide.Enemy && battle.Ships[e.TargetId].Side == OpenSide.Player) t.Taken += e.Amount;
-                        break;
-                    case OpenEventKind.Destroyed:
-                        if (who.IsCraft) break;
-                        if (who.Side == OpenSide.Enemy) t.Kills++;
-                        else t.Lost++;
-                        break;
-                }
-            }
-            t.Enemies = battle.Ships.Count(s => s.Side == OpenSide.Enemy && !s.IsCraft);
-            t.Fleet = battle.Ships.Count(s => s.Side == OpenSide.Player && !s.IsCraft);
-            foreach (var kv in byShip.OrderByDescending(kv => kv.Value))
-            {
-                if (kv.Value <= 0) break;
-                t.TopShip = battle.Ships[kv.Key].Name;
-                t.TopDamage = kv.Value;
-                break;
-            }
-            return t;
-        }
-
-        /// <summary>
-        /// The end of a run's battle: the verdict slams in, then the fight's numbers arrive one at a time, each counting
-        /// up with a tick, then Continue. A click anywhere skips to the end of it.
-        /// </summary>
-        IEnumerator EndSequence()
-        {
-            bool won = battle.Outcome == OpenOutcome.Victory, standoff = battle.Outcome == OpenOutcome.Withdrawal;
-            var verdictCol = won ? Skin.BrassLight : standoff ? Skin.Warn : Skin.Bad;
+            var report = OpenFightReport.Of(battle);
             var shade = Shade("Shade", 0f);
+            if (logRoot != null) logRoot.SetAsLastSibling();
             var dim = shade.GetChild(0).GetComponent<Image>();
-            bool skip = false;
-            var skipper = dim.gameObject.AddComponent<PointerRelay>();
-            skipper.Click = _ => skip = true;
-
-            // the table dims
-            for (float f = 0; f < 0.3f && !skip; f += Time.unscaledDeltaTime)
+            int opened = Time.frameCount;
+            bool skipped = SettingsPanel.ReduceMotion;
+            bool Skip()
             {
-                dim.color = new Color(0f, 0f, 0f, 0.65f * f / 0.3f);
+                if (skipped || logRoot != null || helpShade != null) return skipped = true;
+                if (Time.frameCount == opened) return false;
+                var kb = Keyboard.current;
+                return skipped = Mouse.current?.leftButton.wasPressedThisFrame == true ||
+                    kb?.enterKey.wasPressedThisFrame == true || kb?.spaceKey.wasPressedThisFrame == true;
+            }
+
+            for (float t = 0; t < 0.30f && !Skip(); t += Time.unscaledDeltaTime)
+            {
+                dim.color = WithA(Color.black, 0.65f * t / 0.30f);
                 yield return null;
             }
-            dim.color = new Color(0f, 0f, 0f, 0.65f);
+            dim.color = WithA(Color.black, 0.65f);
 
-            const float W = 720f, H = 660f, X = (1920f - W) / 2f, Y = 190f;
-            var pane = Glass(shade, "End", X, Y, W, H, WithA(verdictCol, 0.8f), 0.985f);
-            var d = pane.transform;
+            const float W = 928, H = 800, pad = 56, inner = W - 2 * pad;
+            var pane = Glass(shade, "End", (Ui.RefW - W) / 2, (Ui.RefH - H) / 2, W, H, Skin.BrassLight, 0.985f);
             pane.raycastTarget = true;
-            pane.gameObject.AddComponent<PointerRelay>().Click = _ => skip = true;
-
-            // the verdict: in at three times its size, then two, then home, with a flash of light across the pane
-            string verdict = won ? "Victory" : standoff ? "Disengaged" : "Fleet lost";
-            var title = Ui.Box(d, "Verdict", 0, 24, W, 72);
+            var d = pane.transform;
+            var title = Ui.Box(d, "Verdict", 0, 18, W, 72);
             title.pivot = new Vector2(0.5f, 0.5f);
-            title.anchoredPosition += new Vector2(W / 2f, -36f);
-            Ui.Heading(title, verdict, 48, 0, 0, W, 72, TextAlignmentOptions.Center, verdictCol);
-            Sfx.Play(won ? "sfx_victory" : "sfx_defeat");
-            foreach (int k in new[] { 3, 2, 1 })
+            title.anchoredPosition += new Vector2(W / 2, -36);
+            Ui.Heading(title, "Victory", 48, 0, 0, W, 72, TextAlignmentOptions.Center, Skin.BrassLight);
+            var hint = Ui.Label(d, "Click or press Enter to reveal all", Skin.Body, 16, Skin.Dim,
+                pad, H - 86, inner, 46, TextAlignmentOptions.Center);
+            Sfx.Play("sfx_victory");
+            // Keep the pixel type on whole scales, as in the original verdict.
+            for (int k = 3; k >= 1 && !Skip(); k--)
             {
-                title.localScale = new Vector3(k, k, 1f);
-                if (k == 1) Jolt(won ? 0.35f : 0.5f);
-                for (float f = 0; f < 0.06f && !skip; f += Time.unscaledDeltaTime) yield return null;
+                title.localScale = new Vector3(k, k, 1);
+                if (k == 1 && ShakeOn) Jolt(0.35f);
+                for (float t = 0; t < 0.06f && !Skip(); t += Time.unscaledDeltaTime) yield return null;
             }
             title.localScale = Vector3.one;
-            var sweep = Ui.Fill(d, "Sweep", 0, 24, 6, 72, WithA(Color.white, 0.7f));
-            for (float f = 0; f < 0.35f && !skip; f += Time.unscaledDeltaTime)
+            if (FlashOn && !Skip())
             {
-                sweep.rectTransform.anchoredPosition = new Vector2(Mathf.Round((W - 6f) * f / 0.35f), -24f);
-                sweep.color = WithA(Color.white, 0.7f * (1f - f / 0.35f));
-                yield return null;
-            }
-            Destroy(sweep.gameObject);
-
-            string said = won ? $"Won in {battle.Turn} turns." : standoff ? $"Neither fleet broke the other in {battle.Turn} turns. Time lost, nothing gained." : $"The fleet was destroyed on turn {battle.Turn}.";
-            // a nemesis: say plainly whether the commander died or got away
-            var boss = battle.Ships.Find(s => s.IsCommander);
-            if (boss != null && boss.Escaped) said += $" The {boss.Name} broke off: {battle.Title} will be back, knowing how you fight.";
-            else if (boss != null && !boss.Alive) said += $" The {boss.Name} is destroyed: {battle.Title} is dead.";
-            Ui.Body(d, said, 16, 60, 104, W - 120, 48, TextAlignmentOptions.Top, Skin.Dim);
-            float y = 168f;
-            if (!won && !standoff)
-            {
-                // the debrief: what did it, and one plain word on how
-                foreach (string why in Debrief())
+                var sweep = Ui.Fill(d, "Sweep", 0, 18, 6, 72, WithA(Color.white, 0.7f));
+                for (float t = 0; t < 0.35f && !Skip(); t += Time.unscaledDeltaTime)
                 {
-                    Ui.Body(d, why, 16, 60, y - 12, W - 120, 22, TextAlignmentOptions.Top, Skin.Dim);
-                    y += 26f;
-                }
-                if (y > 168f) y += 6f;
-            }
-            for (float w = 0; w < 0.2f && !skip; w += Time.unscaledDeltaTime) yield return null;
-
-            // the numbers, one row at a time
-            var st = Tally();
-            var rows = new List<(string label, int value, string suffix, Color col)>
-            {
-                ("Enemies destroyed", st.Kills, $"of {st.Enemies}", Skin.Bad),
-                ("Hull damage dealt", st.Dealt, "", Skin.Bad),
-                ("Shields stripped", st.Stripped, "", Skin.Cyan),
-                ("Critical hits", st.Crits, "", Skin.Warn),
-                (st.Best > 0 ? $"Biggest hit  -  {st.BestBy}" : "Biggest hit", Mathf.Max(0, st.Best), "", Lit),
-                ("Hull taken", st.Taken, "", Skin.Good),
-                ("Ships lost", st.Lost, st.Lost == 0 ? "" : $"of {st.Fleet}", st.Lost == 0 ? Skin.Good : Skin.Bad),
-            };
-            foreach (var row in rows)
-            {
-                Ui.Fill(d, "Rule", 60, y + 38, W - 120, 1, WithA(Holo, 0.18f));
-                var name = Ui.Label(d, row.label.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 60, y + 12, 400, 20);
-                name.textWrappingMode = TextWrappingModes.NoWrap;
-                var num = Ui.Label(d, "0", Skin.Mono, 32, Color.Lerp(row.col, Color.white, 0.25f), 440, y + 2, 140, 34, TextAlignmentOptions.Right);
-                var tail = Ui.Label(d, "", Skin.Stencil, 12, Muted, 592, y + 12, W - 652, 20);
-                tail.textWrappingMode = TextWrappingModes.NoWrap;
-                tail.overflowMode = TextOverflowModes.Ellipsis;
-                Sfx.Play("sfx_pop", 0.6f);
-                // count up, a tick on each step
-                int shownValue = 0;
-                for (float f = 0; f < 0.3f && !skip && row.value > 0; f += Time.unscaledDeltaTime)
-                {
-                    int v = Mathf.RoundToInt(row.value * Mathf.Min(1f, f / 0.3f));
-                    if (v != shownValue && v % Mathf.Max(1, row.value / 6) == 0) Sfx.Play("sfx_click", 0.25f);
-                    shownValue = v;
-                    num.text = v.ToString();
+                    sweep.rectTransform.anchoredPosition = new Vector2(Mathf.Round((W - 6) * t / 0.35f), -18);
+                    sweep.color = WithA(Color.white, 0.7f * (1 - t / 0.35f));
                     yield return null;
                 }
-                num.text = row.value.ToString();
-                tail.text = row.suffix.Trim().Length > 0 ? row.suffix.Trim().ToUpperInvariant() : "";
-                y += 46f;
-                for (float w = 0; w < 0.12f && !skip; w += Time.unscaledDeltaTime) yield return null;
+                Destroy(sweep.gameObject);
             }
 
-            // the ship that did the most
-            if (won && st.TopDamage > 0)
+            string turns = battle.Turn == 1 ? "1 turn" : $"{battle.Turn} turns";
+            string encounter = string.IsNullOrEmpty(battle.Title) ? turns : $"{battle.Title}   /   {turns}";
+            var subtitle = Ui.Label(d, encounter, Skin.Body, 32, Skin.Text, pad, 88, inner, 44, TextAlignmentOptions.Center);
+            if (subtitle.preferredWidth > inner) subtitle.fontSize = Skin.Snap(Skin.Body, 16);
+            var boss = battle.Ships.Find(s => s.IsCommander);
+            string moment = report.Moment == "" ? "The field is yours." : report.Moment;
+            if (boss != null && boss.Escaped) moment += $" {boss.Name} broke off and will return.";
+            else if (boss != null && !boss.Alive) moment += $" {battle.Title} is dead.";
+            var line = Ui.Label(d, moment, Skin.Body, 32, Skin.Text, pad, 132, inner, 76, TextAlignmentOptions.Center);
+            if (line.GetPreferredValues(moment, inner, 0).y > 76) line.fontSize = Skin.Snap(Skin.Body, 16);
+            Ui.Fill(d, "Rule", pad, 214, inner, 2, WithA(Skin.BrassLight, 0.35f));
+            for (float t = 0; t < 0.2f && !Skip(); t += Time.unscaledDeltaTime) yield return null;
+
+            var rows = new (string label, int value, string suffix, Color tone)[]
             {
-                Ui.Stamp(d, $"Top gun: {st.TopShip}  -  {st.TopDamage} damage", 12, 60, y + 12, W - 120, 20, TextAlignmentOptions.Center, Skin.BrassLight);
-                Sfx.Play("sfx_coin", 0.7f);
-                for (float w = 0; w < 0.2f && !skip; w += Time.unscaledDeltaTime) yield return null;
+                ("Enemies destroyed", report.Kills, $" / {report.Enemies}", Skin.Bad),
+                ("Hull damage dealt", report.Dealt, "", Skin.Bad),
+                ("Shields stripped", report.Stripped, "", Skin.Cyan),
+                ("Critical hits", report.Crits, "", Skin.Warn),
+                (report.Best > 0 ? $"Biggest hit   /   {report.BestBy}" : "Biggest hit", report.Best, "", Lit),
+                ("Hull damage taken", report.Taken, "", Skin.Good),
+                ("Ships lost", report.Lost, $" / {report.Fleet}", report.Lost == 0 ? Skin.Good : Skin.Bad),
+                ($"{battle.CrewName} spent", report.Paid, "", Skin.BrassLight)
+            };
+            var tally = Ui.Box(d, "Tally", pad, 224, inner, rows.Length * 48);
+            float y = 0;
+            foreach (var row in rows)
+            {
+                var label = Ui.Label(tally, row.label, Skin.Body, 32, Skin.Text, 0, y, inner - 200, 46, TextAlignmentOptions.Left);
+                if (label.preferredWidth > inner - 200) label.fontSize = Skin.Snap(Skin.Body, 16);
+                var num = Ui.Label(tally, "0", Skin.Mono, 32, Color.Lerp(row.tone, Color.white, 0.25f),
+                    inner - 192, y, 192, 46, TextAlignmentOptions.Right);
+                Ui.Fill(tally, "Rule", 0, y + 46, inner, 1, WithA(Holo, 0.18f));
+                if (!Skip()) Sfx.Play("sfx_pop", 0.6f);
+                int shown = 0;
+                for (float t = 0; t < 0.30f && row.value > 0 && !Skip(); t += Time.unscaledDeltaTime)
+                {
+                    int value = Mathf.RoundToInt(row.value * t / 0.30f);
+                    if (value != shown)
+                    {
+                        // Cap ticks even for a large hit total or a slow frame.
+                        int step = Mathf.Max(1, Mathf.CeilToInt(row.value / 6f));
+                        if (value / step != shown / step) Sfx.Play("sfx_click", 0.25f);
+                        shown = value;
+                        num.text = value.ToString();
+                    }
+                    yield return null;
+                }
+                num.text = row.value + row.suffix;
+                y += 48;
+                for (float t = 0; t < 0.12f && !Skip(); t += Time.unscaledDeltaTime) yield return null;
             }
 
-            var done = battle;
-            HoloBtn(d, "Continue", (W - 240f) / 2f, H - 84f, 240, 60, () => finishedField(done), 32);
-            if (!won && !standoff)
+            if (report.TopDamage > 0)
             {
-                var replay = HoloBtn(d, "Log", 60, H - 74f, 140, 40, ShowLog, 16);
-                Tip.On(replay.targetGraphic, "Log", "Every shot of the fight, newest turn first. Key L.");
+                string top = $"{BattleLauncher.TopShipTitle}   /   {report.TopShip}   /   {report.TopDamage} hull damage";
+                var gun = Ui.Label(d, top, Skin.BodyBold, 32, Skin.BrassLight, pad, 620, inner, 60, TextAlignmentOptions.Center);
+                if (gun.preferredWidth > inner) gun.fontSize = Skin.Snap(Skin.BodyBold, 16);
+                if (!Skip()) Sfx.Play("sfx_coin", 0.7f);
+                for (float t = 0; t < 0.2f && !Skip(); t += Time.unscaledDeltaTime) yield return null;
             }
-            Sfx.Play("sfx_click", 0.5f);
+            hint.gameObject.SetActive(false);
+            HoloBtn(d, "Log", pad, H - 92, 152, 58, ShowLog, 32);
+            var next = HoloBtn(d, battle.IsGate ? "Continue" : "Continue to salvage", W - pad - 424, H - 96, 424, 66, Continue, 32, Skin.BrassLight);
+            if (!skipped) Sfx.Play("sfx_click", 0.5f);
+            yield return ArmContinue(next);
+        }
+
+        IEnumerator ArmContinue(Button next)
+        {
+            // Revealing the last row must never also dismiss the result.
+            next.interactable = false;
+            yield return null;
+            while (Keyboard.current?.enterKey.isPressed == true || Mouse.current?.leftButton.isPressed == true) yield return null;
+            if (next != null) next.interactable = endReady = true;
+        }
+
+
+
+        /// <summary>Victories count up on the field. Losses and withdrawals lead with what happened.</summary>
+        IEnumerator EndSequence()
+        {
+            if (quickVictim >= 0)
+            {
+                Continue();
+                yield break;
+            }
+            if (battle.Outcome == OpenOutcome.Victory)
+            {
+                yield return VictorySequence();
+                yield break;
+            }
+            bool standoff = battle.Outcome == OpenOutcome.Withdrawal;
+            var accent = standoff ? Skin.Warn : Skin.Bad;
+            var shade = Shade("Shade", 0.72f);
+            if (logRoot != null) logRoot.SetAsLastSibling();
+            const float W = 1024, H = 496;
+            var pane = Glass(shade, "End", (Ui.RefW - W) / 2, (Ui.RefH - H) / 2, W, H, WithA(accent, 0.8f), 0.985f);
+            pane.raycastTarget = true;
+            var d = pane.transform;
+            var report = OpenFightReport.Of(battle);
+            string verdict = standoff ? "Disengaged" : "Fleet lost";
+            string turns = battle.Turn == 1 ? "1 turn" : $"{battle.Turn} turns";
+            Ui.Heading(d, verdict, 48, 0, 18, W, 72, TextAlignmentOptions.Center, accent);
+            Ui.Label(d, battle.Title == "" ? turns : $"{battle.Title}   /   {turns}",
+                Skin.Body, 32, Skin.Text, 24, 86, W - 48, 44, TextAlignmentOptions.Center);
+            Ui.Fill(d, "Rule", 56, 138, W - 112, 2, WithA(accent, 0.35f));
+            Sfx.Play("sfx_defeat");
+
+            var story = Ui.Box(d, "Moment", 48, 148, W - 96, 228);
+            string moment = report.Moment != "" ? report.Moment : standoff ? "Neither fleet broke through."
+                : "Your fleet fell.";
+            Ui.Label(story, moment, Skin.Body, 32, Skin.Text, 0, 0, W - 96, 84, TextAlignmentOptions.Center);
+            string detail = "";
+            var boss = battle.Ships.Find(s => s.IsCommander);
+            if (boss != null && boss.Escaped) detail = $"{boss.Name} broke off and will return.";
+            else if (boss != null && !boss.Alive) detail = $"{battle.Title} is dead.";
+            else if (standoff) detail = "Time lost. No salvage recovered.";
+            else detail = string.Join(" ", Debrief());
+            var caption = Ui.Label(story, detail, Skin.Body, 32, Skin.Text, 12, 82, W - 120, 62, TextAlignmentOptions.Center);
+            if (caption.preferredWidth > W - 120) caption.fontSize = Skin.Snap(Skin.Body, 16);
+            string lost = report.Lost == 0 ? "No ships lost" : report.Lost == 1 ? "1 ship lost" : $"{report.Lost} ships lost";
+            string cost = report.Paid > 0 ? $"{report.Paid} {battle.CrewName} spent   /   " : "";
+            Ui.Label(story, cost + lost, Skin.Body, 32, report.Lost == 0 ? Skin.Good : Skin.Warn, 0, 160, W - 96, 48, TextAlignmentOptions.Center);
+
+            var stats = Ui.Box(d, "Tally", 56, 152, W - 112, 222);
+            void Row(int col, int row, string name, string value)
+            {
+                float x = col * 472, y = row * 52;
+                var text = Ui.Label(stats, name, Skin.Body, 32, Skin.Text, x, y, 330, 48, TextAlignmentOptions.Left);
+                if (text.preferredWidth > 330) text.fontSize = Skin.Snap(Skin.Body, 16);
+                Ui.Label(stats, value, Skin.Mono, 32, Skin.BrassLight, x + 330, y, 110, 48, TextAlignmentOptions.Right);
+                Ui.Fill(stats, "Rule", x, y + 49, 440, 1, WithA(Holo, 0.2f));
+            }
+            Row(0, 0, "Enemies destroyed", $"{report.Kills} / {report.Enemies}");
+            Row(0, 1, "Hull damage dealt", report.Dealt.ToString());
+            Row(0, 2, "Shields stripped", report.Stripped.ToString());
+            Row(0, 3, "Critical hits dealt", report.Crits.ToString());
+            Row(1, 0, report.Best > 0 ? $"Best hit / {report.BestBy}" : "Best hit", report.Best.ToString());
+            Row(1, 1, "Enemy fire to hull", report.Taken.ToString());
+            Row(1, 2, "Ships lost", $"{report.Lost} / {report.Fleet}");
+            Row(1, 3, $"{battle.CrewName} spent", report.Paid.ToString());
+            stats.gameObject.SetActive(false);
+
+            Ui.Fill(d, "Rule", 56, 382, W - 112, 2, WithA(accent, 0.35f));
+            var toggle = HoloBtn(d, "Breakdown", 56, 410, 220, 54, null, 32);
+            toggle.onClick.AddListener(() =>
+            {
+                Sfx.Play("sfx_click");
+                bool show = !stats.gameObject.activeSelf;
+                stats.gameObject.SetActive(show);
+                story.gameObject.SetActive(!show);
+                toggle.GetComponentInChildren<TextMeshProUGUI>().text = show ? "SUMMARY" : "BREAKDOWN";
+            });
+            HoloBtn(d, "Log", 292, 410, 144, 54, ShowLog, 32);
+            var next = HoloBtn(d, "Continue", 544, 404, 424, 66, Continue, 32, accent);
+            yield return ArmContinue(next);
         }
 
         /// <summary>The battle rules, one topic to a page: the list on the left, the page in a column narrow enough to read.</summary>
@@ -4566,14 +5316,24 @@ namespace Silence.View
             ("Controls", "Drag or the arrow keys pan the field; the wheel or Z zooms; Space centres on the ship you are steering. Tab goes to the next ship that can still act, F is done with this ship, Enter ends the turn. L opens the Log: every shot of the fight in words. The enemy's turn plays at the speed set in Settings; hold Space while it plays for 4x."),
         };
 
+        Transform helpShade;
+
+        void CloseHelp()
+        {
+            Destroy(helpShade.gameObject);
+            helpShade = null;
+            ShowHint();
+        }
+
         void ShowHelp() => ShowHelp(0);
 
         void ShowHelp(int topic)
         {
-            var shade = Shade("HelpShade", 0.7f);
+            var shade = helpShade = Shade("HelpShade", 0.7f);
+            ShowHint();
             var d = Glass(shade, "Help", 410, 150, 1100, 780, HoloA(0.8f), 0.95f).transform;
             Ui.Heading(d, "Battle rules", 32, 40, 34, 400, 40);
-            HoloBtn(d, "Close", 910, 30, 150, 40, () => Destroy(shade.gameObject), 16);
+            Ui.Hotkey(HoloBtn(d, "Close", 910, 30, 150, 40, CloseHelp, 16), Key.Escape);
             var page = Ui.Box(d, "Page", 330, 106, 730, 570);
             var mark = Ui.Fill(d, "Mark", 32, 0, 4, 36, Holo);
             void Open(int i)
@@ -4589,8 +5349,9 @@ namespace Silence.View
                 HoloBtn(d, HelpTopics[i].title, 44, 106 + i * 42, 250, 36, () => Open(k), 16);
             }
             Open(Mathf.Clamp(topic, 0, HelpTopics.Length - 1));
-            var again = HoloBtn(d, "Tutorial", 630, 710, 200, 40, () => { Destroy(shade.gameObject); StartCoach(); }, 16);
-            Tip.On(again.targetGraphic, "Tutorial", "Walk through one turn again: move, face, fire, end the turn.");
+            var again = HoloBtn(d, "Replay tips", 630, 710, 200, 40, () => { CloseHelp(); StartCoach(); }, 16);
+            again.interactable = mode != Mode.Over;
+            Tip.On(again.targetGraphic, "Replay tips", "Show opening suggestions until the end of this turn.");
             // shake, flashes and the burn question are settings, and live with the rest of them
             HoloBtn(d, "Settings", 850, 710, 210, 40, () => SettingsPanel.Show(shade), 16);
         }

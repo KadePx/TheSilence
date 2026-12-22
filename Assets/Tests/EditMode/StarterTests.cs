@@ -127,6 +127,34 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void ReportOffersOnlyKnownLockedGoalsAndPersistsEachNewUnlockOnce()
+        {
+            var c = ContentLoader.Load();
+            var p = new Profile();
+            var r = RunRules.NewRun(5, c);
+            var goal = Unlocks.NextGoal(r, c, p);
+            Assert.AreEqual("elite", goal.Goal);
+            r.Phase = RunPhase.Over;
+            r.Result = RunResult.Defeat;
+            r.Sector = 2;
+            r.ElitesWon = 1;
+            r.OpenedHulls = null;
+            Unlocks.Record(r, c, p);
+            var saved = RunJson.FromJson(RunJson.ToJson(r));
+            Assert.IsTrue(saved.OpenedChorus);
+            CollectionAssert.AreEqual(new[] { goal.Id }, saved.OpenedHulls);
+            Assert.IsEmpty(Unlocks.Record(saved, c, p));
+            Assert.AreEqual(1, p.Runs);
+            Assert.AreEqual(2, p.Unlocked.Count);
+            Assert.AreEqual("win", Unlocks.NextGoal(saved, c, p).Goal);
+            p.Unlocked.AddRange(Unlocks.Starters(c).Select(h => h.Id));
+            Assert.IsNull(Unlocks.NextGoal(saved, c, p));
+            var unknown = new RunContent();
+            unknown.Hulls.Add(new HullDef { Id = "test", Goal = "unknown", Unlock = "Unknown", Starter = true });
+            Assert.IsNull(Unlocks.NextGoal(saved, unknown, p));
+        }
+
+        [Test]
         public void TheProfileSurvivesASave()
         {
             var p = new Profile { Runs = 3, Wins = 1 };

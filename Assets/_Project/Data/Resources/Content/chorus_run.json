@@ -98,6 +98,9 @@
   ],
   "yardKeeper": "The Spawning Ground",
   "yardPortrait": "",
+  "yardArt": "faction_chorus",
+  "yardSold": "Grown",
+  "yardMended": "Healed",
   "yardLines": [
    "Warm. Come in. We have grown you something.",
    "The {flagship} is hurt. We will close it.",

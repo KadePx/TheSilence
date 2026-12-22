@@ -1,4 +1,4 @@
-# The Silence
+# The Silence Calls
 
 A grimdark space roguelike for Steam. Lead a fleet of up to four customisable capital ships and about
 eight small craft across a hostile sector, racing two rival factions to a relic that once ended a

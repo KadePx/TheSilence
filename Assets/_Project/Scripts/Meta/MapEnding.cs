@@ -408,6 +408,7 @@ namespace Silence.Meta
             {
                 endScenePlaying = false;
                 endSceneSeen = true;
+                GuardInput(Time.realtimeSinceStartupAsDouble + 0.20);
                 Refresh();
             }, 26);
             var goGroup = go.gameObject.AddComponent<CanvasGroup>();
@@ -416,7 +417,11 @@ namespace Silence.Meta
                 goGroup.alpha = t / 0.3f;
                 yield return null;
             }
-            if (goGroup != null) goGroup.alpha = 1f;
+            if (goGroup != null)
+            {
+                goGroup.alpha = 1f;
+                Ui.Hotkey(go, UnityEngine.InputSystem.Key.Enter);
+            }
         }
 
         /// <summary>The Silence is shot three times, the third breaks it, and its plates go out into the dark.</summary>
@@ -600,7 +605,10 @@ namespace Silence.Meta
             yield return EndHold(st, 2.4f);
         }
 
-        /// <summary>The other fleet overtakes, goes into the gate a ship at a time, and the gate goes dark behind it.</summary>
+        /// <summary>
+        /// The race lost by a length: your ships burn for the open gate, the rival fleet comes past above you and goes
+        /// through ship by ship, and the ring shuts while you are still short of it. You coast up to a dead gate.
+        /// </summary>
         IEnumerator EndOutpaced(EndStage st)
         {
             var gateArt = ArtLibrary.Instance.Sprite("ending_gate");
@@ -628,51 +636,88 @@ namespace Silence.Meta
                 return true;
             });
 
-            // you, too far back
-            var ship = ArtLibrary.Instance.Sprite(EndShipArt(run.Faction, 0) + "_east_north_east") ?? ArtLibrary.Instance.Sprite(EndShipArt(run.Faction, 0) + "_north_east");
-            var mine = EndPut(st.Front, ship, -80, 180);
-            EndGlide(st, mine, new Vector2(-80, 180), new Vector2(72, 160), 3.5f);
-            EndSound(st, "sfx_engine", 0.5f);
-            yield return EndHold(st, 1.6f);
-
-            // their flagship goes by close, fast, and does not look round
-            string rivalArt = EndShipArt(EndRival(run.Faction), 0);
-            var lead = ArtLibrary.Instance.Sprite(rivalArt + "_east_north_east") ?? ArtLibrary.Instance.Sprite(rivalArt + "_north_east");
-            if (lead != null)
+            // the run for the gate: space going by fast, until there is nothing left to run for
+            bool racing = true;
+            float streak = 0f;
+            st.Acts.Add(dt =>
             {
-                var foe = EndPut(st.Front, lead, -90, 120);
-                var p = new Vector2(-90, 150);
-                var v = new Vector2(120f, -26f);
-                float trail = 0f;
+                streak -= dt;
+                if (!racing || streak > 0f) return true;
+                streak = Random.Range(0.03f, 0.08f);
+                EndSpark(st, st.Sky, new Vector2(EndCols + 4f, Random.Range(0f, EndRows)), new Vector2(-Random.Range(180f, 260f), 0f), 2.2f, Skin.Alpha(EndPale, 0.3f), Skin.Alpha(EndPale, 0.12f), Random.value < 0.2f ? 2 : 1);
+                return true;
+            });
+
+            // A ship under way: it holds its course, trails its engines while it burns, and coasts down once they are cut.
+            Image Fly(Sprite art, Vector2 at, Vector2 vel, Color flame, Vector2 engine, System.Func<bool> burning, System.Func<Vector2, bool> gone = null)
+            {
+                if (art == null) return null;
+                var img = EndPut(st.Front, art, at.x, at.y);
+                float puff = 0f;
                 st.Acts.Add(dt =>
                 {
-                    if (foe == null) return false;
-                    p += v * dt;
-                    EndMove(foe.rectTransform, p.x, p.y);
-                    trail -= dt;
-                    if (trail <= 0f)
+                    if (img == null) return false;
+                    bool lit2 = burning();
+                    if (!lit2) vel *= Mathf.Max(0f, 1f - 1.3f * dt);
+                    at += vel * dt;
+                    EndMove(img.rectTransform, at.x, at.y);
+                    puff -= dt;
+                    if (lit2 && puff <= 0f)
                     {
-                        trail = 0.02f;
-                        EndSpark(st, st.Mid, p + new Vector2(-34f, 10f) + Random.insideUnitCircle * 3f, new Vector2(-20f, 4f), 0.6f, EndCyan, Skin.Alpha(EndCyan, 0f), Random.value < 0.3f ? 2 : 1);
+                        puff = 0.025f;
+                        EndSpark(st, st.Mid, at + engine + Random.insideUnitCircle * 2.5f, new Vector2(-vel.x * 0.35f - 14f, Random.Range(-3f, 3f)), Random.Range(0.35f, 0.7f), flame, Skin.Alpha(flame, 0f), Random.value < 0.3f ? 2 : 1);
                     }
-                    if (p.x > EndCols + 100) { Destroy(foe.gameObject); return false; }
+                    if (gone != null && gone(at)) { Destroy(img.gameObject); return false; }
                     return true;
                 });
-                EndSound(st, "sfx_jump", 0.7f);
-                st.Shake = 2f;
+                return img;
             }
-            yield return EndHold(st, 1.8f);
 
-            // the rest of them, small with distance, into the gate one after another; it flares for each
-            for (int i = 0; i < 7; i++)
+            // you and your escort, flat out, a long way back
+            bool burn = true;
+            var mineArt = ArtLibrary.Instance.Sprite(EndShipArt(run.Faction, 0) + "_east");
+            var wingArt = ArtLibrary.Instance.Sprite(EndShipArt(run.Faction, 1) + "_east");
+            float mineBack = mineArt != null ? -mineArt.rect.width * 0.42f : -30f, wingBack = wingArt != null ? -wingArt.rect.width * 0.42f : -18f;
+            Fly(mineArt, new Vector2(-80f, 154f), new Vector2(22f, -3.4f), EndEmber, new Vector2(mineBack, 2f), () => burn);
+            Fly(wingArt, new Vector2(-178f, 202f), new Vector2(22f, -3.4f), EndEmber, new Vector2(wingBack, 1f), () => burn);
+            EndSound(st, "sfx_engine", 0.5f);
+            yield return EndHold(st, 1.3f);
+
+            // their fleet comes up from behind on the inside line, faster, and does not look round
+            string rival = EndRival(run.Faction);
+            var leadArt = ArtLibrary.Instance.Sprite(EndShipArt(rival, 0) + "_east");
+            var tailArt = ArtLibrary.Instance.Sprite(EndShipArt(rival, 1) + "_east");
+            int through = 0;
+            System.Func<Vector2, bool> Reach(bool first) => at =>
             {
-                var from = new Vector2(Random.Range(120f, 220f), Random.Range(170f, 215f));
+                if (at.x < gateAt.x - 6f) return false;
+                // through: the ring takes the ship and flares for it
+                through++;
+                pulse = first ? 1.6f : 1f;
+                EndBurst(st, st.Back, gateAt, first ? 40 : 18, first ? 46f : 30f, EndCyan, EndCyan, 0.9f);
+                if (first) { EndFlash(st, new Color(0.7f, 1f, 1f, 0.45f), 0.4f); st.Shake = 3f; EndSound(st, "sfx_ion", 0.7f); }
+                else EndSound(st, "sfx_shield", 0.5f);
+                return true;
+            };
+            float leadBack = leadArt != null ? -leadArt.rect.width * 0.42f : -30f, tailBack = tailArt != null ? -tailArt.rect.width * 0.42f : -18f;
+            Fly(leadArt, new Vector2(-90f, 92f), new Vector2(150f, 1.5f), EndCyan, new Vector2(leadBack, 1f), () => true, Reach(true));
+            Fly(tailArt, new Vector2(-200f, 44f), new Vector2(150f, 15.5f), EndCyan, new Vector2(tailBack, 1f), () => true, Reach(false));
+            Fly(tailArt, new Vector2(-250f, 132f), new Vector2(150f, -9.5f), EndCyan, new Vector2(tailBack, 1f), () => true, Reach(false));
+            EndSound(st, "sfx_jump", 0.7f);
+            yield return EndHold(st, 0.75f);
+            st.Shake = 2f; // the wash as they go by
+            yield return EndHold(st, 2.6f);
+
+            // the rest of them, small with distance, in one after another; it flares for each
+            for (int i = 0; i < 5; i++)
+            {
+                var from = new Vector2(Random.Range(-20f, 60f), Random.Range(30f, 80f));
                 var to = gateAt + Random.insideUnitCircle * 8f;
-                float life = Random.Range(1.5f, 2.2f);
+                float life = Random.Range(1.1f, 1.5f);
                 var v = (to - from) / life;
                 EndSpark(st, st.Mid, from, v, life, EndPale, EndPale, 2);
-                EndSpark(st, st.Mid, from - v * 0.06f, v, life, Skin.Alpha(EndCyan, 0.8f), Skin.Alpha(EndCyan, 0.5f));
-                EndSpark(st, st.Mid, from - v * 0.12f, v, life, Skin.Alpha(EndCyan, 0.5f), Skin.Alpha(EndCyan, 0.2f));
+                EndSpark(st, st.Mid, from - v * 0.04f, v, life, Skin.Alpha(EndCyan, 0.8f), Skin.Alpha(EndCyan, 0.5f));
+                EndSpark(st, st.Mid, from - v * 0.08f, v, life, Skin.Alpha(EndCyan, 0.5f), Skin.Alpha(EndCyan, 0.2f));
                 float wait = life;
                 bool done = false;
                 st.Acts.Add(dt =>
@@ -681,15 +726,15 @@ namespace Silence.Meta
                     if (wait > 0f || done) return !done;
                     done = true;
                     pulse = 1f;
-                    EndBurst(st, st.Back, to, 14, 30f, EndCyan, EndCyan, 0.8f);
-                    EndSound(st, "sfx_shield", 0.5f);
+                    EndBurst(st, st.Back, to, 12, 28f, EndCyan, EndCyan, 0.8f);
+                    EndSound(st, "sfx_shield", 0.4f);
                     return false;
                 });
-                yield return EndHold(st, Random.Range(0.3f, 0.55f));
+                yield return EndHold(st, Random.Range(0.22f, 0.4f));
             }
-            yield return EndHold(st, 2.4f);
+            yield return EndHold(st, 1.5f);
 
-            // and it closes: one last flare, then the ring goes dark a step at a time
+            // and it shuts in your face: one last flare, then the ring goes dark a step at a time
             EndSound(st, "sfx_ion", 0.8f);
             EndFlash(st, new Color(0.7f, 1f, 1f, 0.6f), 0.5f);
             pulse = 1.6f;
@@ -698,10 +743,15 @@ namespace Silence.Meta
             st.Acts.Add(dt =>
             {
                 shut += dt;
-                lit = Mathf.Lerp(1f, 0.2f, Step(shut / 2.4f, 6));
-                return shut < 2.4f;
+                lit = Mathf.Lerp(1f, 0.16f, Step(shut / 1.8f, 6));
+                return shut < 1.8f;
             });
-            yield return EndHold(st, 2.8f);
+            yield return EndHold(st, 1.9f);
+
+            // nothing to run for: the engines are cut and you coast up to a dead gate
+            burn = false;
+            racing = false;
+            yield return EndHold(st, 2.6f);
         }
 
         /// <summary>A value cut to a few flat steps, so fades move like pixel art and not like video.</summary>

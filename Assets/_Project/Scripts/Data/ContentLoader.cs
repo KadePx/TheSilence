@@ -101,7 +101,7 @@ namespace Silence.Data
         [Serializable]
         class FactionDto
         {
-            public string yardKeeper, yardPortrait; public string[] yardLines;
+            public string yardKeeper, yardPortrait, yardArt, yardSold, yardMended; public string[] yardLines;
             public string id, name, blurb, flagshipUnit, escortUnit, craftUnit, enemyCraftUnit, crewName, craftName, rivalName, thirdName, scrapName, yardName, yardTitle, leaveYard, crewVerb;
             public string briefing, rivalPasses, thirdPasses;
             public string sectorName, openingJournal, bossName, bossShip, bossPortrait, bossHail, bossHailEnraged;
@@ -131,6 +131,8 @@ namespace Silence.Data
             content.Faction = new FactionDef
             {
                 YardKeeper = f.yardKeeper ?? "", YardPortrait = f.yardPortrait ?? "", YardLines = new List<string>(f.yardLines ?? new string[0]),
+                YardArt = string.IsNullOrEmpty(f.yardArt) ? "shipyard_bg" : f.yardArt, YardSold = string.IsNullOrEmpty(f.yardSold) ? "Sold" : f.yardSold,
+                YardMended = string.IsNullOrEmpty(f.yardMended) ? "Repaired" : f.yardMended,
                 Id = f.id, Name = f.name, Blurb = f.blurb ?? "", FlagshipUnit = f.flagshipUnit, EscortUnit = f.escortUnit, CraftUnit = f.craftUnit,
                 EnemyCraftUnit = f.enemyCraftUnit, CrewName = f.crewName, CraftName = f.craftName, RivalName = f.rivalName, ThirdName = f.thirdName,
                 ScrapName = string.IsNullOrEmpty(f.scrapName) ? "scrap" : f.scrapName, YardName = string.IsNullOrEmpty(f.yardName) ? "Shipyard" : f.yardName,
@@ -292,6 +294,8 @@ namespace Silence.Data
         class RelicDto
         {
             public string id, name, text, icon, perk, needs;
+            public int accoladeRank;
+            public string accoladeHint;
             public bool trophy, freeJumps, mineProof, cursed;
             public int firstTurnCommand, maxDarts, flagshipHull, heatCap, shields, rivalRate, scrapPercent, ordinalsPerVictory, fieldRepair;
             public int patchPercent, yardRepairDiscount, mendPerTurn, lowHullArmor;
@@ -328,6 +332,7 @@ namespace Silence.Data
                 content.Relics.Add(new RelicDef
                 {
                     Id = x.id, Name = x.name, Text = x.text ?? "", Trophy = x.trophy, Cursed = x.cursed, FreeJumps = x.freeJumps, MineProof = x.mineProof,
+                    AccoladeRank = x.accoladeRank, AccoladeHint = x.accoladeHint ?? "",
                     Icon = string.IsNullOrEmpty(x.icon) ? "relic_" + x.id : x.icon, Perk = x.perk ?? "", Needs = x.needs ?? "",
                     FirstTurnCommand = x.firstTurnCommand, MaxDarts = x.maxDarts, FlagshipHull = x.flagshipHull, HeatCap = x.heatCap, Shields = x.shields,
                     RivalRate = x.rivalRate, ScrapPercent = x.scrapPercent, OrdinalsPerVictory = x.ordinalsPerVictory, FieldRepair = x.fieldRepair,

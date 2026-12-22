@@ -423,6 +423,9 @@ namespace Silence.Core.Open
     public sealed class OpenCard
     {
         public int Id;
+        // Identity and mark travel with the specific fitted copy, including duplicate weapons.
+        public int ItemId = -1;
+        public string ItemMark, LastUpgrade;
         /// <summary>Torn off by a Grapple Crane: it cannot be used until the crane is destroyed.</summary>
         public bool Stolen;
         /// <summary>Id of the card in the main game whose picture this borrows (as the ability's icon).</summary>
@@ -452,11 +455,24 @@ namespace Silence.Core.Open
         public int CloudHeat;
     }
 
-    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped, Spawned, Intent, Pivoted, Burned, MineLaid, Blast, Comms }
+    public enum OpenEventKind { TurnStarted, Moved, Turned, Speed, Fired, Missed, Destroyed, Collision, Shields, Vented, Boost, Launched, MissileMoved, MissileLost, Over, Critical, Overheat, Escaped, Spawned, Intent, Pivoted, Burned, MineLaid, Blast, Comms, CrewPaid }
+
+    public enum OpenLoss { Unknown, Hit, Burning, Collision, Overheat, Scuttled, Detonation }
+    public enum OpenEffect { None, Breach, Engine, Weapon }
 
     public struct OpenEvent
     {
         public OpenEventKind Kind;
+        // A consequence points to the exact Fired event, even across a chain, delayed impact or boss response.
+        // One-based so zero on a default event means "no source hit".
+        public int HitRef;
+        public OpenLoss Loss;
+        public OpenEffect Effect;
+        public string DisabledGun;
+        public bool CriticalMarker;
+        // CrewPaid is emitted once at commit. Amount is the sum of the two costs.
+        public int RequiredCrew, ExpendCrew, RemainingCrew;
+        public int PlateBlocked;
         public int ShipId, TargetId;
         public Vec From, To;
         public int Amount, Absorbed, Armored;
@@ -606,11 +622,16 @@ namespace Silence.Core.Open
         }
 
         /// <summary>Whether a ship is within reach of a living Cantor of its own side (a Cantor is in its own synapse).</summary>
-        public bool InSynapse(OpenShip ship)
+        public bool InSynapse(OpenShip ship) => InSynapseAfterMove(ship, null, default);
+
+        /// <summary>Song coverage at a proposed endpoint, including other Cantors that stay put.</summary>
+        public bool InSynapseAfterMove(OpenShip ship, OpenShip mover, Vec to)
         {
             if (ship == null || !ship.Alive) return false;
-            foreach (var s in Ships.ToArray())
-                if (s.Alive && s.Side == ship.Side && s.SynapseReach > 0 && OpenMath.Dist(s.Pos, ship.Pos) <= s.SynapseReach) return true;
+            Vec at = ship == mover ? to : ship.Pos;
+            foreach (var s in Ships)
+                if (s.Alive && s.Side == ship.Side && s.SynapseReach > 0
+                    && OpenMath.Dist(s == mover ? to : s.Pos, at) <= s.SynapseReach) return true;
             return false;
         }
 
@@ -762,7 +783,7 @@ namespace Silence.Core.Open
             s.Hull -= hull;
             s.Ablative = Math.Max(0, s.Ablative - hull);
             Log.Add(new OpenEvent { Kind = OpenEventKind.Collision, ShipId = s.Id, TargetId = -1, Amount = hull, Text = what });
-            if (!s.Alive) Destroy(s);
+            if (!s.Alive) Destroy(s, OpenLoss.Collision);
         }
 
         /// <summary>A ship goes with the thing it was part of.</summary>
@@ -770,7 +791,7 @@ namespace Silence.Core.Open
         {
             if (s == null || !s.Alive) return;
             s.Hull = 0;
-            Destroy(s);
+            Destroy(s, OpenLoss.Scuttled);
         }
 
         /// <summary>Craft a Hangar Extension adds to the bay for this fight (added when the battle starts; they do not go home).</summary>
@@ -820,6 +841,41 @@ namespace Silence.Core.Open
         /// </summary>
         public Shot CheckNow(OpenShip from, OpenWeapon weapon, OpenShip target)
             => Check(from.Pos, from.FacingNow, weapon, target, Steady(from));
+
+        // A straight salvo can be launched into a rock, but is not a clear shot. Seekers steer around it.
+        bool ClearSalvo(Vec pos, OpenWeapon w, OpenShip target)
+            => !w.Missile || w.Seeker || Sight(pos, target.Pos) == null;
+
+        public bool ClearShotNow(OpenShip ship, OpenCard gun, OpenShip target)
+            => gun.Kind == OpenKind.Fire && target.Alive && target.Side == OpenSide.Enemy
+                && WhyNot(ship, gun) == null && CheckNow(ship, gun.Weapon, target) == Shot.Clear
+                && ClearSalvo(ship.Pos, gun.Weapon, target) && (!ship.Feral || FeralTarget(ship, gun) == target);
+
+        public OpenCard ReadyGun(OpenShip ship)
+        {
+            foreach (var gun in ship.Abilities)
+                if (gun.Kind == OpenKind.Fire && Ships.Any(t => ClearShotNow(ship, gun, t))) return gun;
+            return null;
+        }
+
+        /// <summary>Count usable weapons, not targets. Moving loses steady reach but keeps jamming.
+        /// The caller supplies AP after paying for any Burns. No action or simulation is run.</summary>
+        public int GunsAfterMove(OpenShip ship, Vec to, int facing, int actionsLeft)
+        {
+            int count = 0;
+            foreach (var gun in ship.Abilities)
+            {
+                if (gun.Kind != OpenKind.Fire || gun.Cost > actionsLeft || WhyNot(ship, gun) != null) continue;
+                foreach (var t in Ships)
+                {
+                    if (!t.Alive || t.Side != OpenSide.Enemy) continue;
+                    if (Check(to, facing, gun.Weapon, t, -Jam(ship)) != Shot.Clear || !ClearSalvo(to, gun.Weapon, t)) continue;
+                    count++;
+                    break;
+                }
+            }
+            return count;
+        }
 
         public Shot Check(Vec pos, int heading, OpenWeapon weapon, OpenShip target, int steady = 0)
         {
@@ -1180,7 +1236,7 @@ namespace Silence.Core.Open
                 int damage = Math.Min(target.Hull, rockDamage);
                 target.Hull -= damage;
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Collision, ShipId = target.Id, TargetId = -1, Amount = damage, Text = "a rock" });
-                if (!target.Alive) Destroy(target);
+                if (!target.Alive) Destroy(target, OpenLoss.Collision);
             }
             if (target.Alive) Replan(target);
             return OpenMath.Dist(start, to);
@@ -1275,7 +1331,7 @@ namespace Silence.Core.Open
             if (why == null && choice.Expend)
             {
                 if (ability.ExpendCost <= 0) why = $"{ability.Name} has nothing to expend.";
-                else if (Ordinals < ability.ExpendCost) why = $"Needs {ability.ExpendCost} {CrewName}.";
+                else if (Ordinals < ability.CrewCost + ability.ExpendCost) why = $"Needs {ability.CrewCost + ability.ExpendCost} {CrewName}.";
             }
             if (why != null) return why;
             undo.Clear();
@@ -1286,9 +1342,16 @@ namespace Silence.Core.Open
             }
             if (ability.CrewCost > 0) Ordinals -= ability.CrewCost;
             OrdinalsExpended += ability.CrewCost;
+            int spent = choice.Expend ? ability.ExpendCost : 0;
+            if (spent + ability.CrewCost > 0)
+                Log.Add(new OpenEvent
+                {
+                    Kind = OpenEventKind.CrewPaid, ShipId = ship.Id, TargetId = choice.TargetId, Text = ability.Name,
+                    Amount = spent + ability.CrewCost, RequiredCrew = ability.CrewCost, ExpendCrew = spent, RemainingCrew = Ordinals
+                });
             ship.AP -= ability.Kind == OpenKind.Guard ? ship.AP : ability.Cost;
             if (ability.Kind == OpenKind.Fire) ship.FiredThisTurn = true;
-            if (!Perks.Has("quiet_engine")) ship.Heat += ability.Heat; // the Quiet Engine: your abilities make no heat
+            ship.Heat += HeatCost(ability);
             if (ability.Cooldown > 0) ability.Wait = ability.Cooldown + 1;
             else if (ability.Kind == OpenKind.Fire || ability.Kind == OpenKind.Turn || (ability.Kind == OpenKind.Burn && ability.Cost == 0)) ability.Wait = 1; // each weapon fires, and each turn ability turns, once a turn
             Apply(ability, ship, choice);
@@ -1339,7 +1402,7 @@ namespace Silence.Core.Open
             switch (card.Kind)
             {
                 case OpenKind.Fire:
-                    int extra = src.Overcharge + (choice.Expend ? card.ExpendBonus : 0);
+                    int extra = ShotBonus(src, card, choice.Expend);
                     src.Overcharge = 0;
                     if (card.Weapon.Missile) Launch(src, card.Weapon, target, extra);
                     else Fire(src, card.Weapon, target, extra, choice.Expend && card.ExpendIgnoresShields, choice.Pull);
@@ -1351,7 +1414,7 @@ namespace Silence.Core.Open
                     bool fuse = Perks.Has("martyrs_fuse");
                     int reach = card.Reach + (fuse ? OpenMath.Span : 0), fire = fuse ? Math.Max(5, card.Stacks) : card.Stacks;
                     src.Hull = 0;
-                    Destroy(src);
+                    Destroy(src, OpenLoss.Detonation);
                     Burst(at, src.Id, reach, card.Amount, card.Name, "other", src, "detonate");
                     foreach (var s in Ships.ToArray())
                     {
@@ -1911,7 +1974,7 @@ namespace Silence.Core.Open
             int hull = Math.Min(s.Hull, s.Burning);
             s.Hull -= hull;
             Log.Add(new OpenEvent { Kind = OpenEventKind.Burned, ShipId = s.Id, TargetId = -1, Amount = hull, Absorbed = s.Burning - 1 });
-            if (!s.Alive) Destroy(s, s.BurnedBy); // still burning as it goes, so the fire can spread
+            if (!s.Alive) Destroy(s, OpenLoss.Burning, s.BurnedBy); // still burning as it goes, so the fire can spread
             s.Burning--;
         }
 
@@ -1937,7 +2000,7 @@ namespace Silence.Core.Open
                 s.Hull -= hull;
                 s.Heat = s.HeatCap;
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Overheat, ShipId = s.Id, TargetId = -1, Amount = hull, Text = "REACTOR STRAIN" });
-                if (!s.Alive) Destroy(s);
+                if (!s.Alive) Destroy(s, OpenLoss.Overheat);
             }
         }
 
@@ -1958,16 +2021,17 @@ namespace Silence.Core.Open
         /// hit from any other side knocks out the hardest-hitting gun that bears on that side (it misses its next turn;
         /// two if the side was already breached). A boss and its parts lose engines and plating but never a gun this way.
         /// </summary>
-        void Critical(OpenShip s, int arc = -1)
+        void Critical(OpenShip s, int arc, int hitRef)
         {
-            string text = CritOutcome(s, arc, out var gun);
-            if (text == "ARMOR BREACHED")
+            var effect = CriticalEffect(s, arc, out var gun);
+            string text = CritLabel(effect);
+            if (effect == OpenEffect.Breach)
             {
                 // the hit opens the plating on the side it came through
                 s.Breached[arc] = true;
-                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED" });
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, CriticalMarker = true, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED", Effect = OpenEffect.Breach, HitRef = hitRef });
             }
-            else if (text == "ENGINE HIT")
+            else if (effect == OpenEffect.Engine)
             {
                 if (s.BaseSpeed == 0) s.BaseSpeed = s.MaxSpeed;
                 s.MaxSpeed = Math.Max(Math.Max(1, s.BaseSpeed / 2), s.MaxSpeed - 1);
@@ -1977,7 +2041,8 @@ namespace Silence.Core.Open
                 gun.Disabled = Math.Max(gun.Disabled, arc >= 0 && s.Breached[arc] && s.Armor[arc] > 0 ? 2 : 1);
                 text = gun.Name.ToUpperInvariant() + " OUT";
             }
-            Log.Add(new OpenEvent { Kind = OpenEventKind.Critical, ShipId = s.Id, TargetId = -1, Amount = arc, Text = text });
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Critical, ShipId = s.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc,
+                Effect = effect, DisabledGun = gun?.Name, HitRef = hitRef, Text = text });
         }
 
         /// <summary>
@@ -1985,19 +2050,25 @@ namespace Silence.Core.Open
         /// "ENGINE HIT", "GUN OUT" (with the gun) or "CRITICAL" when there is nothing left there to break.
         /// </summary>
         public string CritOutcome(OpenShip s, int arc, out OpenWeapon gun)
+            => CritLabel(CriticalEffect(s, arc, out gun));
+
+        static string CritLabel(OpenEffect effect) => effect == OpenEffect.Breach ? "ARMOR BREACHED"
+            : effect == OpenEffect.Engine ? "ENGINE HIT" : effect == OpenEffect.Weapon ? "GUN OUT" : "CRITICAL";
+
+        OpenEffect CriticalEffect(OpenShip s, int arc, out OpenWeapon gun)
         {
             gun = null;
-            if (arc < 0 || s.IsCraft) return "CRITICAL";
-            if (s.Armor[arc] > 0 && !s.Breached[arc]) return "ARMOR BREACHED";
+            if (arc < 0 || s.IsCraft) return OpenEffect.None;
+            if (s.Armor[arc] > 0 && !s.Breached[arc]) return OpenEffect.Breach;
             if (arc == (int)OpenArc.Aft)
             {
                 int floor = Math.Max(1, (s.BaseSpeed > 0 ? s.BaseSpeed : s.MaxSpeed) / 2);
-                return s.MaxSpeed > floor ? "ENGINE HIT" : "CRITICAL";
+                return s.MaxSpeed > floor ? OpenEffect.Engine : OpenEffect.None;
             }
-            if (s.CoreId >= 0 || (Boss != null && s.Id == Boss.CoreId)) return "CRITICAL";
+            if (s.CoreId >= 0 || (Boss != null && s.Id == Boss.CoreId)) return OpenEffect.None;
             foreach (var g in Guns(s))
                 if (g.Disabled == 0 && g.Bears((OpenArc)arc) && (gun == null || g.Damage > gun.Damage)) gun = g;
-            return gun != null ? "GUN OUT" : "CRITICAL";
+            return gun != null ? OpenEffect.Weapon : OpenEffect.None;
         }
 
         /// <summary>A ship's guns, not its missiles: an enemy's from its list, one of yours from its fire abilities.</summary>
@@ -2052,11 +2123,30 @@ namespace Silence.Core.Open
             int damage = stop == Stop.Wreck ? 3 : stop == Stop.Ship ? 1 : 0;
             ship.Hull = Math.Max(0, ship.Hull - damage);
             Log.Add(new OpenEvent { Kind = OpenEventKind.Collision, ShipId = ship.Id, TargetId = -1, Amount = damage, Text = stop == Stop.Edge ? "edge of the field" : stop == Stop.Wreck ? "wreckage" : "another ship" });
-            if (!ship.Alive) Destroy(ship);
+            if (!ship.Alive) Destroy(ship, OpenLoss.Collision);
         }
 
         /// <summary>Resolve a hit: shields first, then the armor of the arc it comes in on, then hull.</summary>
         public int Hit(OpenShip from, OpenWeapon weapon, OpenShip target) => Fire(from, weapon, target);
+
+        public int HeatCost(OpenCard ability) => Perks.Has("quiet_engine") ? 0 : ability.Heat;
+
+        static int ShotBonus(OpenShip from, OpenCard card, bool expend)
+            => from.Overcharge + (expend ? card.ExpendBonus : 0);
+
+        int OpticsBonus(OpenShip from, OpenWeapon weapon)
+            => from.Side == OpenSide.Player && !from.IsCraft && weapon.Type == OpenDamage.Lance && !weapon.NoDamage
+                && Perks.Has("cold_optics") && !Perks.ColdOpticsUsed ? 4 : 0;
+
+        /// <summary>First impact of an aimed player gun, before chains, subsequent shots and movement.</summary>
+        public HitResult PreviewShot(OpenShip from, OpenCard card, OpenShip target, bool expend)
+        {
+            var w = card.Weapon;
+            int damage = w.Damage + ShotBonus(from, card, expend) + OpticsBonus(from, w);
+            var hit = Resolve(from.Pos, from, damage, target, w.Source, expend && card.ExpendIgnoresShields, w);
+            hit.Hull -= Bosses.AnthemShare(this, target, hit.Hull);
+            return hit;
+        }
 
         /// <summary>
         /// A gun fires at a target, with everything its family does: an autocannon's second shot, a flechette sweep of
@@ -2068,12 +2158,13 @@ namespace Silence.Core.Open
             var origin = from.Pos;
             int total = 0;
             bool mine = from.Side == OpenSide.Player && !from.IsCraft;
-            if (mine && w.Type == OpenDamage.Lance && !w.NoDamage && Perks.Has("cold_optics") && !Perks.ColdOpticsUsed)
+            int optics = OpticsBonus(from, w);
+            if (optics > 0)
             {
                 // Cold Optics: the first lance of the fight
                 Perks.ColdOpticsUsed = true;
-                extra += 4;
-                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = from.Id, TargetId = -1, Amount = 4, Text = "COLD OPTICS +4" });
+                extra += optics;
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = from.Id, TargetId = -1, Amount = optics, Text = $"COLD OPTICS +{optics}" });
             }
             int jumps = w.Jumps + (mine && w.Jumps > 0 && Perks.Has("copper_halo") ? 1 : 0);
             int push = w.Push + (mine && w.Push > 0 ? (Perks.Has("lodestone") ? 2 * OpenMath.Span : 0) + (w.Name == "Tow Cable" && Perks.Has("tow_charts") ? 2 * OpenMath.Span : 0) : 0);
@@ -2144,7 +2235,7 @@ namespace Silence.Core.Open
         {
             int arc = (int)OpenMath.ArcOf(t.Pos, t.Heading, origin);
             bool bare = !t.IsCraft && t.ShieldArcs[arc] == 0;
-            int hull = Hit(origin, from.Id, damage, w.Name, t, false, w.Source, pastShields, w);
+            int hull = Hit(origin, from.Id, damage, w.Name, t, false, out int hitRef, w.Source, pastShields, w);
             if (!t.Alive || t.IsCraft) return hull;
             if (from.Side == OpenSide.Player && !from.IsCraft && !w.NoDamage && Perks.Has("cranes_tally") && !Perks.TallyUsed)
             {
@@ -2156,7 +2247,7 @@ namespace Silence.Core.Open
                 {
                     Perks.TallyUsed = true;
                     gun.Disabled = 2;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = 2, Text = $"BOARDED  {gun.Name.ToUpperInvariant()} HELD 2 TURNS" });
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = 2, Effect = OpenEffect.Weapon, HitRef = hitRef, DisabledGun = gun.Name, Text = $"BOARDED  {gun.Name.ToUpperInvariant()} HELD 2 TURNS" });
                 }
             }
             int ward = t.Side == OpenSide.Player ? Perks.StatusWard : 0;
@@ -2171,7 +2262,7 @@ namespace Silence.Core.Open
             if (w.BreachBare && bare && t.Armor[arc] > 0 && !t.Breached[arc])
             {
                 t.Breached[arc] = true;
-                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED" });
+                Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED", Effect = OpenEffect.Breach, HitRef = hitRef });
             }
             if (w.HeatDealt > 0 && t.ThermalWard > 0)
             {
@@ -2277,6 +2368,9 @@ namespace Silence.Core.Open
         /// 5 or more hull is a critical. Damage to a commander is tallied by source.
         /// </summary>
         int Hit(Vec fromPos, int fromId, int damage, string name, OpenShip target, bool missile, string source = "other", bool pastShields = false, OpenWeapon weapon = null)
+            => Hit(fromPos, fromId, damage, name, target, missile, out _, source, pastShields, weapon);
+
+        int Hit(Vec fromPos, int fromId, int damage, string name, OpenShip target, bool missile, out int hitRef, string source, bool pastShields, OpenWeapon weapon)
         {
             var arc = OpenMath.ArcOf(target.Pos, target.Heading, fromPos);
             var r = Resolve(fromPos, Get(fromId), damage, target, source, pastShields, weapon);
@@ -2305,9 +2399,11 @@ namespace Silence.Core.Open
                     CommanderDamageBySlot[by.Slot] = slotSofar + hull;
                 }
             }
+            hitRef = Log.Count + 1;
             Log.Add(new OpenEvent
             {
-                Kind = OpenEventKind.Fired, ShipId = fromId, TargetId = target.Id, From = fromPos, To = target.Pos,
+                Kind = OpenEventKind.Fired,
+                PlateBlocked = target.Breached[(int)arc] ? 0 : Math.Min(armored, Math.Max(0, target.Armor[(int)arc] - target.Corroded)), ShipId = fromId, TargetId = target.Id, From = fromPos, To = target.Pos,
                 Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile, Band = r.Band, Focus = r.Focus,
                 Type = weapon != null ? weapon.Type : OpenDamage.Kinetic, Style = missile ? StyleOf(weapon) : weapon?.Family, Chain = chaining && !missile, Deflected = r.Deflected,
             });
@@ -2348,8 +2444,8 @@ namespace Silence.Core.Open
                     }
                 }
             }
-            if (!target.Alive) Destroy(target, fromId);
-            else if (hull >= CritThreshold) Critical(target, (int)arc);
+            if (!target.Alive) Destroy(target, OpenLoss.Hit, fromId, hitRef);
+            else if (hull >= CritThreshold) Critical(target, (int)arc, hitRef);
             return hull;
         }
 
@@ -2570,8 +2666,8 @@ namespace Silence.Core.Open
                     Log.Add(new OpenEvent { Kind = OpenEventKind.MissileLost, ShipId = m.SourceId, TargetId = m.TargetId, Amount = m.Id, From = end, To = end, Text = "shot down by " + t.Name });
                     continue;
                 }
-                Hit(from, m.SourceId, m.Damage, m.Name, t, true, m.Source, false, m.Weapon);
-                if (m.Weapon != null) Warhead(m, t, from, end);
+                Hit(from, m.SourceId, m.Damage, m.Name, t, true, out int hitRef, m.Source, false, m.Weapon);
+                if (m.Weapon != null) Warhead(m, t, from, end, hitRef);
                 if (m.Weapon != null && m.Weapon.Blast > 0 && m.Weapon.BlastDamage > 0) Burst(end, m.SourceId, m.Weapon.Blast, m.Weapon.BlastDamage, m.Name, m.Source, t, "cluster");
                 if (Outcome == OpenOutcome.Ongoing && CheckOver()) break;
             }
@@ -2579,7 +2675,7 @@ namespace Silence.Core.Open
         }
 
         /// <summary>What a newer warhead does where it lands: a breach, a boarding party, an ion or gravity field.</summary>
-        void Warhead(OpenMissile m, OpenShip t, Vec from, Vec at)
+        void Warhead(OpenMissile m, OpenShip t, Vec from, Vec at, int hitRef)
         {
             var w = m.Weapon;
             if (t.Alive && !t.IsCraft && w.BreachHit)
@@ -2588,7 +2684,7 @@ namespace Silence.Core.Open
                 if (t.Armor[arc] > 0 && !t.Breached[arc])
                 {
                     t.Breached[arc] = true;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED" });
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = arc, Arc = (OpenArc)arc, Text = "ARMOR BREACHED", Effect = OpenEffect.Breach, HitRef = hitRef });
                 }
             }
             if (t.Alive && w.Disable > 0)
@@ -2599,7 +2695,7 @@ namespace Silence.Core.Open
                 if (gun != null)
                 {
                     gun.Disabled = w.Disable;
-                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = w.Disable, Text = $"BOARDED  {gun.Name.ToUpperInvariant()} HELD {w.Disable} TURNS" });
+                    Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = w.Disable, Effect = OpenEffect.Weapon, HitRef = hitRef, DisabledGun = gun.Name, Text = $"BOARDED  {gun.Name.ToUpperInvariant()} HELD {w.Disable} TURNS" });
                 }
             }
             if (w.Blast <= 0 || (w.BlastIonise <= 0 && w.BlastStrip <= 0 && w.BlastPull <= 0)) return;
@@ -2620,10 +2716,10 @@ namespace Silence.Core.Open
         }
 
         /// <param name="killer">The ship that did it (for a salvo, the ship that launched it; for a fire, the ship that set it), or -1.</param>
-        void Destroy(OpenShip ship, int killer = -1)
+        void Destroy(OpenShip ship, OpenLoss loss, int killer = -1, int hitRef = 0)
         {
             if (ship.IsCommander && BarkDeath != "") Log.Add(new OpenEvent { Kind = OpenEventKind.Comms, ShipId = ship.Id, TargetId = -1, Text = BarkDeath });
-            Log.Add(new OpenEvent { Kind = OpenEventKind.Destroyed, ShipId = ship.Id, TargetId = killer == ship.Id ? -1 : killer });
+            Log.Add(new OpenEvent { Kind = OpenEventKind.Destroyed, ShipId = ship.Id, TargetId = killer == ship.Id ? -1 : killer, Loss = loss, HitRef = hitRef });
             Bosses.Destroyed(this, ship);
             Telegraphs.RemoveAll(t => t.Width > 0 && t.ShipId == ship.Id); // its lane goes with it
             ship.Charging = false;

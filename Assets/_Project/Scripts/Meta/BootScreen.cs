@@ -6,14 +6,11 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using UnityEngine.Video;
 
 namespace Silence.Meta
 {
-    /// <summary>
-    /// The first thing on screen: a quick flash of the studio mark on black, then the menu, which fades in
-    /// (<see cref="FadeInNext"/>). Uses the full-screen sprite "itskade_splash" from the art library, else "itskade_logo", otherwise the
-    /// name in the logo font. Any key or click skips it.
-    /// </summary>
+    /// <summary>Studio mark and skippable opening, shown only on the way from Boot to Menu.</summary>
     public sealed class BootScreen : MonoBehaviour
     {
         /// <summary>Set when the boot hands over to the menu, so the menu fades in from black once.</summary>
@@ -21,7 +18,9 @@ namespace Silence.Meta
 
         const float In = 0.35f, Hold = 0.9f, Out = 0.35f;
         CanvasGroup mark;
-        bool skip;
+        bool skip, finished;
+        VideoPlayer movie;
+        AudioSource sound;
 
         void Awake()
         {
@@ -52,36 +51,140 @@ namespace Silence.Meta
                 Ui.Label(box, "itskade.space", Skin.Logo, 96, Skin.Hex("eef1f6"), 0, Ui.RefH / 2f - 70, Ui.RefW, 110, TextAlignmentOptions.Center);
                 Ui.Stamp(box, "presents", 16, 0, Ui.RefH / 2f + 50, Ui.RefW, 20, TextAlignmentOptions.Center, Skin.Dim);
             }
-            StartCoroutine(Run());
+            StartCoroutine(Run(root));
         }
 
         void Update()
         {
+            var pad = Gamepad.current;
             if ((Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame) ||
-                (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)) skip = true;
+                (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) ||
+                (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame) ||
+                (pad != null && (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame ||
+                                 pad.startButton.wasPressedThisFrame))) skip = true;
         }
 
         /// <summary>Time since last frame, capped: the first frames after a load can take a second, which would eat the flash.</summary>
         static float Dt => Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
 
-        IEnumerator Run()
+        // Decode during the studio mark. The movie never owns the menu load.
+        void PrepareOpening()
+        {
+            if (skip || SettingsPanel.ReduceMotion || !SettingsPanel.Flash || !SettingsPanel.Shake) return;
+
+            string path = Application.streamingAssetsPath + "/Opening.mp4";
+            if (!path.Contains("://") && !System.IO.File.Exists(path)) return;
+
+            try
+            {
+                sound = gameObject.AddComponent<AudioSource>();
+                sound.playOnAwake = false;
+                sound.volume = Bus.Gain(Music.Volume);
+
+                movie = gameObject.AddComponent<VideoPlayer>();
+                movie.playOnAwake = false;
+                movie.renderMode = VideoRenderMode.APIOnly;
+                movie.audioOutputMode = VideoAudioOutputMode.AudioSource;
+                movie.controlledAudioTrackCount = 1;
+                movie.SetTargetAudioSource(0, sound);
+                movie.source = VideoSource.Url;
+                movie.url = path;
+                movie.errorReceived += MovieError;
+                movie.loopPointReached += MovieEnded;
+                movie.Prepare();
+            }
+            catch (System.Exception e)
+            {
+                MovieError(movie, e.Message);
+            }
+        }
+
+        void MovieError(VideoPlayer player, string reason)
+        {
+            finished = true;
+            Debug.LogWarning("Skipping the opening film. " + reason);
+        }
+
+        void MovieEnded(VideoPlayer player) => finished = true;
+
+        IEnumerator Run(RectTransform root)
         {
             yield return null;
             yield return null;
+            PrepareOpening();
             var load = SceneManager.LoadSceneAsync(Game.MenuScene);
             load.allowSceneActivation = false;
-            yield return Fade(0f, 1f, In);
-            for (float t = 0; t < Hold && !skip; t += Dt) yield return null;
-            yield return Fade(mark.alpha, 0f, skip ? 0.15f : Out);
-            FadeInNext = true;
-            load.allowSceneActivation = true;
+            try
+            {
+                yield return Fade(0f, 1f, In);
+                for (float t = 0; t < Hold && !skip; t += Dt) yield return null;
+                yield return Fade(mark.alpha, 0f, skip ? 0.15f : Out);
+
+                if (skip || finished || movie == null) yield break;
+                float deadline = Time.realtimeSinceStartup + 1.5f;
+                while (!movie.isPrepared && !finished && !skip && Time.realtimeSinceStartup < deadline)
+                    yield return null;
+                if (skip || finished || !movie.isPrepared) yield break;
+
+                var screen = Ui.Box(root, "Opening", 0, 0, Ui.RefW, Ui.RefH);
+                var picture = screen.gameObject.AddComponent<RawImage>();
+                picture.raycastTarget = false;
+                picture.enabled = false;
+                var group = screen.gameObject.AddComponent<CanvasGroup>();
+                Ui.Label(screen, "PRESS TO SKIP", Skin.Stencil, 24, Skin.Dim, Ui.RefW - 360, Ui.RefH - 75, 310, 44, TextAlignmentOptions.Right);
+
+                movie.Play();
+                long frame = -1;
+                float start = Time.realtimeSinceStartup;
+                float lastChange = start;
+                // Bound both a stalled decoder and one that never signals the end.
+                while (!skip && !finished && Time.realtimeSinceStartup - start < 17f)
+                {
+                    long current = movie.frame;
+                    if (current != frame)
+                    {
+                        frame = current;
+                        lastChange = Time.realtimeSinceStartup;
+                    }
+                    if (Time.realtimeSinceStartup - lastChange > 2f) break;
+                    var texture = movie.texture;
+                    if (picture.texture != texture)
+                    {
+                        picture.texture = texture;
+                        picture.enabled = picture.texture != null;
+                    }
+                    yield return null;
+                }
+
+                float volume = sound.volume;
+                for (float t = 0; t < 0.12f; t += Dt)
+                {
+                    group.alpha = 1f - t / 0.12f;
+                    sound.volume = volume * group.alpha;
+                    yield return null;
+                }
+                group.alpha = 0f;
+                picture.texture = null;
+            }
+            finally
+            {
+                FadeInNext = true;
+                load.allowSceneActivation = true;
+                if (movie != null)
+                {
+                    movie.errorReceived -= MovieError;
+                    movie.loopPointReached -= MovieEnded;
+                    movie.Stop();
+                }
+            }
         }
+
 
         IEnumerator Fade(float from, float to, float time)
         {
             for (float t = 0; t < time; t += Dt)
             {
-                if (skip && to > from) break;
+                if (skip && to > from) yield break;
                 mark.alpha = Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t / time));
                 yield return null;
             }

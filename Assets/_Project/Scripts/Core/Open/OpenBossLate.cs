@@ -680,12 +680,18 @@ namespace Silence.Core.Open
                 foreach (var s in b.Ships.ToArray()) if (s.Alive && s.Side == OpenSide.Player && s.Flagship) flag = s;
                 return flag != null && OpenMath.Dist(target.Pos, flag.Pos) <= ShardReach ? hull - 1 : hull;
             }
-            var boss = b.Boss;
-            var core = Core(b);
-            if (boss == null || boss.Kind != "anthem" || core == null || !core.Alive || target == core || OpenMath.Dist(target.Pos, core.Pos) > core.SynapseReach) return hull;
-            int passed = (hull + 1) / 2;
-            b.Crush(core, passed, "One Body");
+            int passed = AnthemShare(b, target, hull);
+            if (passed > 0) b.Crush(Core(b), passed, "One Body");
             return hull - passed;
+        }
+
+        // The forecast must account for One Body without applying a hit to the Anthem.
+        internal static int AnthemShare(OpenBattle b, OpenShip target, int hull)
+        {
+            if (hull <= 0 || target.IsCraft || target.Side != OpenSide.Enemy || b.Boss?.Kind != "anthem") return 0;
+            var core = Core(b);
+            if (core == null || !core.Alive || target == core || OpenMath.Dist(target.Pos, core.Pos) > core.SynapseReach) return 0;
+            return (hull + 1) / 2;
         }
 
         /// <summary>After a hit has landed: Refract, and the trophies that answer a hit of yours.</summary>

@@ -13,19 +13,27 @@ namespace Silence.View
         /// <summary>Called when the player quits mid-battle. Null: back to the menu.</summary>
         public static Action Quit;
         public static string Subtitle = "";
+        public static string TopShipTitle = "TOP GUN";
         /// <summary>The enemy's opening hail on the field: who speaks and what they say. Empty: none.</summary>
         public static string HailSpeaker = "", HailLine = "";
         /// <summary>A run's battle: builds it (shown by <see cref="OpenScreen"/>). Null: the practice fight.</summary>
         public static Func<OpenBattle> CreateField;
         /// <summary>Called when the player leaves the end of a run's battle.</summary>
         public static Action<OpenBattle> FinishedField;
+        /// <summary>Optional run policy. Without it, always show the full end screen.</summary>
+        public static Func<OpenBattle, bool> CondenseVictory;
+        // Scene changes replace the EventSystem, so it cannot detect the second click itself.
+        public static double PointerBlockedUntil { get; internal set; }
 
         public static void Clear()
         {
             CreateField = null;
             FinishedField = null;
+            CondenseVictory = null;
+            PointerBlockedUntil = 0;
             Quit = null;
             Subtitle = "";
+            TopShipTitle = "TOP GUN";
             HailSpeaker = "";
             HailLine = "";
         }

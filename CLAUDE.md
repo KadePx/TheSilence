@@ -4,10 +4,14 @@ Guidance for Claude Code working in this repository.
 
 ## Project
 
-The Silence: a grimdark space roguelike (Slay the Spire structure, fleet management, turn-based combat on
+The Silence Calls: a grimdark space roguelike (Slay the Spire structure, fleet management, turn-based combat on
 an open field with abilities from ship modules). Unity 6 LTS, Universal 2D, pixel art. Solo developer. Design docs in `Docs/`;
 `Docs/GameSpecification.md` is the source of truth for rules, `Docs/UnitySetupPlan.md` for architecture and
 the sprint plan.
+
+The title is **The Silence Calls** (renamed 2026-12-13: another game called The Silence is on Steam). The thing in the
+story is still "the Silence", so story text keeps that name; only the title changes. The Unity product name, the repository
+and the `Silence.*` namespaces stay as they are: the product name decides where saves are kept.
 
 ## Architecture rules
 

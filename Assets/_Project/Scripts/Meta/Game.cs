@@ -27,6 +27,9 @@ namespace Silence.Meta
         static void ResetStatics()
         {
             Run = null;
+            MapInputAfter = 0;
+            pendingReplay = null;
+            CompactVictories = false;
             profile = null;
             SaveFile = "silence_run.json";
             BattleLauncher.Clear();
@@ -49,7 +52,7 @@ namespace Silence.Meta
         static Profile profile;
         static string profileFrom;
 
-        /// <summary>What carries over between runs: the hulls unlocked. Loaded on first use.</summary>
+        /// <summary>Fleet history, unlocks and faction ranks. Loaded on first use.</summary>
         public static Profile Profile
         {
             get
@@ -86,9 +89,11 @@ namespace Silence.Meta
         }
 
         /// <param name="starter">The starter capital (a hull id), or null for the faction's own flagship.</param>
-        public static void NewRun(long seed, string faction = ContentLoader.Ascendancy, string starter = null)
+        /// <param name="accolade">An earned starting relic for this fleet, or null to keep all supplies.</param>
+        public static void NewRun(long seed, string faction = ContentLoader.Ascendancy, string starter = null, string accolade = null)
         {
-            Run = RunRules.NewRun(seed, ContentLoader.Load(faction), starter);
+            pendingReplay = null;
+            Run = RunRules.NewRun(seed, ContentLoader.Load(faction), starter, accolade, Profile);
             Save();
             SceneManager.LoadScene(MapScene);
         }
@@ -122,6 +127,7 @@ namespace Silence.Meta
             try
             {
                 Run = RunJson.FromJson(File.ReadAllText(SavePath));
+                pendingReplay = null;
             }
             catch (Exception e)
             {
@@ -162,15 +168,60 @@ namespace Silence.Meta
 
         public static void AbandonRun()
         {
+            pendingReplay = null;
             Run = null;
             DeleteSave();
         }
 
-        public static void ToMenu()
+        static (long fresh, long previous)? pendingReplay;
+
+        static bool Finished(RunState r) => r != null && r.Phase == RunPhase.Over &&
+            r.Recorded && r.Result != RunResult.Ongoing;
+
+        // Check the actual save on menu entry. A stale session, unreadable file or
+        // failed save must never waive the confirmation for an unfinished run.
+        internal static long? CompletedSeed()
         {
+            if (!HasSave) return null;
+            try
+            {
+                var saved = RunJson.FromJson(File.ReadAllText(SavePath));
+                if (Finished(saved)) return saved.Seed;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[Save] Could not check the ending at {SavePath}: {e.Message}");
+            }
+            return null;
+        }
+
+        internal static void Replay()
+        {
+            if (!Finished(Run) || pendingReplay.HasValue) return;
+            long fresh = RandomSeed();
+            if (fresh == Run.Seed) fresh = (fresh + 1) % 1000000;
+            LoadMenu((fresh, Run.Seed));
+        }
+
+        internal static (long fresh, long previous)? TakeReplay(long? completedSeed)
+        {
+            var request = pendingReplay;
+            pendingReplay = null;
+            return request.HasValue && request.Value.previous == completedSeed ? request : null;
+        }
+
+        public static void ToMenu() => LoadMenu(null);
+
+        static void LoadMenu((long fresh, long previous)? replay)
+        {
+            pendingReplay = replay;
             BattleLauncher.Clear();
             SceneManager.LoadScene(MenuScene);
         }
+
+        // Development comparison only. Every campaign victory normally plays the damage recap.
+        public static bool CompactVictories;
+        internal static double MapInputAfter { get; private set; }
 
         /// <summary>Fight the run's pending battle in the Battle scene, then come back to the map with the result.</summary>
         public static void StartBattle()
@@ -185,12 +236,42 @@ namespace Silence.Meta
                 if (FleetLog.See(Profile, b).Count > 0) SaveProfile();
                 return b;
             };
+            // Capture text, never the live battle, for the new offer. A different reward cannot inherit it.
+            (string highlight, string breakdown) recap = default;
+            BattleLauncher.CondenseVictory = battle =>
+            {
+                if (!CompactVictories || !FieldBattle.RoutineVictory(run, enc, battle)) return false;
+                var report = Silence.Core.Open.OpenFightReport.Of(battle);
+                if (report.Lost != 0 || string.IsNullOrEmpty(report.Moment)) return false;
+                string best = report.Best > 0 ? $"   /   {report.BestBy}" : "";
+                recap = (report.Moment, string.Join("\n", new[]
+                {
+                    $"Enemies destroyed   {report.Kills} / {report.Enemies}", $"Hull damage   {report.Dealt}",
+                    $"Shields stripped   {report.Stripped}", $"Critical hits   {report.Crits}",
+                    $"Best hit   {report.Best}{best}", $"Enemy fire to hull   {report.Taken}",
+                    $"Ships lost   {report.Lost} / {report.Fleet}", $"{battle.CrewName} spent   {report.Paid}"
+                }));
+                return true;
+            };
             BattleLauncher.FinishedField = battle =>
             {
                 RunRules.FinishBattle(run, content, FieldBattle.Result(battle, run));
+                if (recap.highlight != null && run.Phase == RunPhase.Reward)
+                {
+                    run.Reward.Highlight = recap.highlight;
+                    run.Reward.Breakdown = recap.breakdown;
+                }
+                MapInputAfter = BattleLauncher.PointerBlockedUntil;
                 Save();
                 BattleLauncher.Clear();
                 SceneManager.LoadScene(MapScene);
+            };
+            BattleLauncher.TopShipTitle = run.Faction switch
+            {
+                ContentLoader.Ascendancy => "CITED BY THE PRIME",
+                ContentLoader.Concord => "CREW COMMENDATION",
+                ContentLoader.Chorus => "STRONGEST VOICE",
+                _ => "TOP GUN"
             };
             BattleLauncher.HailSpeaker = enc.Speaker;
             BattleLauncher.HailLine = enc.Taunt.Replace("{flagship}", run.Flagship.Name);

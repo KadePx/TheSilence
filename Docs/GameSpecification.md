@@ -1,4 +1,4 @@
-# The Silence: Game Specification
+# The Silence Calls: Game Specification
 
 Nov 26, 2026 · @Kade
 
@@ -274,7 +274,15 @@ Also: *Jammed Mount* (a weapon in hand costs +1), *Reactor Breach* from heat, an
 
 ### Meta-progression and difficulty
 
-- **No permanent power** (Slay the Spire model): unlocks widen the pools of hulls, modules, relics, events, officers and mutations.
+- **Faction service** unlocks more starting choices. Ranks give no automatic stat bonuses. Ascendancy, Concord and Chorus each start at rank 1 with standard supplies. A finished run earns its faction 1 renown per sector reached (1–4) and 1 extra for victory. Defeat and being outpaced count. Abandoning a run earns nothing. Older profiles get 1 renown per faction with a recorded best score.
+- **Accolades** open at 1, 4 and 9 total renown (ranks 2, 3 and 4). Before choosing a flagship, keep all 30 scrap or biomass, or exchange 10 for one of that faction's unlocked relics. The relic lasts for the run and leaves the normal offer pool while held. A new deal keeps the selection. A new launch defaults to standard supplies.
+
+| Faction | Rank 2 | Rank 3 | Rank 4 |
+| --- | --- | --- | --- |
+| Ascendancy | Cold Core | Vat Seal | Gunnery Tables |
+| Concord | Aegis Lattice | Reef Charts | Damage Control Drills |
+| Chorus | Singing Shard | Grapnel Teeth | Boarding Sights |
+
 - **Factions:** Ascendancy and Concord from the start; the Chorus once any run reaches Sector 2 (or any run is won).
 - **Threat Level 1–20** per faction, each adding a modifier: faster rivals, stronger nemeses, extra junk, costlier rebuilds.
 - A **codex** of lore fills as you play. Seeded and daily runs are a stretch goal.
@@ -437,7 +445,7 @@ The next step is the paper prototype (M0); nothing goes into Unity until combat 
 - Enemies: mostly the two rival factions, plus pirates and hazards; named nemeses.
 - Visible race track; endings: faction wins, rival wins, hidden true ending.
 - Ascendancy: sleek and ruthless; Edicts mandatory. Chorus: sentient collective, unlocked once a run reaches Sector 2.
-- Meta: no permanent power, plus difficulty tiers.
+- Faction ranks unlock optional starting relics. Difficulty tiers are separate.
 - Modules: 3 visible tiers; per-module damage states with junk cards.
 - Pre-battle hails with tagged replies; nemeses show scars and refits.
 - Art: high-fidelity pixel art, top-down, hand-drawn hex facings (2 drawn + mirrors for symmetric ships). Illustrated 2D was tried and dropped.

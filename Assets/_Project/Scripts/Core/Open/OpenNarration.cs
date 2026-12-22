@@ -34,8 +34,9 @@ namespace Silence.Core.Open
                 case OpenEventKind.Fired:
                 {
                     var parts = new List<string>();
-                    if (e.Absorbed > 0) parts.Add($"{e.Absorbed} shields");
-                    if (e.Armored > 0) parts.Add($"{e.Armored} armor");
+                    if (e.Absorbed > 0) parts.Add(e.Absorbed == 1 ? "1 shield" : $"{e.Absorbed} shields");
+                    if (e.PlateBlocked > 0) parts.Add($"{e.PlateBlocked} armor");
+                    if (e.Armored > e.PlateBlocked) parts.Add($"{e.Armored - e.PlateBlocked} blocked by other defences");
                     if (e.Amount > 0) parts.Add($"{e.Amount} hull");
                     string took = parts.Count > 0 ? string.Join(", ", parts) : e.Deflected ? "the ring turns it" : "no damage";
                     var extra = new List<string>();
@@ -43,14 +44,23 @@ namespace Silence.Core.Open
                     else if (e.Band < 0) extra.Add("long range");
                     if (e.Focus > 0) extra.Add($"focus +{e.Focus}");
                     string weapon = string.IsNullOrEmpty(e.Text) ? "a hit" : e.Text;
-                    return $"{who}: {weapon} at {Name(b, e.TargetId)}, {SideName(e.Arc)}: {took}" + (extra.Count > 0 ? $" ({string.Join(", ", extra)})" : "");
+                    string attack = weapon == who ? who : $"{who}: {weapon}";
+                    return $"{attack} at {Name(b, e.TargetId)}, {SideName(e.Arc)}: {took}" + (extra.Count > 0 ? $" ({string.Join(", ", extra)})" : "");
                 }
+                case OpenEventKind.CrewPaid:
+                    string cost = e.RequiredCrew == 0 ? "Expend" : e.ExpendCrew == 0 ? "required"
+                        : $"{e.RequiredCrew} required, {e.ExpendCrew} Expend";
+                    return $"{who} spent {e.Amount} {b.CrewName} on {e.Text} ({cost}). {e.RemainingCrew} left.";
                 case OpenEventKind.Destroyed:
-                    return e.TargetId >= 0 ? $"{who} destroyed by {Name(b, e.TargetId)}." : $"{who} destroyed.";
+                    return LossLine(b, e);
+                case OpenEventKind.Boost when e.CriticalMarker:
+                    return null;
+                case OpenEventKind.Boost when e.Effect == OpenEffect.Breach:
+                    return $"{who}: {SideName(e.Arc)} plating breached.";
                 case OpenEventKind.Burned:
                     return $"{who} burns: {e.Amount} hull.";
                 case OpenEventKind.Critical:
-                    return $"Critical on {who}: {CritWords(b, e)}.";
+                    return $"Critical on {who}: {CritWords(e)}.";
                 case OpenEventKind.Collision:
                     if (e.Amount > 0) return $"{who} hit {e.Text}: {e.Amount} hull.";
                     return e.Text == "edge of the field" ? $"{who} stopped at the edge of the field." : null;
@@ -106,16 +116,31 @@ namespace Silence.Core.Open
             }
         }
 
-        static string CritWords(OpenBattle b, OpenEvent e)
+        static string CritWords(OpenEvent e)
         {
-            string t = e.Text ?? "";
-            if (t == "ARMOR BREACHED") return e.Amount >= 0 ? $"{SideName((OpenArc)e.Amount)} plating breached" : "plating breached";
-            if (t == "ENGINE HIT") return "engines hit, a span less speed";
-            if (t == "CRITICAL" || t == "") return "nothing left there to break";
-            if (t.EndsWith(" OUT") && e.ShipId >= 0 && e.ShipId < b.Ships.Count)
-                foreach (var w in b.Ships[e.ShipId].Weapons)
-                    if (w.Name.ToUpperInvariant() + " OUT" == t) return $"{w.Name} knocked out";
-            return Plain(t);
+            if (e.Effect == OpenEffect.Breach) return $"{SideName(e.Arc)} plating breached";
+            if (e.Effect == OpenEffect.Engine) return "engines hit, a span less speed";
+            if (e.Effect == OpenEffect.Weapon) return $"{e.DisabledGun} knocked out";
+            return "nothing left there to break";
+        }
+
+        public static string LossLine(OpenBattle b, OpenEvent loss)
+        {
+            string who = Name(b, loss.ShipId);
+            var source = b.Get(loss.TargetId);
+            switch (loss.Loss)
+            {
+                case OpenLoss.Scuttled: return $"{who} went down with its parent.";
+                case OpenLoss.Detonation: return $"{who} detonated.";
+                case OpenLoss.Overheat: return $"{who} was lost to reactor strain.";
+                case OpenLoss.Burning: return source == null ? $"{who} burned up." : $"{who} burned up in a fire set by {source.Name}.";
+                case OpenLoss.Collision: return $"{who} was lost to impact damage.";
+                case OpenLoss.Hit:
+                    if (source != null && OpenFightReport.LinkedHit(b, loss, b.Log.Count, out _))
+                        return $"{who} destroyed by {source.Name}.";
+                    break;
+            }
+            return $"{who} destroyed.";
         }
 
         /// <summary>A floater's capitals as words: "DAMAGE CONTROL  FIRE OUT" is "damage control, fire out".</summary>
@@ -153,12 +178,9 @@ namespace Silence.Core.Open
                     last = null;
                     continue;
                 }
-                // a crit that breaches says so itself: the floater that goes with it is not said twice
-                if (e.Kind == OpenEventKind.Boost && e.Text == "ARMOR BREACHED" && i + 1 < b.Log.Count
-                    && b.Log[i + 1].Kind == OpenEventKind.Critical && b.Log[i + 1].ShipId == e.ShipId && b.Log[i + 1].Text == "ARMOR BREACHED") continue;
                 string text = Describe(b, e);
                 if (text == null) continue;
-                if (text == last && lines.Count > 0 && lines[lines.Count - 1].Turn == turn && lines[lines.Count - 1].Theirs == theirs)
+                if (e.Kind != OpenEventKind.CrewPaid && text == last && lines.Count > 0 && lines[lines.Count - 1].Turn == turn && lines[lines.Count - 1].Theirs == theirs)
                 {
                     repeat++;
                     var prev = lines[lines.Count - 1];
@@ -171,6 +193,123 @@ namespace Silence.Core.Open
                 lines.Add(new OpenLogLine { Turn = turn, Theirs = theirs, Text = text });
             }
             return lines;
+        }
+    }
+
+    /// <summary>Read-only battle facts shared by the closing card and the detailed tally.
+    /// Fired uses attacker/victim IDs. Consequences use the victim's ID and a one-based source hit.</summary>
+    public sealed class OpenFightReport
+    {
+        public int Kills, Enemies, Dealt, Stripped, Crits, Taken, Lost, Fleet, Best, TopDamage, Paid;
+        public string BestBy = "", TopShip = "", Moment = "";
+        public int FinisherId = -1, VictimId = -1;
+        public string Weapon = "";
+        public OpenLoss Cause;
+
+        public static bool LinkedHit(OpenBattle b, OpenEvent effect, int before, out OpenEvent hit)
+        {
+            hit = default;
+            if (effect.Kind != OpenEventKind.Destroyed && effect.Kind != OpenEventKind.Critical && effect.Kind != OpenEventKind.Boost) return false;
+            if (effect.HitRef <= 0 || effect.HitRef > before || effect.HitRef > b.Log.Count) return false;
+            hit = b.Log[effect.HitRef - 1];
+            if (hit.Kind != OpenEventKind.Fired || hit.TargetId != effect.ShipId || b.Get(hit.TargetId) == null || b.Get(hit.ShipId) == null) return false;
+            if (effect.Kind != OpenEventKind.Destroyed) return true;
+            return effect.Loss == OpenLoss.Hit && hit.Amount > 0 && hit.ShipId == effect.TargetId && hit.ShipId != hit.TargetId;
+        }
+
+        public static string EffectText(OpenEvent e)
+        {
+            switch (e.Effect)
+            {
+                case OpenEffect.Breach: return $"{OpenNarration.SideName(e.Arc)} breached";
+                case OpenEffect.Engine: return "engines damaged";
+                case OpenEffect.Weapon: return $"{e.DisabledGun} disabled";
+                default: return "";
+            }
+        }
+
+        public static OpenFightReport Of(OpenBattle b)
+        {
+            var report = new OpenFightReport();
+            var damage = new int[b.Ships.Count];
+            foreach (var s in b.Ships)
+                if (!s.IsCraft)
+                {
+                    if (s.Side == OpenSide.Player) report.Fleet++;
+                    else report.Enemies++;
+                }
+            var defeated = b.Outcome == OpenOutcome.Defeat ? OpenSide.Player : OpenSide.Enemy;
+            int lastRemoval = -1, system = -1, biggest = -1;
+            for (int i = 0; i < b.Log.Count; i++)
+            {
+                var e = b.Log[i];
+                var who = b.Get(e.ShipId);
+                if (who == null) continue;
+                switch (e.Kind)
+                {
+                    case OpenEventKind.CrewPaid:
+                        if (who.Side == OpenSide.Player) report.Paid += e.Amount;
+                        break;
+                    case OpenEventKind.Fired:
+                        var victim = b.Get(e.TargetId);
+                        if (victim == null || who.Side == victim.Side) break;
+                        if (victim.Side == defeated && e.Amount > 0 && (biggest < 0 || e.Amount > b.Log[biggest].Amount)) biggest = i;
+                        if (who.Side == OpenSide.Enemy) { report.Taken += e.Amount; break; }
+                        report.Dealt += e.Amount;
+                        report.Stripped += e.Absorbed;
+                        if (e.Amount > report.Best) { report.Best = e.Amount; report.BestBy = who.Name; }
+                        damage[who.Id] += e.Amount;
+                        if (damage[who.Id] > report.TopDamage) { report.TopDamage = damage[who.Id]; report.TopShip = who.Name; }
+                        break;
+                    case OpenEventKind.Critical:
+                    case OpenEventKind.Boost:
+                        if (e.CriticalMarker || !LinkedHit(b, e, i, out var shot) || b.Get(shot.ShipId).Side == who.Side) break;
+                        if (who.Side == OpenSide.Enemy && e.Kind == OpenEventKind.Critical) report.Crits++;
+                        if (who.Side == defeated && !who.IsCraft && e.Effect != OpenEffect.None) system = i;
+                        break;
+                    case OpenEventKind.Destroyed:
+                    case OpenEventKind.Escaped:
+                        if (who.IsCraft) break;
+                        // A boss core can take several attached parts down with it. Those are
+                        // consequences of the core's loss, never additional kills or finishers.
+                        if (e.Loss == OpenLoss.Scuttled && lastRemoval >= 0 && who.CoreId == b.Log[lastRemoval].ShipId) break;
+                        if (who.Side == defeated) lastRemoval = i;
+                        if (e.Kind == OpenEventKind.Escaped || e.Loss == OpenLoss.Scuttled) break;
+                        if (who.Side == OpenSide.Enemy) report.Kills++;
+                        else report.Lost++;
+                        break;
+                }
+            }
+            // Only the final non-craft removal can explain the outcome. An escape or a part vanishing
+            // must never promote an unrelated earlier shot to the winning blow.
+            if (lastRemoval >= 0 && (b.Outcome == OpenOutcome.Victory || b.Outcome == OpenOutcome.Defeat))
+            {
+                var loss = b.Log[lastRemoval];
+                report.VictimId = loss.ShipId;
+                report.Cause = loss.Loss;
+                if (loss.Kind == OpenEventKind.Escaped)
+                    report.Moment = OpenNarration.Describe(b, loss);
+                else if (LinkedHit(b, loss, lastRemoval, out var hit) && b.Get(hit.ShipId).Side != defeated)
+                {
+                    report.FinisherId = hit.ShipId;
+                    report.Weapon = hit.Text ?? "";
+                    report.Moment = $"{b.Get(hit.ShipId).Name} finished {b.Get(loss.ShipId).Name}.";
+                }
+                else if (loss.Loss != OpenLoss.Scuttled && loss.Loss != OpenLoss.Unknown && loss.Loss != OpenLoss.Hit)
+                    report.Moment = OpenNarration.LossLine(b, loss);
+            }
+            if (report.Moment == "" && system >= 0)
+            {
+                var effect = b.Log[system];
+                var shot = b.Log[effect.HitRef - 1];
+                report.Moment = $"{b.Get(shot.ShipId).Name} hit {b.Get(effect.ShipId).Name} ({EffectText(effect)}).";
+            }
+            if (report.Moment == "" && biggest >= 0)
+            {
+                var shot = b.Log[biggest];
+                report.Moment = $"{b.Get(shot.ShipId).Name} dealt {shot.Amount} hull to {b.Get(shot.TargetId).Name}.";
+            }
+            return report;
         }
     }
 

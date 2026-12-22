@@ -5,7 +5,7 @@ using Silence.Core.Random;
 
 namespace Silence.Core.Run
 {
-    /// <summary>What carries over from run to run: the hulls unlocked, and how many runs were played and won.</summary>
+    /// <summary>Long-term fleet history, hull unlocks and faction progress.</summary>
     [Serializable]
     public sealed class Profile
     {
@@ -13,8 +13,16 @@ namespace Silence.Core.Run
         /// <summary>The Fleet Log: sprite keys of every ship met in battle, on either side (rare variants end "_rare").</summary>
         public List<string> Seen = new List<string>();
         public int Runs, Wins;
+        public List<string> BriefedFactions = new List<string>();
         /// <summary>The best score each faction has finished a run with (one entry per faction that has one).</summary>
         public List<FactionBest> Bests = new List<FactionBest>();
+        public List<FactionService> Service = new List<FactionService>();
+        /// <summary>Relic ids of the accolades the flagship picker has already shown as new.</summary>
+        public List<string> SeenAccolades = new List<string>();
+
+        // Old profiles prove one finish per best score. Their total run count cannot be split by faction.
+        public int Renown(string faction) =>
+            Service?.Find(s => s.Faction == faction)?.Renown ?? (Best(faction) >= 0 ? 1 : 0);
 
         /// <summary>The faction's best score so far, or -1 before its first counted run.</summary>
         public int Best(string faction)
@@ -58,7 +66,14 @@ namespace Silence.Core.Run
         }
 
         /// <summary>Whether a finished run met a goal.</summary>
-        public static bool Met(string goal, RunState r)
+        public static bool Met(string goal, RunState r) => GoalMet(goal, r) == true;
+
+        // Unknown content must never be advertised as an attainable goal.
+        public static HullDef NextGoal(RunState r, RunContent c, Profile p) =>
+            c.Hulls.FirstOrDefault(h => h.Starter && !IsOpen(h, p) &&
+                !string.IsNullOrWhiteSpace(h.Unlock) && GoalMet(h.Goal, r) == false);
+
+        static bool? GoalMet(string goal, RunState r)
         {
             switch (goal)
             {
@@ -68,7 +83,7 @@ namespace Silence.Core.Run
                 case "nemesis": return r.Nemesis.Id != "" && !r.Nemesis.Alive;
                 case "ships4": return RunRules.LiveShips(r) >= 4;
                 case "scrap300": return r.Scrap >= 300;
-                default: return false;
+                default: return null;
             }
         }
 
@@ -79,8 +94,9 @@ namespace Silence.Core.Run
         public static List<HullDef> Record(RunState r, RunContent c, Profile p)
         {
             var opened = new List<HullDef>();
-            if (r.Recorded || r.Phase != RunPhase.Over) return opened;
+            if (r.Recorded || r.Phase != RunPhase.Over || r.Result == RunResult.Ongoing) return opened;
             r.Recorded = true;
+            Accolades.Record(r, p); // before writing the first best score
             p.Runs++;
             if (!ChorusOpen(p) && (Met("sector2", r) || r.Result == RunResult.Victory))
             {
@@ -102,6 +118,7 @@ namespace Silence.Core.Run
                 if (!IsOpen(h, p) && Met(h.Goal, r))
                 {
                     p.Unlocked.Add(h.Id);
+                    (r.OpenedHulls ??= new List<string>()).Add(h.Id);
                     opened.Add(h);
                 }
             return opened;

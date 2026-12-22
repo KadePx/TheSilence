@@ -109,6 +109,8 @@ namespace Silence.Core.Run
         /// <summary>On a field run, in place of <see cref="Cards"/>: take one.</summary>
         public List<RewardPick> Picks = new List<RewardPick>();
         public string Note = "";
+        // Optional, bound to this offer only. Older saves and full result screens have no recap.
+        public string Highlight = "", Breakdown = "";
         /// <summary>What the crews mended after the fight, for the salvage screen ("Sixth Verdict +4 hull"); empty: nothing.</summary>
         public string Patch = "";
         /// <summary>A relic that came with the victory (already in <see cref="RunState.Relics"/>), or empty.</summary>
@@ -142,12 +144,26 @@ namespace Silence.Core.Run
         public bool Wounded;
     }
 
-    /// <summary>The fight that ended a run: its name, the sector and the turn the fleet went down.</summary>
+    /// <summary>One observation from the final fight. A default value means no reliable attribution.</summary>
+    [Serializable]
+    public struct LossEvidence
+    {
+        public string ReactorShip;
+        public string ExposedShip, ExposedSide;
+        public int Hits;
+        public string Attacker, Weapon;
+        public int HullDamage;
+        public bool Missile;
+    }
+
+    /// <summary>The encounter that destroyed the fleet or held the gate.</summary>
     [Serializable]
     public sealed class DefeatRecord
     {
         public string Encounter = "";
         public int Sector, Turn;
+        public string Boss = "";
+        public LossEvidence Evidence;
     }
 
     /// <summary>
@@ -273,6 +289,8 @@ namespace Silence.Core.Run
         public string PendingHazard = "";
         /// <summary>The opening briefing has been read.</summary>
         public bool BriefingSeen;
+        // Authored lines completed in this run. A fresh run, even of the same seed, starts empty.
+        public List<string> Greetings = new List<string>();
         /// <summary>Story beats that fire once: the rival's fleet and the third fleet overtaking you.</summary>
         public bool RivalPassed, ThirdPassed;
         /// <summary>Smuggler's Lane: the sector in which its one free jump was last taken (0: never).</summary>
@@ -293,13 +311,19 @@ namespace Silence.Core.Run
         public int ElitesWon;
         /// <summary>The starter capital the run began with (a hull id; empty: the faction's own flagship).</summary>
         public string Starter = "";
+        /// <summary>Starting relic already issued, or empty for standard supplies.</summary>
+        public string Accolade = "";
+        /// <summary>Frozen on completion so reopening the report shows the same rank change.</summary>
+        public int RenownGained, RenownAfter;
         /// <summary>The finished run has been counted on the profile (<see cref="Unlocks.Record"/>).</summary>
         public bool Recorded;
         /// <summary>Counting this run opened the Chorus as a fleet to command (<see cref="Unlocks.ChorusOpen"/>).</summary>
         public bool OpenedChorus;
+        /// <summary>Hull ids opened on this run only, for the report after a reload.</summary>
+        public List<string> OpenedHulls = new List<string>();
         /// <summary>Counting this run beat the faction's best score on the profile (<see cref="Profile.Best"/>).</summary>
         public bool NewBest;
-        /// <summary>Where a lost run ended: set when the fleet is destroyed (Encounter empty otherwise).</summary>
+        /// <summary>Where a lost run ended, including a withdrawal at a gate.</summary>
         public DefeatRecord LastDefeat = new DefeatRecord();
         public int TurnsFought;
         public int NodesVisited;

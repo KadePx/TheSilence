@@ -26,6 +26,11 @@ namespace Silence.Meta
         TextMeshProUGUI infoText;
         readonly List<Image> pulsing = new List<Image>();
         string notice = "";
+        List<MapNode> exits;
+        // Cosmetic only. Commit still saves the real fitted/loose item before the map is drawn.
+        int salvageItem = -1;
+        bool animateReceipt;
+        bool familiarMap;
 
         public RunState Run => run;
 
@@ -33,7 +38,11 @@ namespace Silence.Meta
         {
             run = Game.Run ?? Game.EnsureRun();
             content = Game.Content; // after the run: the save says which faction's content
+            // The first briefing marks itself read when closed. Keep the ring explanation
+            // through that first departure, even after the Edict refreshes the map.
+            familiarMap = run.Sector > 1 || Game.Profile.BriefedFactions?.Contains(run.Faction) == true;
             Ui.SetTone(run.Faction);
+            Ui.SetLook(run.Faction);
             Music.Play("music_map");
             Gloss.Rival = content.Faction.RivalName;
             Gloss.Crew = content.Faction.CrewName;
@@ -45,6 +54,7 @@ namespace Silence.Meta
             var canvas = Ui.Canvas("Map");
             canvas.transform.SetParent(transform, false);
             root = Ui.Root(canvas);
+            root.gameObject.AddComponent<ChoiceAudio>();
             shownSector = run.Sector;
             string mapArt = content.Faction.SectorInfo(run.Sector).MapArt;
             // The Drift's broken world is bright: it is held back further so the nodes still read against it.
@@ -59,32 +69,45 @@ namespace Silence.Meta
             // tall enough that the second rival's name under the track clears the frame
             var track = Ui.Panel(root, "Race", LeftW + 10, TopH + 12, Ui.RefW - LeftW - 22, 108);
             trackRoot = Ui.Box(track.transform, "Content", 0, 4, Ui.RefW - LeftW - 22, 100); // centred in the taller bar
-            var info = Ui.Img(root, "Info", Skin.Slot, LeftW + 10, Ui.RefH - 50, Ui.RefW - LeftW - 22, 38, Color.white, true);
-            infoText = Ui.Body(info.transform, "", 16, 16, 11, Ui.RefW - LeftW - 60, 16, TextAlignmentOptions.Left);
-            infoText.textWrappingMode = TextWrappingModes.NoWrap;
+            var info = Ui.Img(root, "Info", Skin.Slot, LeftW + 10, Ui.RefH - 68, Ui.RefW - LeftW - 22, 56, Color.white, true);
+            infoText = Ui.Body(info.transform, "", 16, 18, 6, Ui.RefW - LeftW - 60, 44, TextAlignmentOptions.Left);
+            Ui.Glossed(infoText, true);
             infoText.overflowMode = TextOverflowModes.Ellipsis;
 
             overlay = Ui.Box(root, "Overlay", 0, 0, Ui.RefW, Ui.RefH);
             overlay.gameObject.SetActive(false);
+            if (run.Phase == RunPhase.Reward || Game.MapInputAfter > Time.realtimeSinceStartupAsDouble)
+                GuardInput(Game.MapInputAfter);
             Refresh();
         }
 
-        void Update()
+        // the battle and the menu keep the plain kit
+        void OnDestroy() => Ui.SetLook("");
+
+        // Resolve a skip after UI input. The press that reveals a hidden dialog must
+        // never double as a hotkey or click on one of its choices.
+        void LateUpdate()
         {
-            // Reachable nodes blink rather than swell: scaling pixel art by a fraction makes it shimmer.
-            float a = SettingsPanel.ReduceMotion ? 1f : 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 2.2f));
+            bool still = SettingsPanel.ReduceMotion;
+            AnimateNavigation(still);
+            if (overlay.gameObject.activeSelf)
+            {
+                dialogFrame = Time.frameCount;
+                return;
+            }
+            float a = still || !SettingsPanel.Flash ? 1f : 0.65f + 0.35f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 2.2f));
             foreach (var img in pulsing)
                 if (img != null) img.color = Skin.Alpha(img.color, a);
         }
 
         // ---------------------------------------------------------------- refresh
 
-        void Commit(string error)
+        void Commit(string error, string denial = "sfx_deny")
         {
             if (error != null)
             {
                 notice = char.ToUpperInvariant(error[0]) + error.Substring(1) + ".";
-                Sfx.Play("sfx_deny");
+                Sfx.Play(denial);
             }
             else
             {
@@ -94,10 +117,12 @@ namespace Silence.Meta
             Refresh();
         }
 
-        int shownSector;
+        int shownSector, dialogFrame = -9;
 
         public void Refresh()
         {
+            if (flight != null && flight.Launched) FinishFlight();
+            Ui.SetLook(run.Faction);
             if (run.Phase != RunPhase.Reward) simReport = "";
             // A new sector has its own sky: load the map again rather than repaint this one.
             if (run.Sector != shownSector)
@@ -136,17 +161,77 @@ namespace Silence.Meta
 
         string DefaultInfo()
         {
+            if (run.Phase == RunPhase.Map)
+            {
+                if (exits.Count == 1)
+                    return LaneInfo(exits[0], true) + $"Only route   /   {RouteName(exits[0])}. Refit or click to travel.";
+                if (RunRules.LanesMined(run, content))
+                {
+                    var jump = exits.Find(n => RunRules.IsJump(run, n.Id));
+                    return $"<color=#ff906e>{content.Faction.RivalName} mines   /   up to {content.Config.MineDamage} hull per ship on normal lanes.</color>   " +
+                        (jump == null ? "Ships keep at least 1 hull." : LaneInfo(jump));
+                }
+            }
             if (!string.IsNullOrEmpty(notice)) return $"<color=#f0a040>{notice}</color>";
             if (run.Phase != RunPhase.Map) return "";
-            if (run.CurrentNode < 0) return "Choose where to enter the sector. Brass rings mark the nodes you can reach.";
-            if (RunRules.LanesMined(run, content))
-                return $"<color=#d9573f>The {content.Faction.RivalName} is ahead and has mined the lanes: every jump costs each ship {content.Config.MineDamage} hull until you catch up.</color> Jump lanes are clear.";
-            return "Choose the next node. Every jump moves the rival fleets along the track above.";
+            var bypass = exits.Find(n => RunRules.IsJump(run, n.Id));
+            if (bypass != null) return LaneInfo(bypass);
+            if (run.CurrentNode >= 0) return "Choose the next node. Rivals advance when you travel.";
+            const string guide = "Choose an entry point. The rings mark your options.";
+            if (!familiarMap || exits.Count < 2) return guide;
+
+            string voice, line;
+            switch (run.Faction)
+            {
+                case ContentLoader.Ascendancy:
+                    voice = "LUMEN";
+                    line = "Choose an entry point. Account for every Ordinal.";
+                    break;
+                case ContentLoader.Concord:
+                    var officer = run.Officers.Find(o => !o.Wounded && content.Officer(o.Id).Role == "Navigator");
+                    if (officer == null) return guide;
+                    voice = content.Officer(officer.Id).Name.ToUpperInvariant();
+                    line = exits.Count == 3 ? "I've marked three ways in, Captain. Pick a route."
+                        : "I've marked the ways in, Captain. Pick a route.";
+                    break;
+                case ContentLoader.Chorus:
+                    voice = "THE CHORUS";
+                    line = "We hear the signal along every path. Choose where we enter.";
+                    break;
+                default: return guide;
+            }
+            return $"<color=#{ColorUtility.ToHtmlStringRGB(Ui.Tone)}>{voice}</color>   /   {line}";
+        }
+
+        string RouteName(MapNode n)
+        {
+            string kind = n.Kind == NodeKind.Nemesis && !NemesisHere(n) ? "Battle" : KindName(n.Kind);
+            string spoil = SpoilOf(n);
+            return string.IsNullOrEmpty(spoil) ? kind : $"{kind} / {RunRules.SpoilName(spoil)}";
+        }
+
+        string LaneInfo(MapNode n, bool compact = false)
+        {
+            var (jump, smuggled, hull) = RunRules.LaneCost(run, content, n.Id);
+            if (compact)
+            {
+                if (smuggled) return "<color=#59d0e0>Smuggler's lane / Free jump. No rival advance.</color>   ";
+                if (jump) return $"<color=#59d0e0>Jump / {(hull == 0 ? "No hull lost" : $"Up to {hull} hull per ship")}</color>   ";
+                if (hull > 0) return $"<color=#ff906e>{content.Faction.RivalName} mines / Up to {hull} hull per ship</color>   ";
+            }
+            if (smuggled) return "<color=#59d0e0>Smuggler's lane   /   Free jump. Skip a node and the normal rival advance.</color>   ";
+            if (jump) return $"<color=#59d0e0>Jump   /   {(hull == 0 ? "No hull lost" : $"Up to {hull} hull per ship")}. Skip one node. Rivals move once.</color>   ";
+            if (hull > 0) return $"<color=#ff906e>{content.Faction.RivalName} mines   /   Up to {hull} hull per ship. Ships keep at least 1.</color>   ";
+            return "";
         }
 
         void SetInfo(string text)
         {
-            if (infoText != null) Ui.Glossed(infoText, true).text = Gloss.Mark(text);
+            if (infoText == null) return;
+            infoText.text = Gloss.Mark(text);
+            infoText.fontSize = Skin.Snap(Skin.Body, 32);
+            if (infoText.preferredWidth > infoText.rectTransform.rect.width)
+                infoText.fontSize = Skin.Snap(Skin.Body, 16);
         }
 
         void RefreshTop()
@@ -204,13 +289,37 @@ namespace Silence.Meta
                 Ui.Number(t, $"{ship.Hull}/{ship.MaxHull}", 12, 224, 43, 62, 14, TextAlignmentOptions.Right);
             }
 
+            if (salvageItem >= 0 && run.Phase == RunPhase.Map && Veterancy.Waiting(run) < 0 &&
+                run.EdictChoices.Count == 0 && (run.BriefingSeen || run.CurrentNode >= 0))
+                y = ShowReceipt(y);
             y = EdictPanel(y);
             y = OfficerPanel(y);
             y = RelicShelf(y);
-            Ui.Btn(fleetRoot, $"Fleet and hold - {run.Hold.Count}", 0, y, FleetW, 40, ShowDeck, 16);
-            y += 50;
+            // Fleet is always in the top bar. Surface a second shortcut only for loose equipment.
+            int loose = Fleet.Loose(run).Count;
+            if (loose > 0) Ui.Btn(fleetRoot, $"Fleet / {loose} in hold", 0, y, FleetW, 40, ShowDeck, 16);
 
             // the journal is not kept on screen: what happened is in the run-over screen and on hover here
+        }
+
+        float ShowReceipt(float y)
+        {
+            var item = Fleet.Item(run, salvageItem);
+            if (item == null) return y;
+            var (ship, slot) = Fleet.Where(run, item.Id);
+            var card = Ui.Panel(fleetRoot, "Salvage receipt", 0, y, FleetW, 132);
+            var a = Fleet.Ability(item);
+            string name = a.Name + (item.Upgrades.Count > 0 ? " " + Fleet.Mark(item) : "");
+            RewardText(card.transform, name, Skin.BrassLight, 16, 6, FleetW - 80, 42);
+            EquipmentMotion.Receipt(card.rectTransform, ship < 0, animateReceipt);
+            animateReceipt = false;
+            string where = ship < 0 ? "Stored in hold" : $"Fitted to {run.Ships[ship].Name} / slot {slot + 1}";
+            Ui.Label(card.transform, where, Skin.Body, 16, Skin.Text, 16, 44, FleetW - 32, 32, TextAlignmentOptions.Left);
+            string action = ship < 0 ? "Compare in hangar" : "View in hangar";
+            var button = Ui.Btn(card.transform, "", 10, 78, FleetW - 20, 44, ShowDeck, 16);
+            button.name = "Button " + action;
+            RewardText(button.transform, action, Skin.BrassLight, 10, 0, FleetW - 40, 44, TextAlignmentOptions.Center);
+            return y + 140;
         }
 
         // ---------------------------------------------------------------- race track
@@ -224,6 +333,7 @@ namespace Silence.Meta
             float x0 = 320, x1 = w - 130, yLine = 46;
             int length = RunRules.TrackLength(run);
             Ui.Fill(t, "Line", x0, yLine - 1, x1 - x0, 3, Skin.Faint);
+            var travelled = Ui.Fill(t, "Distance", x0, yLine - 2, 0, 4, Ui.Tone).rectTransform;
             for (int i = 0; i <= run.BossLayer + 1; i++)
             {
                 float x = x0 + (x1 - x0) * i / (run.BossLayer + 1);
@@ -233,9 +343,7 @@ namespace Silence.Meta
             Ui.Stamp(t, "Gate", 12, x1 + 66, yLine - 6, 60, 14);
 
             string rival = content.Faction.RivalName, third = content.Faction.ThirdName;
-            Marker(t, x0, x1, yLine, run.ConcordProgress, length, rival, rival == "Concord" ? Skin.Hex("ffc46a") : Skin.Hex("e8eef8"), false, yLine + 24, 12);
-            Marker(t, x0, x1, yLine, run.ChorusProgress, length, third, Skin.Hex("5fffc8"), false, yLine + 36, 12);
-            Marker(t, x0, x1, yLine, run.PlayerProgress, length, "You", Color.white, true, yLine - 40, 12);
+            DrawRace(t, travelled, x0, x1, length, rival, third);
 
             var raceTip = Ui.Catcher(t, "RaceTip", 310, 0, x1 - 250, 100);
             Tip.On(raceTip.GetComponent<Image>(), "The race", () => Gloss.Explain(Gloss.Find("race")) +
@@ -256,16 +364,6 @@ namespace Silence.Meta
             return d > 0
                 ? $"<color=#d9573f>{name} {amount} node{(Math.Abs(d) == 10 ? "" : "s")} ahead</color>"
                 : $"<color=#8cc47a>{name} {amount} behind</color>";
-        }
-
-        static void Marker(Transform t, float x0, float x1, float yLine, int progress, int length, string label, Color color, bool above, float labelY, float size)
-        {
-            float x = x0 + (x1 - x0) * Mathf.Clamp01(progress / (float)length);
-            var arrow = Ui.Img(t, label, Skin.Arrow, 0, 0, 24, 24, color);
-            arrow.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            arrow.rectTransform.anchoredPosition = new Vector2(x, -(above ? yLine - 14 : yLine + 15));
-            arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, above ? -90f : 90f);
-            Ui.Stamp(t, label, size, x - 70, labelY, 140, 14, TextAlignmentOptions.Center, color);
         }
 
         // ---------------------------------------------------------------- map
@@ -303,7 +401,7 @@ namespace Silence.Meta
             switch (n.Kind)
             {
                 case NodeKind.Event: return "<color=#c9a24a>EVENT</color>  A choice. Some choices start a fight.";
-                case NodeKind.Shipyard: return $"<color=#c9a24a>{content.Faction.YardName.ToUpperInvariant()}</color>  Repair, buy abilities and ships, refit a module. Each service bought: rivals gain {content.Config.ShipyardDelayPerPurchase / 10f:0.0} node.";
+                case NodeKind.Shipyard: return $"<color=#c9a24a>{content.Faction.YardName.ToUpperInvariant()}</color>  Rivals gain {content.Config.ShipyardDelayPerPurchase / 10f:0.0} node per timed purchase. Repair, buy abilities and ships, or refit a module.";
                 case NodeKind.Nemesis:
                     return NemesisHere(n) ? "<color=#d9573f>NEMESIS</color>  " + NemesisSummary() : "<color=#8a90a0>The commander who waited here has moved on.</color>";
                 default:
@@ -321,7 +419,7 @@ namespace Silence.Meta
         }
 
         /// <summary>Everything worth knowing about a node before going there, for its tooltip.</summary>
-        string NodeTip(MapNode n, bool can, bool here, bool jump)
+        string NodeTip(MapNode n, bool can, bool here)
         {
             string text = System.Text.RegularExpressions.Regex.Replace(Describe(n), @"^<color=#\w+>[^<]*</color>\s*", "");
             switch (n.Kind)
@@ -334,19 +432,46 @@ namespace Silence.Meta
                 case NodeKind.Elite: text += $"\n\nA harder fight: one more ability on offer, and two relics to choose between."; break;
                 case NodeKind.Boss: text += "\n\nThe gate out of this sector. If the " + content.Faction.RivalName + " fleet is ahead of you when you arrive, the guard is reinforced. Fail to win before the turn limit and the rivals pass you: the run ends."; break;
                 case NodeKind.Event: text += "\n\nEach choice shows what it costs and gives before you take it."; break;
-                case NodeKind.Shipyard: text += "\n\nEach service bought lets the rivals gain " + (content.Config.ShipyardDelayPerPurchase / 10f).ToString("0.0") + " node."; break;
             }
-            if (jump) text += $"\n\nJump lane: skips a node, every ship loses {RunRules.JumpCost(run, content)} hull.";
-            else if (can && RunRules.LanesMined(run, content)) text += $"\n\nMined lanes: going here costs every ship {content.Config.MineDamage} hull.";
+            if (can)
+            {
+                string toll = LaneInfo(n);
+                if (toll != "") text = toll.TrimEnd() + "\n\n" + text;
+            }
             text += can ? "\n\nClick to jump here." : here ? "\n\nYou are here." : n.Visited ? "\n\nAlready visited." : "\n\nNot reachable from where you are: the map only goes forward along its lanes.";
             return text;
+        }
+
+        // The tooltip keeps the encounter story and full rules. The strip prioritizes
+        // travel costs, destination and hazards even when a long introduction is present.
+        string RouteSummary(MapNode node, bool can, bool here)
+        {
+            string text = can ? LaneInfo(node, true) : here ? "You are here.   " : node.Visited ? "Visited.   " : "";
+            if (node.Kind == NodeKind.Shipyard)
+                return text + $"<color=#ffc46a>{content.Faction.YardName.ToUpperInvariant()}</color>   Rivals gain {content.Config.ShipyardDelayPerPurchase / 10f:0.0} node per timed purchase.";
+            if (node.Kind == NodeKind.Event || node.Kind == NodeKind.Nemesis) return text + Describe(node);
+            text += $"<color=#ffc46a>{RouteName(node).ToUpperInvariant()}</color>   {content.Encounter(node.Encounter).Name}";
+            if (node.Kind == NodeKind.Elite) text += "   /   Carries a relic";
+            if (!string.IsNullOrEmpty(node.Hazard))
+                text += $"   /   <color=#b48cf0>{Hazards.Name(node.Hazard)}</color>   Salvage x{content.Config.HazardScrapPercent / 100f:0.0}";
+            return text;
+        }
+
+        void RouteLabel(Vector2 p, float offset, string text, Color ink)
+        {
+            // Fit the backing to the words. Both children pass clicks through to the map.
+            float width = Mathf.Max(72, text.Length * 8 + 16);
+            var plate = Ui.Fill(mapRoot, "Route", Mathf.Round(p.x - width / 2), Mathf.Round(p.y + offset), width, 22,
+                new Color(0.025f, 0.04f, 0.075f, 0.96f));
+            Ui.Label(plate.transform, text.ToUpperInvariant(), Skin.Stencil, 12, ink, 0, 1, width, 20,
+                TextAlignmentOptions.Center).textWrappingMode = TextWrappingModes.NoWrap;
         }
 
         void RefreshMap()
         {
             Ui.Clear(mapRoot);
             pulsing.Clear();
-            var choices = RunRules.Choices(run);
+            var choices = exits = RunRules.Choices(run);
             bool mined = RunRules.LanesMined(run, content);
             var visited = new HashSet<int>(run.Nodes.Where(n => n.Visited).Select(n => n.Id));
 
@@ -373,48 +498,63 @@ namespace Silence.Meta
                 }
             }
 
+            PrepareChart();
             foreach (var n in run.Nodes)
             {
                 var p = NodePos(n);
+                if (n.Kind == NodeKind.Boss) DrawGate(p, n.Layer);
                 bool can = choices.Contains(n);
                 bool here = n.Id == run.CurrentNode;
+                bool jumpTo = can && RunRules.IsJump(run, n.Id);
                 float size = n.Kind == NodeKind.Boss ? 144f : 96f;
                 if (can || here)
                 {
                     // A pixel hexagon around the hexagonal node icon, drawn 1:1.
                     var hex = Skin.HexOutline(Mathf.RoundToInt(size * 0.62f), 4);
-                    var ring = Ui.Img(mapRoot, "Ring", hex, 0, 0, hex.rect.width, hex.rect.height, here ? Color.white : Skin.BrassLight);
+                    var ring = Ui.Img(mapRoot, "Ring", hex, 0, 0, hex.rect.width, hex.rect.height, here ? Color.white : jumpTo ? Skin.Cyan : Skin.BrassLight);
                     ring.rectTransform.pivot = new Vector2(0.5f, 0.5f);
                     ring.rectTransform.anchoredPosition = new Vector2(Mathf.Round(p.x), -Mathf.Round(p.y));
                     if (can) pulsing.Add(ring);
                 }
-                bool jumpTo = can && RunRules.IsJump(run, n.Id);
                 var sprite = ArtLibrary.Instance.Sprite(KindIcon(n.Kind == NodeKind.Nemesis && !NemesisHere(n) ? NodeKind.Battle : n.Kind)) ?? ArtLibrary.Instance.Sprite("node_elite");
                 var tint = here ? Color.white : n.Visited ? new Color(0.4f, 0.4f, 0.45f) : can ? Color.white : new Color(0.72f, 0.72f, 0.78f);
                 var img = Ui.Img(mapRoot, $"Node {n.Id}", sprite ?? Skin.Pip, p.x - size / 2f, p.y - size / 2f, size, size, tint);
                 img.raycastTarget = true;
                 var relay = img.gameObject.AddComponent<PointerRelay>();
                 var node = n;
-                string jumpNote = jumpTo ? $"   <color=#59d0e0>JUMP LANE: skips a node, every ship loses {RunRules.JumpCost(run, content)} hull, the rivals move once.</color>" : "";
-                relay.Enter = () => SetInfo(Describe(node) + jumpNote + (can ? "" : here ? "   <color=#8a90a0>(you are here)</color>" : node.Visited ? "   <color=#8a90a0>(visited)</color>" : ""));
-                relay.Exit = () => SetInfo(DefaultInfo());
+                relay.Enter = () =>
+                {
+                    SetInfo(RouteSummary(node, can, here));
+                    if (can) PreviewLane(node, jumpTo, mined);
+                };
+                relay.Exit = () => { ClearLane(node); SetInfo(DefaultInfo()); };
                 relay.Click = _ => ClickNode(node.Id);
-                Tip.On(img, NemesisHere(node) ? "Nemesis" : node.Kind == NodeKind.Nemesis ? "Battle" : KindName(node.Kind),
-                    () => NodeTip(node, can, here, jumpTo), node.Kind == NodeKind.Battle || node.Kind == NodeKind.Event || node.Kind == NodeKind.Shipyard ? Gloss.Command : Gloss.Danger);
-                string label = NemesisHere(n) ? "Nemesis" : n.Kind == NodeKind.Nemesis ? "Battle" : KindName(n.Kind);
+                string label = can ? RouteName(n) : n.Kind == NodeKind.Nemesis && !NemesisHere(n) ? "Battle" : KindName(n.Kind);
+                Tip.On(img, label, () => NodeTip(node, can, here), node.Kind == NodeKind.Battle || node.Kind == NodeKind.Event || node.Kind == NodeKind.Shipyard ? Gloss.Command : Gloss.Danger);
                 bool hazardous = !string.IsNullOrEmpty(n.Hazard) && !NemesisHere(n) && (n.Kind == NodeKind.Battle || n.Kind == NodeKind.Elite || n.Kind == NodeKind.Nemesis);
                 // only the nodes you can go to, and the ones that stand out, are labelled; the icon says the rest
                 bool special = n.Kind == NodeKind.Boss || NemesisHere(n) || n.Kind == NodeKind.Elite;
-                bool labelled = can || jumpTo || special;
-                if (!n.Visited && SpoilOf(n) != "") SpoilGlyph(n, p, size);
-                if (hazardous && !n.Visited && labelled) Ui.Stamp(mapRoot, Hazards.Name(n.Hazard), 12, p.x - 80, p.y + size / 2f + 24, 160, 14, TextAlignmentOptions.Center, Skin.Hex("b48cf0"));
-                if (labelled)
-                    Ui.Stamp(mapRoot, jumpTo ? label + " - jump" : label, 12, p.x - 80, p.y + size / 2f + (n.Id == run.CurrentNode ? 16 : 8), 160, 14, TextAlignmentOptions.Center,
-                        jumpTo ? Skin.Cyan : NemesisHere(n) ? Skin.Bad : can ? Skin.BrassLight : Skin.Dim);
+                bool sole = can && choices.Count == 1;
+                if (can)
+                {
+                    var cost = RunRules.LaneCost(run, content, n.Id);
+                    bool capped = cost.hull > 0 && run.Ships.Any(s => s.Alive && s.Hull <= cost.hull);
+                    string loss = capped ? $"up to {cost.hull} hull" : $"-{cost.hull} hull";
+                    string tag = jumpTo ? (cost.hull == 0 ? "Free jump" : $"Jump / {loss}") :
+                        cost.hull > 0 ? $"Mines / {loss}" : "";
+                    if (sole) tag = tag == "" ? "Only route" : "Only route / " + (jumpTo ? "Jump" : "Mines");
+                    if (tag != "") RouteLabel(p, -size / 2f - 34, tag,
+                        jumpTo ? Skin.Cyan : cost.hull > 0 ? Skin.Warn : Skin.BrassLight);
+                }
+                if (!n.Visited && SpoilOf(n) != "") SpoilGlyph(n, p, size, relay);
+                if (hazardous && !n.Visited && (can || special)) Ui.Stamp(mapRoot, Hazards.Name(n.Hazard), 12, p.x - 80, p.y + size / 2f + 36, 160, 16, TextAlignmentOptions.Center, Skin.Hex("b48cf0"));
+                if (can) RouteLabel(p, size / 2f + 12, label, jumpTo ? Skin.Cyan : NemesisHere(n) ? Skin.Bad : Skin.BrassLight);
+                else if (special)
+                    Ui.Label(mapRoot, label.ToUpperInvariant(), Skin.Stencil, 12,
+                        NemesisHere(n) ? Skin.Bad : Skin.Dim,
+                        p.x - 84, p.y + size / 2f + 12, 168, 18, TextAlignmentOptions.Center);
             }
-
-            if (run.CurrentNode < 0)
-                Ui.Stamp(mapRoot, "Entry", 12, NodePos(run.Nodes[0]).x - 80, 186, 160, 14, TextAlignmentOptions.Center, Skin.Brass);
+            PlaceFlagship();
         }
 
         /// <summary>A battle node's spoil (empty where the commander waits).</summary>
@@ -424,7 +564,7 @@ namespace Silence.Meta
         /// The spoil as a small glyph at the node's lower right: a pair of guns for Arms, a double chevron for Upgrade,
         /// a heap of scrap for Salvage. Its tip says what the fight pays.
         /// </summary>
-        void SpoilGlyph(MapNode n, Vector2 p, float size)
+        void SpoilGlyph(MapNode n, Vector2 p, float size, PointerRelay node)
         {
             string spoil = SpoilOf(n);
             // a dark chip at the corner, so the glyph reads against the node's own art
@@ -453,6 +593,11 @@ namespace Silence.Meta
                     break;
             }
             hit.raycastTarget = true;
+            // The badge covers part of the node. It shares the same travel click and cost preview.
+            var relay = hit.gameObject.AddComponent<PointerRelay>();
+            relay.Click = node.Click;
+            relay.Enter = node.Enter;
+            relay.Exit = node.Exit;
             Tip.On(hit, $"Spoils: {RunRules.SpoilName(spoil)}",
                 () => $"Win here and the pick is {RunRules.SpoilText(content, spoil)}. Or turn it down and strip the wrecks for {RunRules.SkipScrap(run, content)} {Scrap}.", Gloss.Scrap);
         }
@@ -460,12 +605,11 @@ namespace Silence.Meta
         static void Dotted(Transform parent, Vector2 a, Vector2 b, Color color, float size)
         {
             // Bowed upward so the lane reads as leaving the map plane, and never hides an ordinary lane.
-            var mid = (a + b) / 2f + new Vector2(0f, -70f);
             const int dots = 26;
             for (int i = 1; i < dots; i++)
             {
                 float t = i / (float)dots;
-                var p = (1 - t) * (1 - t) * a + 2 * (1 - t) * t * mid + t * t * b;
+                var p = LanePoint(a, b, t, true);
                 Ui.Fill(parent, "Jump", Mathf.Round(p.x - size / 2f), Mathf.Round(p.y - size / 2f), size, size, color);
             }
         }
@@ -487,14 +631,23 @@ namespace Silence.Meta
             if (run.Phase != RunPhase.Map) return;
             var node = run.Node(id);
             if (node == null) return;
-            if (!RunRules.Choices(run).Contains(node))
+            if (!exits.Contains(node))
             {
                 if (!node.Visited && node.Id != run.CurrentNode) { notice = "That node is not connected to where you are."; SetInfo(DefaultInfo()); }
                 return;
             }
-            Sfx.Play("sfx_jump");
+            Vector2 from = FlagshipPosition();
+            bool jump = RunRules.IsJump(run, id);
             string error = RunRules.Travel(run, content, id);
+            if (error == null)
+            {
+                Sfx.Play("sfx_jump");
+                salvageItem = -1;
+                animateReceipt = false;
+                if (!SettingsPanel.ReduceMotion) flight = new Flight(from, NodePos(node), jump);
+            }
             Commit(error);
+            if (flight != null) flight.Launched = true;
             if (error == null && !string.IsNullOrEmpty(run.TravelNote))
             {
                 notice = run.TravelNote + ".";
@@ -536,25 +689,46 @@ namespace Silence.Meta
 
         public void PickReward(int index)
         {
-            Sfx.Play(index >= 0 ? "sfx_card" : "sfx_click");
-            Commit(RunRules.TakeFieldReward(run, content, index));
+            string error = RunRules.TakeFieldReward(run, content, index, out var receipt);
+            if (error == null)
+            {
+                salvageItem = receipt.item;
+                animateReceipt = salvageItem >= 0;
+                // The receipt is authoritative, including upgrades to an item already in the hold.
+                if (receipt.item >= 0) Sfx.Play(receipt.ship >= 0 ? "sfx_ui_fit" : "sfx_ui_stow");
+                else if (index < 0) Sfx.Play("sfx_coin", 0.5f);
+                else Sfx.Play("sfx_card");
+            }
+            Commit(error);
         }
 
         public void FieldRepair()
         {
-            Sfx.Play("sfx_click");
-            Commit(RunRules.TakeFieldRepair(run, content));
+            string error = RunRules.TakeFieldRepair(run, content);
+            if (error == null) Sfx.Play("sfx_click");
+            Commit(error);
         }
 
-        public void Choose(int index) => Commit(RunRules.ChooseEvent(run, content, index));
-
-        public void CloseEvent() => Commit(RunRules.CloseEvent(run));
-
-        public void Shop(Func<string> action)
+        public void Choose(int index)
         {
-            string error = action();
-            if (error == null) Sfx.Play("sfx_coin");
+            if (run.Phase != RunPhase.Event) return;
+            var before = new EventBefore(run);
+            string error = RunRules.ChooseEvent(run, content, index);
+            if (error == null)
+            {
+                eventBefore = run.Phase == RunPhase.EventResult ? before : null;
+                eventPick = index;
+                animateEvent = true;
+                Sfx.Play("sfx_click");
+            }
             Commit(error);
+        }
+
+        public void CloseEvent()
+        {
+            if (run.Phase != RunPhase.EventResult) return;
+            eventBefore = null;
+            Commit(RunRules.CloseEvent(run));
         }
 
         public void LeaveShipyard() => Commit(RunRules.LeaveShipyard(run, content));
@@ -579,8 +753,13 @@ namespace Silence.Meta
         /// Clear the overlay and open a dialog on it. The map behind is dimmed until it is out of the way: a dialog is the
         /// only thing to read while it is up. <paramref name="doc"/>: words from someone (see <see cref="Ui.Document"/>).
         /// </summary>
-        RectTransform OpenDialog(float w, float h, float dim = 0.74f, string backdrop = null, bool doc = false)
+        /// <param name="plain">The plain kit with no faction dressing: the reward menus, which keep the look they were made with.</param>
+        RectTransform OpenDialog(float w, float h, float dim = 0.74f, string backdrop = null, bool doc = false, bool plain = false)
         {
+            Ui.SetLook(plain ? "" : run.Faction);
+            // the same dialog drawn again after a purchase or a vote is not opened a second time
+            bool opening = Time.frameCount - dialogFrame > 2;
+            dialogFrame = Time.frameCount;
             Ui.Clear(overlay);
             overlay.gameObject.SetActive(true);
             var shade = Ui.Fill(overlay, "Dim", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, Mathf.Max(dim, 0.9f)));
@@ -592,6 +771,9 @@ namespace Silence.Meta
             }
             var plate = Ui.Plate(overlay, "Dialog", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h);
             if (doc) Ui.Document(plate);
+            WindowDress.On(plate, opening);
+            if (flight != null && !flight.Launched && run.Phase != RunPhase.Hail)
+                flight.FadeIn(plate, shade);
             return plate.rectTransform;
         }
 
@@ -605,6 +787,26 @@ namespace Silence.Meta
 
         void ShowDeck()
         {
+            var item = salvageItem >= 0 ? Fleet.Item(run, salvageItem) : null;
+            salvageItem = -1;
+            animateReceipt = false;
+            if (item != null)
+            {
+                var (ship, socket) = Fleet.Where(run, item.Id);
+                if (ship < 0)
+                {
+                    var places = Fleet.Places(run, content, item.Card);
+                    fleetShip = places.Count > 0 ? places[0].ship : run.Ships.FindIndex(s => s.Alive);
+                    fleetPick = item.Id;
+                    holdPage = Fleet.Loose(run).FindIndex(i => i.Id == item.Id) / HoldPageSize;
+                }
+                else
+                {
+                    fleetPick = -1;
+                    fleetShip = fittedShip = ship;
+                    fittedSocket = socket;
+                }
+            }
             ShowFleet();
         }
     }

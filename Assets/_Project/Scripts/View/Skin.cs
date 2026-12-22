@@ -71,13 +71,15 @@ namespace Silence.View
         /// </summary>
         public static TMP_FontAsset ForScreen(TMP_FontAsset f)
         {
-            if (f == null || NativePx(f) == 0) return f;
-            float k = Ui.Scale;
-            if (Mathf.Abs(k - Mathf.Round(k)) < 0.01f) return f;
+            if (f == null) return f;
+            if (!Fractional(Ui.Scale))
+                return nativeTwins.TryGetValue(f, out var native) ? native : f;
+            if (NativePx(f) == 0) return f;
             var facts = Facts(f);
             if (facts.Smooth == null)
             {
                 facts.Smooth = Font(f.name + "S", f.name);
+                if (facts.Smooth != null && facts.Smooth != f) nativeTwins[facts.Smooth] = f;
                 fontFacts[f] = facts;
             }
             return facts.Smooth;
@@ -91,6 +93,8 @@ namespace Silence.View
 
         // What a font's name says about it, read once: every label asks, and a name is a new string each time it is read.
         struct FontFacts { public int Native; public bool Heading; public TMP_FontAsset Smooth; }
+        static readonly Dictionary<TMP_FontAsset, TMP_FontAsset> nativeTwins = new Dictionary<TMP_FontAsset, TMP_FontAsset>();
+        internal static bool Fractional(float k) => Mathf.Abs(k - Mathf.Round(k)) >= 0.01f;
         static readonly Dictionary<TMP_FontAsset, FontFacts> fontFacts = new Dictionary<TMP_FontAsset, FontFacts>();
 
         static FontFacts Facts(TMP_FontAsset f)
@@ -193,31 +197,47 @@ namespace Silence.View
         }
         static bool? hasKit;
 
+        // Each fleet has the kit in its own metal (Tools/draw_faction_ui.py: ui2_window_asc and so on). Which plate a
+        // sprite is, whatever it is made of, is remembered here as it is cut.
+        static readonly Dictionary<Sprite, string> kitKind = new Dictionary<Sprite, string>();
+
         /// <summary>Is this sprite one of the kit's plates?</summary>
-        public static bool IsKitBody(Sprite s) =>
-            s != null && (s == DrawnWindow || s == DrawnPanel || s == DrawnWell || s == DrawnKey || s == DrawnChip);
+        public static bool IsKitBody(Sprite s) => s != null && kitKind.ContainsKey(s);
+
+        /// <summary>Is this sprite that plate of the kit ("window", "panel", "well", "key", "chip"), in any fleet's metal?</summary>
+        public static bool IsKit(Sprite s, string kind) => s != null && kitKind.TryGetValue(s, out var k) && k == kind;
+
+        /// <summary>A plate, or its lit strip, in the metal of <see cref="Ui.Look"/>; the plain kit where that has none of its own.</summary>
+        static Sprite Kit(string name, int left, int bottom, int right, int top)
+        {
+            Sprite s = null;
+            if (Ui.Look != "") s = Get("d_" + name + "_" + Ui.Look, () => Slice("ui2_" + name + "_" + Ui.Look, left, bottom, right, top));
+            if (s == null) s = Get("d_" + name, () => Slice("ui2_" + name, left, bottom, right, top));
+            if (s != null && !name.EndsWith("_lit")) kitKind[s] = name;
+            return s;
+        }
 
         // The borders below are how each sprite is cut by ArtSource/UiKit/cut_kit.py (left, bottom, right, top).
 
         /// <summary>A window: heavy frame with two lit strips in its top edge. Needs about 200 x 170 to sit right.</summary>
-        public static Sprite DrawnWindow => Get("d_window", () => Slice("ui2_window", 96, 80, 96, 80));
-        public static Sprite DrawnWindowLit => Get("d_window_lit", () => Slice("ui2_window_lit", 96, 80, 96, 80));
+        public static Sprite DrawnWindow => Kit("window", 96, 80, 96, 80);
+        public static Sprite DrawnWindowLit => Kit("window_lit", 96, 80, 96, 80);
 
         /// <summary>A raised slab with a lit bar down its left end and a notch bottom right: cards, rows, bars, small popups.</summary>
-        public static Sprite DrawnPanel => Get("d_panel", () => Slice("ui2_panel", 12, 18, 30, 18));
-        public static Sprite DrawnPanelLit => Get("d_panel_lit", () => Slice("ui2_panel_lit", 12, 18, 30, 18));
+        public static Sprite DrawnPanel => Kit("panel", 12, 18, 30, 18);
+        public static Sprite DrawnPanelLit => Kit("panel_lit", 12, 18, 30, 18);
 
         /// <summary>A sunk tray with a lit bar set into its left end: text, lists, pictures.</summary>
-        public static Sprite DrawnWell => Get("d_well", () => Slice("ui2_well", 12, 16, 12, 16));
-        public static Sprite DrawnWellLit => Get("d_well_lit", () => Slice("ui2_well_lit", 12, 16, 12, 16));
+        public static Sprite DrawnWell => Kit("well", 12, 16, 12, 16);
+        public static Sprite DrawnWellLit => Kit("well_lit", 12, 16, 12, 16);
 
         /// <summary>A riveted key with a lit strip on its left end: every button.</summary>
-        public static Sprite DrawnKey => Get("d_key", () => Slice("ui2_key", 17, 17, 17, 17));
-        public static Sprite DrawnKeyLit => Get("d_key_lit", () => Slice("ui2_key_lit", 17, 17, 17, 17));
+        public static Sprite DrawnKey => Kit("key", 17, 17, 17, 17);
+        public static Sprite DrawnKeyLit => Kit("key_lit", 17, 17, 17, 17);
 
         /// <summary>A small plate for short keys, hints and tags (under 40 px tall).</summary>
-        public static Sprite DrawnChip => Get("d_chip", () => Slice("ui2_chip", 12, 12, 12, 12));
-        public static Sprite DrawnChipLit => Get("d_chip_lit", () => Slice("ui2_chip_lit", 12, 12, 12, 12));
+        public static Sprite DrawnChip => Kit("chip", 12, 12, 12, 12);
+        public static Sprite DrawnChipLit => Kit("chip_lit", 12, 12, 12, 12);
 
         /// <summary>The frame that marks what is picked, hovered or ready: a bevelled band in grey, coloured by whoever draws it.</summary>
         public static Sprite Select => Get("select", () => Slice("ui2_select", 12, 12, 12, 12) ?? Frame);

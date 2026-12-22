@@ -38,7 +38,21 @@ namespace Silence.Core.Run
         }
 
         /// <summary>The pending battle on the field, not yet started. Nothing in the run changes.</summary>
-        public static OpenBattle Build(RunState r, RunContent c)
+        public static OpenBattle Build(RunState r, RunContent c) => Build(r, c, null);
+
+        /// <summary>
+        /// The announced roster after field tuning, using the same private random streams as the fight.
+        /// Only the declared units are briefed, never scripted boss parts or later arrivals. The returned
+        /// ships belong to a disposable setup. No profile sightings, equipment migration or run RNG writes.
+        /// </summary>
+        public static List<(string Unit, OpenShip Ship)> PreviewEnemies(RunState r, RunContent c)
+        {
+            var roster = new List<(string Unit, OpenShip Ship)>();
+            Build(r, c, roster);
+            return roster;
+        }
+
+        static OpenBattle Build(RunState r, RunContent c, List<(string Unit, OpenShip Ship)> preview)
         {
             if (r.Phase != RunPhase.Battle) throw new InvalidOperationException("no battle is pending");
             var enc = RunRules.PendingEncounterDef(r, c);
@@ -271,6 +285,13 @@ namespace Silence.Core.Run
                 }
             }
 
+            // Signature weapons, pickets and rare variants are now final. Stop before terrain and Fleet.Ensure.
+            if (preview != null)
+            {
+                foreach (var foe in foes) preview.Add((foe.u.Unit, foe.s));
+                return b;
+            }
+
             // ---- the field: the encounter's rock and debris, scattered clear of every start
             int rocks = enc.Terrain.Count(t => t.asteroid) + enc.ScatterAsteroids + (hazard == "asteroid_field" ? 4 : 0);
             int wrecks = enc.Terrain.Count(t => !t.asteroid) + enc.ScatterDebris + (hazard == "asteroid_field" ? 2 : 0);
@@ -363,6 +384,62 @@ namespace Silence.Core.Run
             return b;
         }
 
+        /// <summary>Only a repeat, ordinary map win can go straight to its reward.
+        /// Unknown encounters, story transitions and costly wins keep the full debrief.</summary>
+        public static bool RoutineVictory(RunState r, EncounterDef enc, OpenBattle b)
+        {
+            if (r.Phase != RunPhase.Battle || r.BattlesWon < 1 || r.Current?.Kind != NodeKind.Battle ||
+                enc == null || enc.Tier != 1 || string.IsNullOrEmpty(enc.Id) || enc.Id != r.Current.Encounter ||
+                enc.Id != r.PendingEncounter || enc.Then != "" || enc.Boss != "" || enc.Trophy != "" ||
+                enc.WinAhead != "" || enc.WinBehind != "" || b.IsGate || b.Outcome != OpenOutcome.Victory)
+                return false;
+            var flag = b.Ships.Find(s => s.Side == OpenSide.Player && s.Flagship);
+            if (flag == null || !flag.Alive || b.Ships.Any(s => s.IsCommander || s.Escaped || s.Echo ||
+                (!s.IsCraft && !s.Alive && (s.Side == OpenSide.Player || s.Rare)))) return false;
+            if (r.Officers.Any(o => !o.Wounded) && b.Log.Any(e => e.Kind == OpenEventKind.Critical && e.ShipId == flag.Id))
+                return false;
+            return b.Ships.Any(s => s.Side == OpenSide.Enemy && !s.IsCraft && !s.Alive);
+        }
+
+        // Keep just one fact while the log is still available. A damage leader can be
+        // unrelated to the final blow. Only an explicit destruction establishes strain.
+        static LossEvidence LossFrom(OpenBattle b)
+        {
+            int last = OpenFightReport.Of(b).VictimId;
+            var hits = new Dictionary<(int, OpenArc), int>();
+            var evidence = new LossEvidence();
+            foreach (var e in b.Log)
+            {
+                if (e.Kind == OpenEventKind.Destroyed && e.Loss == OpenLoss.Overheat)
+                {
+                    var lost = b.Get(e.ShipId);
+                    if (lost != null && lost.Side == OpenSide.Player && !lost.IsCraft && lost.Hull <= 0 &&
+                        (lost.Flagship || lost.Id == last) && !string.IsNullOrEmpty(lost.Name))
+                        return new LossEvidence { ReactorShip = lost.Name };
+                }
+                if (e.Kind != OpenEventKind.Fired || e.Amount <= 0 || e.Type == OpenDamage.Lance ||
+                    e.Armored != 0 || e.Absorbed != 0 || b.Get(e.ShipId)?.Side != OpenSide.Enemy) continue;
+                var target = b.Get(e.TargetId);
+                if (target == null || target.Side != OpenSide.Player || target.IsCraft || string.IsNullOrEmpty(target.Name)) continue;
+                var side = (target.Id, e.Arc);
+                hits.TryGetValue(side, out int count);
+                hits[side] = ++count;
+                if (count >= 2 && count > evidence.Hits)
+                    evidence = new LossEvidence { ExposedShip = target.Name, ExposedSide = OpenNarration.SideName(e.Arc), Hits = count };
+            }
+            if (evidence.Hits > 0) return evidence;
+
+            var d = OpenDebrief.Of(b);
+            if (d.KillerHull <= 0 || string.IsNullOrWhiteSpace(d.KillerWeapon) || string.IsNullOrWhiteSpace(d.KillerShip))
+                return default;
+            return new LossEvidence
+            {
+                Attacker = d.KillerShip, Weapon = d.KillerWeapon, HullDamage = d.KillerHull,
+                Missile = b.Log.Any(e => e.Kind == OpenEventKind.Fired && e.ShipId == d.KillerId &&
+                    e.Text == d.KillerWeapon && e.Missile && e.Amount > 0)
+            };
+        }
+
         /// <summary>The finished field battle as the run reads it.</summary>
         public static BattleResult Result(OpenBattle b, RunState r)
         {
@@ -371,6 +448,7 @@ namespace Silence.Core.Run
             {
                 Outcome = b.Outcome == OpenOutcome.Victory ? BattleOutcome.Victory : b.Outcome == OpenOutcome.Defeat ? BattleOutcome.Defeat : BattleOutcome.Withdrawal,
                 Turns = b.Turn,
+                Evidence = b.Outcome == OpenOutcome.Defeat ? LossFrom(b) : default,
                 Ordinals = b.Ordinals >= 0 ? b.Ordinals : r.Ordinals,
                 // craft a Hangar Extension added are the first lost and never go home
                 Darts = b.Hangar >= 0 ? (b.HangarBonus > 0 ? Math.Min(r.Darts, b.Hangar + b.CraftOut(OpenSide.Player)) : b.Hangar + b.CraftOut(OpenSide.Player)) : -1,

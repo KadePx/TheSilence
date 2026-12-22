@@ -21,6 +21,83 @@ namespace Silence.Tests
             return r;
         }
 
+        [TestCase("ascendancy", "sentence", false, true)]
+        [TestCase("ascendancy", "penance", true, true)]
+        [TestCase("concord", "long_promise", false, true)]
+        [TestCase("chorus", "first_cantor", false, false)]
+        public void OpeningAdviceHasAUsableGunOrOffersMovement(string faction, string starter, bool lead, bool fleet)
+        {
+            var c = ContentLoader.Load(faction);
+            var r = RunRules.NewRun(21718, c, starter);
+            if (r.EdictChoices.Count > 0) Assert.IsNull(RunRules.AcceptEdict(r, c, 0));
+            Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[2].Id));
+            var b = FieldBattle.Build(r, c);
+            b.Start();
+            var ships = b.Live(OpenSide.Player).Where(x => !x.IsCraft).ToList();
+            int events = b.Log.Count;
+            Assert.AreEqual(lead, b.ReadyGun(ships.Single(x => x.Flagship)) != null);
+            Assert.AreEqual(fleet, ships.Any(x => b.ReadyGun(x) != null));
+            Assert.AreEqual(events, b.Log.Count);
+            foreach (var ship in ships)
+            {
+                var gun = b.ReadyGun(ship);
+                if (gun == null) continue;
+                var target = b.Live(OpenSide.Enemy).First(t => b.ClearShotNow(ship, gun, t));
+                Assert.IsNull(b.Use(ship.Id, gun, OpenChoice.At(target.Id)));
+                break;
+            }
+        }
+
+        [Test]
+        public void ReefPicketBriefsTheTunedGunsAndCraftWithoutFittingLegacyShips()
+        {
+            var c = ContentLoader.Load();
+            var r = RunRules.NewRun(21718, c, "sentence");
+            Assert.IsNull(RunRules.AcceptEdict(r, c, 1));
+            Assert.IsNull(RunRules.Travel(r, c, RunRules.Choices(r)[2].Id));
+            Assert.AreEqual("picket", r.PendingEncounter);
+            r.Flagship.Fit.Clear(); // reading intel must not migrate this older save
+            var before = RunJson.ToJson(r);
+            var roster = FieldBattle.PreviewEnemies(r, c);
+            var lead = roster.Single(x => !x.Ship.IsCraft).Ship;
+            Assert.AreEqual(33, lead.Hull);
+            CollectionAssert.AreEquivalent(new[] { 5, 9 }, lead.Weapons.Select(w => w.Damage));
+            Assert.AreEqual(2, roster.Count(x => x.Ship.IsCraft && x.Ship.Hull == 5 && x.Ship.Weapons.Single().Damage == 5));
+            Assert.AreEqual(before, RunJson.ToJson(r));
+        }
+
+        [Test]
+        public void BriefingMatchesTheDeployedRoster([Values("ascendancy", "concord", "chorus")] string faction)
+        {
+            var c = ContentLoader.Load(faction);
+            var r = AtFirstBattle(c);
+            void Check()
+            {
+                var before = RunJson.ToJson(r);
+                var visible = FieldBattle.PreviewEnemies(r, c);
+                var repeat = FieldBattle.PreviewEnemies(r, c);
+                Assert.AreEqual(before, RunJson.ToJson(r));
+                var battle = FieldBattle.Build(r, c);
+                Assert.AreEqual(RunRules.Roster(r, c, RunRules.PendingEncounterDef(r, c)).Count, visible.Count);
+                string Stats(OpenShip s) => $"{s.Name}/{s.Hull}/{s.Art}/{s.IsCraft}/{s.Rare}/{s.LanceWard}/"
+                    + string.Join(",", s.Weapons.Select(w => $"{w.Name} {w.Damage}"));
+                CollectionAssert.AreEqual(visible.Select(x => Stats(x.Ship)), repeat.Select(x => Stats(x.Ship)));
+                foreach (var x in visible) Assert.AreEqual(Stats(battle.Get(x.Ship.Id)), Stats(x.Ship));
+            }
+            Check();
+            r.Sector = 3;
+            r.PendingEncounter = c.Encounters.First(e => e.Tier == 3 && e.Reinforcements.Count > 0).Id;
+            r.ConcordProgress = r.PlayerProgress + 10;
+            Check();
+            r.PendingEncounter = RunRules.NemesisEncounterId;
+            r.Nemesis.Rank = 2;
+            r.Nemesis.Adaptation = "lance";
+            r.PendingHail = "taunt";
+            Check();
+            r.PendingHail = "board";
+            Check();
+        }
+
         [Test]
         public void ASimulatedFightEndsLeavesTheRunAloneAndIsTheSameEachTime([Values("ascendancy", "concord", "chorus")] string faction)
         {

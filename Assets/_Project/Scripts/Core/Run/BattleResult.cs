@@ -11,6 +11,7 @@ namespace Silence.Core.Run
     public sealed class BattleResult
     {
         public BattleOutcome Outcome;
+        public LossEvidence Evidence;
         public int Turns;
         /// <summary>Ordinals (crew) left after the fight.</summary>
         public int Ordinals;

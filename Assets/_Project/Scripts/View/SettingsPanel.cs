@@ -49,7 +49,7 @@ namespace Silence.View
                 Volume(rows, "Music", 116, Music.Volume, v => Music.Volume = v, Draw);
                 Volume(rows, "Effects", 188, Sfx.Volume, v => { Sfx.Volume = v; Sfx.Play("sfx_click"); }, Draw);
                 Switch(rows, "Scale", 260, Ui.FitScale ? "Fill screen" : "Pixel-perfect", () => { Ui.FitScale = !Ui.FitScale; Draw(); },
-                    "Fill screen: as large as the screen allows, so text is at its largest; pixels slightly uneven. Pixel-perfect: every pixel even, everything may be smaller.");
+                    "Fill screen uses the largest fit. Pixel-perfect uses whole multiples when possible. Both shrink to fit small windows.");
                 Ui.Fill(rows, "Rule", 40, 332, w - 80, 1, Skin.Alpha(Ui.Tone, 0.2f));
                 Switch(rows, "Screen shake", 352, Shake ? "On" : "Off", () => { PlayerPrefs.SetInt(ShakeKey, Shake ? 0 : 1); Draw(); },
                     "The table shakes and ships rock back when a shot lands, and the table jumps when a ship is lost. Turn it off if it bothers you.");

@@ -166,5 +166,16 @@ namespace Silence.Tests
                 else if (!fresh.Relics.Contains(x.Id)) Assert.IsTrue(pool.Contains(x), $"{faction} {x.Id} is on offer");
             }
         }
+
+        [Test]
+        public void EveryRelicAndPerkHasItsOwnDrawnIcon([Values("ascendancy", "concord", "chorus")] string faction)
+        {
+            var relics = ContentLoader.Load(faction).Relics;
+            CollectionAssert.AllItemsAreUnique(relics.Select(r => r.Icon), "two relics share a picture");
+            foreach (var r in relics)
+                Assert.IsNotNull(ArtLibrary.Instance.Sprite(r.Icon), $"{r.Id} has no {r.Icon}: draw it, then Silence > Rebuild Art Library");
+            foreach (var p in Veterancy.All)
+                Assert.IsNotNull(ArtLibrary.Instance.Sprite("perk_" + p.Id), p.Id);
+        }
     }
 }

@@ -296,12 +296,16 @@
   },
   {
    "id": "vat_seal",
+   "accoladeRank": 3,
+   "accoladeHint": "+2 Ordinals after each win",
    "name": "Vat Seal",
    "text": "+2 Ordinals after every victory.",
    "ordinalsPerVictory": 2
   },
   {
    "id": "cold_core",
+   "accoladeRank": 2,
+   "accoladeHint": "+2 flagship heat capacity",
    "name": "Cold Core",
    "text": "Flagship heat cap +2.",
    "heatCap": 2
@@ -370,6 +374,8 @@
   },
   {
    "id": "gunnery_tables",
+   "accoladeRank": 4,
+   "accoladeHint": "+1 focus fire damage",
    "name": "Gunnery Tables",
    "text": "Your focus fire does 1 more: +2 on each hit after the first on a ship in a turn.",
    "fieldOnly": true,
@@ -431,7 +437,6 @@
    "id": "damage_control_drills",
    "name": "Damage Control Drills",
    "text": "The free patch after each won fight mends 15% more of each ship's missing hull.",
-   "icon": "res_supplies",
    "fieldOnly": true,
    "patchPercent": 15
   },
@@ -439,7 +444,6 @@
    "id": "self_sealing_hull",
    "name": "Self-Sealing Hull",
    "text": "Each of your ships mends 1 hull at the start of each of your turns after the first.",
-   "icon": "res_hull",
    "fieldOnly": true,
    "mendPerTurn": 1
   },
@@ -447,14 +451,12 @@
    "id": "yard_contracts",
    "name": "Yard Contracts",
    "text": "Repairs at the yards cost 1 less a point of hull.",
-   "icon": "node_shipyard",
    "yardRepairDiscount": 1
   },
   {
    "id": "last_ditch_plating",
    "name": "Last-Ditch Plating",
    "text": "A ship of yours below half its hull has +2 armor on every side.",
-   "icon": "relic_koyls_plate",
    "fieldOnly": true,
    "lowHullArmor": 2
   },
@@ -463,7 +465,6 @@
    "name": "Tungsten Cores",
    "needs": "rail",
    "text": "A rail shot that goes on through does full damage to the ship behind, not half.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "tungsten_cores"
   },
@@ -472,7 +473,6 @@
    "name": "Plumb Line",
    "needs": "rail",
    "text": "The ship behind, hit by a rail shot that went through another, takes 2 more.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "plumb_line"
   },
@@ -481,7 +481,6 @@
    "name": "Kindling Doctrine",
    "needs": "thermal",
    "text": "An enemy that is Overheated on its turn is also Burning 2.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "kindling_doctrine"
   },
@@ -490,7 +489,6 @@
    "name": "Feverglass",
    "needs": "thermal",
    "text": "Your thermal weapons add 1 more Heat.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "feverglass"
   },
@@ -499,7 +497,6 @@
    "name": "Wide Racks",
    "needs": "missile",
    "text": "Swarm Rockets launch 2 more rockets.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "wide_racks"
   },
@@ -508,7 +505,6 @@
    "name": "Fuse Discipline",
    "needs": "missile,mine,brander",
    "text": "Your own bursts, mines and fire ships do not hurt your ships.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "fuse_discipline"
   },
@@ -517,7 +513,6 @@
    "name": "Paper Trail",
    "needs": "missile",
    "text": "Each missile of yours that is shot down gives +1 command on your next turn.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "paper_trail"
   },
@@ -526,7 +521,6 @@
    "name": "Cold Optics",
    "needs": "lance",
    "text": "Your first lance shot each fight does 4 more.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "cold_optics"
   },
@@ -535,7 +529,6 @@
    "name": "Shell Hoist",
    "needs": "kinetic",
    "text": "Your kinetic hits on a Breached side do 2 more.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "shell_hoist"
   },
@@ -544,7 +537,6 @@
    "name": "Mother's Lantern",
    "needs": "craft",
    "text": "Your craft within 6 spans of a ship that launches craft do 1 more damage.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "mothers_lantern"
   },
@@ -552,7 +544,6 @@
    "id": "grapnel_teeth",
    "name": "Grapnel Teeth",
    "text": "A ship of yours with an enemy ship within 4 spans has 1 more armor on every side.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "grapnel_teeth"
   },
@@ -561,7 +552,6 @@
    "name": "Martyr's Fuse",
    "needs": "brander",
    "text": "A fire ship that destroys itself reaches 1 span further and leaves Burning 5.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "martyrs_fuse"
   },
@@ -569,7 +559,6 @@
    "id": "quorum_bell",
    "name": "Quorum Bell",
    "text": "+1 command on the first turn for each ship of yours past the third.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "quorum_bell"
   },
@@ -577,7 +566,6 @@
    "id": "lone_star",
    "name": "Lone Star",
    "text": "While the flagship is your only ship, it has 2 more actions each turn.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "lone_star"
   },
@@ -585,7 +573,6 @@
    "id": "patient_hull",
    "name": "Patient Hull",
    "text": "A ship of yours that fired no weapon this turn regains 2 shields on every side as the turn ends.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "patient_hull"
   },
@@ -593,7 +580,6 @@
    "id": "bleed_valves",
    "name": "Bleed Valves",
    "text": "When a ship of yours vents, every enemy within 3 spans takes 1 damage for each 2 Heat vented, past shields.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "bleed_valves"
   },
@@ -601,7 +587,6 @@
    "id": "contagion_logic",
    "name": "Contagion Logic",
    "text": "When an enemy ship is destroyed, its Burning, Ionised, Corroded and Marked pass to the nearest enemy ship within 4 spans.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "contagion_logic"
   },
@@ -609,7 +594,6 @@
    "id": "ledger_of_wounds",
    "name": "Ledger of Wounds",
    "text": "Your hits do 1 more for each different status on the target, up to 3 more.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "ledger_of_wounds"
   },
@@ -617,7 +601,6 @@
    "id": "prize_court_seal",
    "name": "Prize Court Seal",
    "text": "Captured hulls join the fleet at 75 percent hull.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "prize_court_seal"
   },
@@ -625,7 +608,6 @@
    "id": "spare_keel",
    "name": "Spare Keel",
    "text": "The first ship you lose in a run, other than the flagship, comes back after the fight at 1 hull.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "spare_keel"
   },
@@ -633,7 +615,6 @@
    "id": "anchor_stone",
    "name": "Anchor Stone",
    "text": "Taken from the Undertow. Your ships cannot be shoved, pulled or Tethered.",
-   "icon": "icon_relic",
    "trophy": true,
    "perk": "anchor_stone"
   },
@@ -641,7 +622,6 @@
    "id": "cranes_tally",
    "name": "Crane's Tally",
    "text": "Taken from Gallows Reach. Once per fight, the first hit you land on an enemy ship takes its hardest-hitting gun for 2 turns.",
-   "icon": "icon_relic",
    "trophy": true,
    "perk": "cranes_tally"
   },
@@ -649,7 +629,6 @@
    "id": "sundog_prism",
    "name": "Sundog Prism",
    "text": "Taken from Parhelion. Your lance hits also deal 2 to the nearest other enemy ship within 6 spans.",
-   "icon": "icon_relic",
    "trophy": true,
    "perk": "sundog_prism"
   },
@@ -657,7 +636,6 @@
    "id": "ninth_seal",
    "name": "The Ninth Voice's Seal",
    "text": "Taken from the Lumen Tribunal. Once per fight, the first enemy ship you hit is Marked 6: the next 6 hits on it do 1 more.",
-   "icon": "icon_relic",
    "trophy": true,
    "perk": "ninth_seal"
   },
@@ -665,7 +643,6 @@
    "id": "speakers_gavel",
    "name": "Speaker's Gavel",
    "text": "Taken from the Assembly. Once per fight, the first enemy shot at your flagship is struck out: it does nothing.",
-   "icon": "icon_relic",
    "trophy": true,
    "perk": "speakers_gavel"
   },
@@ -673,7 +650,6 @@
    "id": "anthem_shard",
    "name": "Anthem Shard",
    "text": "Taken from the Anthem. Your ships within 6 spans of your flagship take 1 less damage from every hit.",
-   "icon": "icon_relic",
    "trophy": true,
    "perk": "anthem_shard"
   },
@@ -681,7 +657,6 @@
    "id": "quarry_key",
    "name": "Quarry Key",
    "text": "Taken from the Quarry Engine. Before each fight, the 2 rocks nearest your flagship are cleared from the table.",
-   "icon": "icon_relic",
    "trophy": true,
    "perk": "quarry_key"
   },
@@ -689,7 +664,6 @@
    "id": "smugglers_lane",
    "name": "Smuggler's Lane",
    "text": "The first jump lane you take in each sector costs no hull, and the rival fleets do not gain on you for it.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "perk": "smugglers_lane"
   },
@@ -697,7 +671,6 @@
    "id": "hollow_crown",
    "name": "Hollow Crown",
    "text": "Cursed. Your flagship has 1 more action each turn. Each time you enter a new sector it loses 4 max hull for good.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "cursed": true,
    "perk": "hollow_crown"
@@ -706,7 +679,6 @@
    "id": "quiet_engine",
    "name": "The Quiet Engine",
    "text": "Cursed. Your ships gain no Heat from their abilities. Your shields regenerate 1 less on every arc.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "cursed": true,
    "perk": "quiet_engine"
@@ -715,7 +687,6 @@
    "id": "unwritten_order",
    "name": "Unwritten Order",
    "text": "Cursed. 2 more command every turn. Each turn one of your orders, picked at random, cannot be given.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "cursed": true,
    "perk": "unwritten_order"
@@ -724,7 +695,6 @@
    "id": "second_shadow",
    "name": "Second Shadow",
    "text": "Cursed. Each fight starts with an Echo of your flagship on your side: its guns, half its hull. The Silence has a third more hull.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "cursed": true,
    "perk": "second_shadow"
@@ -733,7 +703,6 @@
    "id": "hungry_map",
    "name": "Hungry Map",
    "text": "Cursed. Every fight pays double scrap. The rival fleets move faster: about 1 node more each sector.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "cursed": true,
    "perk": "hungry_map",
@@ -744,7 +713,6 @@
    "id": "last_light",
    "name": "Last Light",
    "text": "Cursed. Once per fight, a hit that would destroy your flagship leaves it at 1 hull. Every other ship of yours fights with 25% less max hull.",
-   "icon": "icon_relic",
    "fieldOnly": true,
    "cursed": true,
    "perk": "last_light"

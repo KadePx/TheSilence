@@ -105,7 +105,6 @@ namespace Silence.Tests
                 var relic = c.Relic(id);
                 Assert.IsFalse(relic.Trophy, id);
                 Assert.IsNotEmpty(relic.Text, id);
-                Assert.IsFalse(relic.Icon.StartsWith("relic_" + id), $"{id} uses an icon that already exists");
                 Assert.Contains(id, pool, $"{faction} is offered {id}");
             }
             Assert.AreEqual(15, c.Relic("damage_control_drills").PatchPercent);

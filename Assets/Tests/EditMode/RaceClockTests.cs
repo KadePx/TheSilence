@@ -53,6 +53,128 @@ namespace Silence.Tests
             }
         }
 
+        [TestCase("mine")]
+        [TestCase("immune")]
+        [TestCase("jump")]
+        [TestCase("free")]
+        [TestCase("smuggled")]
+        [TestCase("spent")]
+        [TestCase("third")]
+        public void LanePreviewMatchesTravelWithoutMovingTheFleet(string scenario)
+        {
+            var c = ContentLoader.Load("chorus");
+            var r = RunRules.NewRun(5, c);
+            RunRules.AcceptEdict(r, c, 0);
+            r.CurrentNode = 0;
+            r.ConcordProgress = scenario == "third" ? 0 : c.Config.MineLead;
+            r.ChorusProgress = c.Config.MineLead * 2;
+            r.PlayerProgress = 0;
+            r.Nemesis.Node = -1;
+            r.Relics.Clear();
+            bool jump = scenario == "jump" || scenario == "free" || scenario == "smuggled" || scenario == "spent";
+            if (scenario == "immune") r.Relics.Add(c.Relics.First(x => x.MineProof).Id);
+            if (scenario == "free") r.Relics.Add(c.Relics.First(x => x.FreeJumps).Id);
+            if (scenario == "smuggled" || scenario == "spent") r.Relics.Add("smugglers_lane");
+            if (scenario == "spent") r.SmugglerSector = r.Sector;
+            int id = jump ? r.Nodes.First(n => n.Layer == 2).Id : r.Current.Next[0];
+            if (jump) r.Current.Jumps.Add(id);
+            r.Node(id).Kind = NodeKind.Battle;
+            r.Escort.Hull = 1;
+            int hull = r.Flagship.Hull, lead = r.ConcordProgress;
+            string before = RunJson.ToJson(r);
+            var cost = RunRules.LaneCost(r, c, id);
+            Assert.AreEqual(before, RunJson.ToJson(r));
+            Assert.AreEqual(jump, cost.jump);
+            Assert.AreEqual(scenario == "smuggled", cost.smuggled);
+            Assert.AreEqual(scenario == "mine" ? c.Config.MineDamage :
+                scenario == "jump" || scenario == "spent" ? c.Config.JumpHullCost : 0, cost.hull);
+            Assert.IsNull(RunRules.Travel(r, c, id));
+            Assert.AreEqual(hull - cost.hull, r.Flagship.Hull);
+            Assert.AreEqual(1, r.Escort.Hull);
+            if (cost.smuggled) Assert.AreEqual(lead, r.ConcordProgress);
+            if (scenario == "mine") StringAssert.Contains(c.Faction.RivalName, r.TravelNote);
+        }
+
+        [Test]
+        public void YardPreviewIncludesUnpaidTimeAndMineImmunity()
+        {
+            var c = ContentLoader.Load();
+            var r = RunRules.NewRun(5, c);
+            r.CurrentNode = 0;
+            r.Phase = RunPhase.Shipyard;
+            r.Shop.Purchases = 2;
+            r.Relics.Clear();
+            r.PlayerProgress = 30;
+            int delay = RunRules.YardDelay(r, c, 1);
+            r.ConcordProgress = r.PlayerProgress + c.Config.MineLead - delay;
+            Assert.IsFalse(RunRules.LanesMined(r, c, RunRules.YardDelay(r, c)));
+            Assert.IsTrue(RunRules.LanesMined(r, c, delay));
+            r.Shop.Purchases++;
+            Assert.IsNull(RunRules.LeaveShipyard(r, c));
+            Assert.IsTrue(RunRules.LanesMined(r, c));
+            r.Relics.Add(c.Relics.First(x => x.MineProof).Id);
+            Assert.IsFalse(RunRules.LanesMined(r, c, delay));
+        }
+
+        [Test]
+        public void GreetingMemoryAndRecapSurviveReloadButNotANewRun()
+        {
+            var c = ContentLoader.Load();
+            var r = RunRules.NewRun(5, c);
+            r.Greetings = null; // old save
+            Assert.IsTrue(RunRules.RememberGreeting(r, "yard:a"));
+            r.Reward.Highlight = "Last shot";
+            r.Reward.Breakdown = "Hull damage";
+            var loaded = RunJson.FromJson(RunJson.ToJson(r));
+            Assert.IsFalse(RunRules.RememberGreeting(loaded, "yard:a"));
+            Assert.IsTrue(RunRules.RememberGreeting(loaded, "event:a"));
+            Assert.AreEqual(r.Reward.Highlight, loaded.Reward.Highlight);
+            Assert.AreEqual(r.Reward.Breakdown, loaded.Reward.Breakdown);
+            Assert.IsTrue(RunRules.RememberGreeting(RunRules.NewRun(5, c), "yard:a"));
+        }
+
+        [Test]
+        public void CondensedVictoryRequiresAPreviousWinAndAnOrdinaryBattleWithoutLosses()
+        {
+            var c = ContentLoader.Load();
+            var r = AtFirstBattle(c);
+            var enc = new EncounterDef { Id = "routine", Tier = 1 };
+            r.Current.Encounter = r.PendingEncounter = enc.Id;
+            var b = Duel(out var flag, out var enemy, false);
+            enemy.IsCommander = false;
+            enemy.Hull = 0;
+            b.Outcome = OpenOutcome.Victory;
+            bool Quick() => FieldBattle.RoutineVictory(r, enc, b);
+            Assert.IsFalse(Quick());
+            r.BattlesWon++;
+            Assert.IsTrue(Quick());
+            foreach (var kind in new[] { NodeKind.Event, NodeKind.Boss, NodeKind.Nemesis, NodeKind.Elite })
+            {
+                r.Current.Kind = kind;
+                Assert.IsFalse(Quick());
+            }
+            r.Current.Kind = NodeKind.Battle;
+            foreach (int tier in new[] { 0, 2, 3, 4, 5 }) { enc.Tier = tier; Assert.IsFalse(Quick()); }
+            enc.Tier = 1;
+            enc.Then = "chain";
+            Assert.IsFalse(Quick());
+            enc.Then = "";
+            b.IsGate = true;
+            Assert.IsFalse(Quick());
+            b.IsGate = false;
+            b.Outcome = OpenOutcome.Withdrawal;
+            Assert.IsFalse(Quick());
+            b.Outcome = OpenOutcome.Defeat;
+            Assert.IsFalse(Quick());
+            b.Outcome = OpenOutcome.Victory;
+            enemy.Rare = true;
+            Assert.IsFalse(Quick());
+            enemy.Rare = false;
+            Assert.IsTrue(Quick());
+            flag.Hull = 0;
+            Assert.IsFalse(Quick());
+        }
+
         static OpenBattle Duel(out OpenShip flag, out OpenShip boss, bool lines = true)
         {
             var b = new OpenBattle(2) { RangeBands = false, FocusFire = false, Momentum = false };

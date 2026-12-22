@@ -185,6 +185,9 @@ namespace Silence.Core.Run
         public string Id;
         public string Name;
         public string Text = "";
+        /// <summary>Optional starting choice for this faction. Zero keeps it in the normal relic pool only.</summary>
+        public int AccoladeRank;
+        public string AccoladeHint = "";
         /// <summary>Taken from a named commander; never in the elite pool.</summary>
         public bool Trophy;
         /// <summary>Silence-touched: strong, with a cost. Never in the ordinary pool: offered at a gate past the first, and at Relic Sites.</summary>
@@ -425,6 +428,8 @@ namespace Silence.Core.Run
         public string YardTitle = "Drydock", LeaveYard = "Leave dock", CrewVerb = "Decant";
         /// <summary>Who greets you as you dock, their portrait, and what they might say ("{flagship}" is your flagship's name). Empty: no greeting.</summary>
         public string YardKeeper = "", YardPortrait = "";
+        /// <summary>The picture of the yard, and the words stamped over what was bought there and over a hull made whole.</summary>
+        public string YardArt = "shipyard_bg", YardSold = "Sold", YardMended = "Repaired";
         public List<string> YardLines = new List<string>();
         /// <summary>The rival on the top race marker (its fleet guards the gate) and the other one.</summary>
         public string RivalName = "Concord", ThirdName = "Chorus";

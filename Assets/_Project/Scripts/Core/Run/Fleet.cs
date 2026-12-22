@@ -123,7 +123,16 @@ namespace Silence.Core.Run
         public static OpenCard Ability(ItemState item, bool upgraded = true)
         {
             var a = FieldBattle.Version(Def(item.Card));
-            if (a != null && upgraded) FieldBattle.Upgrade(a, item.Upgrades);
+            if (a != null && upgraded)
+            {
+                FieldBattle.Upgrade(a, item.Upgrades);
+                a.ItemId = item.Id;
+                if (item.Upgrades.Count > 0)
+                {
+                    a.ItemMark = Mark(item);
+                    a.LastUpgrade = item.Upgrades[item.Upgrades.Count - 1];
+                }
+            }
             return a;
         }
 
@@ -184,26 +193,33 @@ namespace Silence.Core.Run
             return item;
         }
 
-        /// <summary>Fit an item to the smallest free hardpoint it fits on a living ship, this one first. False if none has room.</summary>
-        public static bool AutoFit(RunState r, RunContent c, ItemState item, int prefer)
+        /// <summary>Read the current fittings without initializing a save. Try the preferred living ship
+        /// first, then fleet order. Equal-size free hardpoints keep hull order. (-1, -1) means storage.</summary>
+        public static (int ship, int socket) FindAutoFit(RunState r, RunContent c, string card, int prefer)
         {
-            string size = SizeOf(item.Card);
-            var order = new List<int>();
-            if (prefer >= 0 && prefer < r.Ships.Count) order.Add(prefer);
-            for (int s = 0; s < r.Ships.Count; s++) if (!order.Contains(s)) order.Add(s);
-            foreach (int s in order)
+            string size = SizeOf(card);
+            if (size == null) return (-1, -1);
+            for (int i = -1; i < r.Ships.Count; i++)
             {
+                int s = i < 0 ? prefer : i;
+                if (s < 0 || s >= r.Ships.Count || i == prefer && i >= 0) continue;
                 var ship = r.Ships[s];
                 if (!ship.Alive) continue;
-                var hull = HullOf(c, ship);
+                var slots = HullOf(c, ship).Hardpoints;
                 int best = -1;
-                for (int k = 0; k < ship.Fit.Count && k < hull.Hardpoints.Count; k++)
-                    if (ship.Fit[k] < 0 && Fits(size, hull.Hardpoints[k]) && (best < 0 || Rank(hull.Hardpoints[k]) < Rank(hull.Hardpoints[best]))) best = k;
-                if (best < 0) continue;
-                ship.Fit[best] = item.Id;
-                return true;
+                for (int k = 0; k < ship.Fit.Count && k < slots.Count; k++)
+                    if (ship.Fit[k] < 0 && Fits(size, slots[k]) && (best < 0 || Rank(slots[k]) < Rank(slots[best]))) best = k;
+                if (best >= 0) return (s, best);
             }
-            return false;
+            return (-1, -1);
+        }
+
+        public static bool AutoFit(RunState r, RunContent c, ItemState item, int prefer)
+        {
+            var (ship, socket) = FindAutoFit(r, c, item.Card, prefer);
+            if (ship < 0) return false;
+            r.Ships[ship].Fit[socket] = item.Id;
+            return true;
         }
 
         /// <summary>

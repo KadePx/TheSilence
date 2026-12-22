@@ -1,5 +1,6 @@
 using System.Linq;
 using Silence.Core.Run;
+using Silence.Core.Open;
 using Silence.Data;
 using Silence.View;
 using TMPro;
@@ -16,7 +17,10 @@ namespace Silence.Meta
         RectTransform root;
         TextMeshProUGUI seedText, message;
         string seed = "";
-        bool seedFocused;
+        bool seedFocused, starting;
+        long? completedSeed;
+        // earned since the picker was last open; each keeps its tag until it is equipped or the menu closes
+        readonly System.Collections.Generic.HashSet<string> newAccolades = new System.Collections.Generic.HashSet<string>();
         Image seedWell;
         Color seedBase;
 
@@ -28,12 +32,13 @@ namespace Silence.Meta
             var canvas = Ui.Canvas("Menu");
             canvas.transform.SetParent(transform, false);
             root = Ui.Root(canvas);
+            root.gameObject.AddComponent<ChoiceAudio>();
             Ui.Backdrop(root, "title_keyart");
             // the key art has fleets in it, which mirrored look wrong: the bars show bare space instead
             PixelScaler.Dress(ArtLibrary.Instance.Sprite("starmap_bg_sector1"), 3f, new Color(0.72f, 0.72f, 0.8f));
             Ui.Fill(root, "Shade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.28f));
 
-            var logo = Ui.Label(root, "The Silence", Skin.Logo, 168, Skin.Hex("eef1f6"), 0, 96, Ui.RefW, 190, TextAlignmentOptions.Center);
+            var logo = Ui.Label(root, "The Silence Calls", Skin.Logo, 168, Skin.Hex("eef1f6"), 0, 96, Ui.RefW, 190, TextAlignmentOptions.Center);
             logo.fontMaterial.EnableKeyword("UNDERLAY_ON");
             logo.fontMaterial.SetColor("_UnderlayColor", new Color(0f, 0f, 0f, 0.9f));
             logo.fontMaterial.SetFloat("_UnderlayOffsetY", -0.6f);
@@ -46,11 +51,12 @@ namespace Silence.Meta
             // which is what it changes, then the rest as a two-by-two block of equal buttons.
             const float mx = 120f, cw = 460f, gap = 10f;
             float y = 690;
-            var cont = Ui.Btn(root, "Continue run", mx, y, cw, 64, OnContinue, 34);
+            completedSeed = Game.CompletedSeed();
+            var cont = Ui.Btn(root, completedSeed.HasValue ? "View ending" : "Continue run", mx, y, cw, 64, OnContinue, 34, ButtonSound.Choice);
             cont.interactable = Game.HasSave;
             y += 64 + gap;
-            var fresh = Ui.Btn(root, "New run", mx, y, cw, 64, OnNewRun, 34);
-            Ui.Primary(Game.HasSave ? cont : fresh);
+            var fresh = Ui.Btn(root, "New run", mx, y, cw, 64, OnNewRun, 34, ButtonSound.Choice);
+            Ui.Primary(Game.HasSave && !completedSeed.HasValue ? cont : fresh);
             y += 64 + 12;
 
             // the details of the seed are on hover
@@ -79,13 +85,15 @@ namespace Silence.Meta
             seedBase = seedWell.color;
             var relay = seedWell.gameObject.AddComponent<PointerRelay>();
             relay.Click = _ => { seedFocused = true; ShowSeed(); };
-            Tip.On(seedWell, "Seed", "The same seed gives the same map, fights and rewards. Click to type one.");
+            Tip.On(seedWell, "Seed", "Click to type a seed. Unlocks and starter choices can change the deal.");
             seedText = Ui.Number(seedRow, "", 24, 82, 4, cw - 70 - 110 - 24, 28, TextAlignmentOptions.Left, Skin.Dim);
             Ui.Btn(seedRow, "New seed", cw - 100, 0, 100, 34, () => { seed = Game.RandomSeed().ToString(); ShowSeed(); }, 12); // a small key takes the small size
 
             Ui.Stamp(root, "Alpha build - milestone M3", 12, 20, Ui.RefH - 30, 600, 18, TextAlignmentOptions.Left, Skin.Faint);
-            seed = Game.RandomSeed().ToString();
+            var replay = Game.TakeReplay(completedSeed);
+            seed = (replay?.fresh ?? Game.RandomSeed()).ToString();
             ShowSeed();
+            if (replay.HasValue) ShowFactionPicker(replay.Value.fresh, replay);
             // straight after the studio mark: the menu comes up out of black
             if (BootScreen.FadeInNext) { BootScreen.FadeInNext = false; FadeFromBlack.On(root, 0.9f); }
         }
@@ -126,25 +134,44 @@ namespace Silence.Meta
 
         void OnNewRun()
         {
-            if (Game.HasSave && !confirmedOverwrite)
+            if (Game.HasSave && !completedSeed.HasValue && !confirmedOverwrite)
             {
                 confirmedOverwrite = true;
                 message.text = "<color=#f0a040>A run is in progress. Press New run again to abandon it and start over.</color>";
                 return;
             }
             if (!long.TryParse(seed, out long value) || seed.Length == 0) value = Game.RandomSeed();
+            confirmedOverwrite = false;
+            message.text = "";
+            seedFocused = false;
+            ShowSeed();
             ShowFactionPicker(value);
         }
 
         /// <summary>Which fleet to take out: one large button per playable faction, with its flagship and what sets it apart.</summary>
-        void ShowFactionPicker(long seedValue)
+        void ShowFactionPicker(long seedValue, (long fresh, long previous)? replay = null)
         {
             var shade = Ui.Fill(root, "PickerShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.8f));
             shade.raycastTarget = true;
-            const float w = 1800, h = 800;
+            const float w = 1800;
+            float h = replay.HasValue ? 884 : 800;
             var d = Ui.Plate(shade.transform, "Picker", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
             Ui.PopHeader(d, $"New run - seed {seedValue}", "Choose your fleet", closable: true);
             Ui.PopClose(d, "Back", () => Destroy(shade.gameObject));
+            if (replay.HasValue)
+            {
+                // The request was consumed in Awake. Back discards these local choices.
+                bool previous = seedValue == replay.Value.previous;
+                long other = previous ? replay.Value.fresh : replay.Value.previous;
+                string label = previous ? "Use fresh seed" : "Use previous seed";
+                Ui.Btn(d, label, 40, 788, 390, 56, () =>
+                {
+                    Destroy(shade.gameObject);
+                    ShowFactionPicker(other, replay);
+                }, 26);
+                Ui.Label(d, $"Selected seed {seedValue}    /    Unlocks and starter choices can change the deal.",
+                    Skin.Body, 32, Skin.Text, 456, 788, w - 496, 56, TextAlignmentOptions.Left);
+            }
             float x = 40;
             foreach (string id in ContentLoader.Factions)
             {
@@ -153,7 +180,7 @@ namespace Silence.Meta
                 string faction = id;
                 // the Chorus answers once a run has reached the second sector
                 bool locked = id == ContentLoader.Chorus && !Unlocks.ChorusOpen(Game.Profile);
-                var b = Ui.Btn(d, "", x, 120, 570, 640, () => ShowStarterPicker(seedValue, faction, 0, shade.gameObject));
+                var b = Ui.Btn(d, "", x, 120, 570, 640, () => ShowStarterPicker(seedValue, faction, 0), sound: ButtonSound.Choice);
                 b.interactable = !locked;
                 // each fleet's card is framed in its own colour, the one its whole run will wear
                 var tone = locked ? Skin.Faint : Ui.ToneOf(id);
@@ -199,6 +226,11 @@ namespace Silence.Meta
                     }
                 }
                 Ui.Label(b.transform, f.Name, Skin.Logo, 32, tone, 24, 326, 522, 44, TextAlignmentOptions.Left);
+                if (!locked)
+                {
+                    int rank = Accolades.Rank(Game.Profile.Renown(id));
+                    Ui.Stamp(b.transform, $"Rank {rank}", 16, 392, 328, 150, 40, TextAlignmentOptions.Right, tone);
+                }
                 Ui.Stamp(b.transform, $"{flag.Name} - hull {flag.Hull}, speed {flag.MaxSpeed}   /   {escort.Name} - hull {escort.Hull}", 12, 26, 374, 520, 14, TextAlignmentOptions.Left, Skin.Brass);
                 Ui.Body(b.transform, f.Blurb, 16, 26, 402, 518, 120, TextAlignmentOptions.TopLeft, Skin.Text);
                 var cfg = content.Config;
@@ -218,7 +250,196 @@ namespace Silence.Meta
         /// The flagship to take: three starter capitals dealt from those the profile has open, one deal again per run,
         /// and the locked ones below with what opens each.
         /// </summary>
-        void ShowStarterPicker(long seedValue, string faction, int reroll, GameObject under)
+        // Show the signature maneuver only. Secondary weapons remain in the fitted list.
+        static void StarterGuide(RectTransform well, Transform card, RunContent content, HullDef hull, System.Collections.Generic.List<string> fit)
+        {
+            int reach = content.Config.SynapseReach;
+            (string item, string title, string tip) = hull.Id switch
+            {
+                "edict" => ("plasma_battery", "Broadsides", "Keep the enemy on your flank."),
+                "sentence" => ("lance_volley", "Bow lance", "Point the bow at your target."),
+                "penance" => ("cluster_torpedo", "Cluster torpedo", "Fire into a group. Keep allies clear."),
+                "ninth_sentence" => ("lance_volley", "Bow lance", "Line up the bow before closing."),
+                "long_promise" => ("launch_wing", "Flight decks", "Launch gunships before closing."),
+                "quorum" => ("ring_shield", "Ring shield", "Raise shields before taking fire."),
+                "free_trader" => ("plasma_projector", "Plasma projector", "Close in and set their hulls alight."),
+                "common_cause" => ("ring_barrage", "Ring barrage", "Bring targets ahead or abeam."),
+                "first_cantor" when reach > 0 => ("", "Synapse", $"Keep the brood within {reach} spans."),
+                "dirge_cantor" => ("acid_maw", "Acid maws", "Close bow first to bite into armor."),
+                "brood_cantor" => ("mote_bud", "Mote swarm", "Send the motes ahead of the brood."),
+                "long_cantor" => ("bile_lance", "Bile lance", "Face the target and keep your distance."),
+                _ => ("", "", "")
+            };
+            if (title == "" || (item != "" && !fit.Contains(item))) return;
+            var ability = item == "" ? null : FieldBattle.Version(Silence.Core.Battle.PaperCards.Get(item));
+            var ink = content.Faction.Id == ContentLoader.Ascendancy ? Skin.Hex("f8c76a") : Ui.ToneOf(content.Faction.Id);
+            Ui.Fill(card, "Rule", 24, 559, 404, 2, Skin.Alpha(ink, 0.52f));
+            Ui.Heading(card, title, 16, 24, 563, 404, 36, TextAlignmentOptions.Center, ink);
+            Ui.Label(card, tip, Skin.Body, 16, Skin.Text, 24, 599, 404, 24, TextAlignmentOptions.Center);
+
+            var g = ShapeGraphic.Create(well, "Signature");
+            Ui.Place(g.rectTransform, 0, 0, well.rect.width, well.rect.height);
+            var center = new Vector2(well.rect.width / 2, well.rect.height / 2);
+            Vector2 Point(int degrees, float radius = 1) => center + new Vector2(
+                186 * radius * Mathf.Cos(degrees * Mathf.Deg2Rad), 112 * radius * Mathf.Sin(degrees * Mathf.Deg2Rad));
+            var tick = Skin.Hex("769ab7", 0.55f);
+            for (int a = 0; a < 360; a += 5)
+            {
+                for (int ring = 1; ring <= 3; ring++)
+                    g.Line(Point(a, ring / 3f), Point(a + 5, ring / 3f), 1, Skin.Alpha(tick, 0.32f));
+                if (a % 10 == 0) g.Line(Point(a, 1.02f), Point(a, a % 30 == 0 ? 1.09f : 1.05f), 2, tick);
+            }
+            void Sector(int start, int end)
+            {
+                bool all = end - start == 360;
+                for (int a = start; a < end; a += 5)
+                {
+                    g.Tri(center, Point(a), Point(a + 5), Skin.Alpha(ink, all ? 0.09f : 0.19f));
+                    g.Line(Point(a), Point(a + 5), 3, ink);
+                }
+                if (all) return;
+                g.Line(center, Point(start), 2, ink);
+                g.Line(center, Point(end), 2, ink);
+            }
+            var gun = ability?.Weapon;
+            if (ability?.Kind == OpenKind.Launch)
+            {
+                for (int i = 0; i < ability.Amount; i++)
+                {
+                    var p = Point(i % 2 == 0 ? -52 : 52, 0.9f - (i / 2) * 0.22f);
+                    g.Dashed(p - new Vector2(106, 0), p, 2, ink);
+                    g.Tri(p + new Vector2(14, 0), p + new Vector2(-6, -8), p + new Vector2(-6, 8), ink);
+                }
+            }
+            else if (gun == null || gun.Missile)
+            {
+                Sector(0, 360);
+                if (ability == null) // The Cantor links nearby organisms.
+                    foreach (int a in new[] { 55, 125, 235, 305 })
+                    {
+                        var p = Point(a, 0.83f);
+                        g.Line(center, p, 2, ink);
+                        g.Rect(p.x - 5, p.y - 5, 10, 10, ink);
+                    }
+            }
+            else
+            {
+                if (gun.Fore) Sector(-30, 30);
+                if (gun.Sides) { Sector(30, 150); Sector(210, 330); }
+                if (gun.Aft) Sector(150, 210);
+            }
+        }
+
+        // Change only the selection markers. Highlighting an accolade never deals new ships or writes the run's save;
+        // the profile is written once, to remember which accolades have had their first showing.
+        void ShowAccolades(RectTransform d, RunContent c, Profile profile, string selected, System.Action<string> pick)
+        {
+            int points = profile.Renown(c.Faction.Id), rank = Accolades.Rank(points);
+            int supplies = c.Config.StartScrap;
+            string currency = c.Faction.ScrapName;
+            var tone = Ui.ToneOf(c.Faction.Id);
+            var fresh = Accolades.Fresh(c, profile);
+            if (fresh.Count > 0)
+            {
+                foreach (var relic in fresh) newAccolades.Add(relic.Id);
+                Accolades.MarkSeen(profile, fresh);
+                Game.SaveProfile();
+            }
+
+            // the same badge and bar the last run's results ended on
+            var service = Ui.Fill(d, "Faction service", 700, 22, 556, 68, Color.clear);
+            service.raycastTarget = true;
+            Tip.On(service, "Renown", "Earn 1 renown per sector reached and 1 more for victory. Each new rank opens another accolade.");
+            var badge = ShapeGraphic.Create(service.transform, "Commission");
+            Ui.Place(badge.rectTransform, 0, 0, 64, 68);
+            RankBadge.Draw(badge, rank, 0.6f, new Vector2(0, -4));
+            Ui.Heading(service.transform, $"Rank {rank}", 16, 72, 4, 180, 36, TextAlignmentOptions.Left, Skin.BrassLight);
+            Ui.Label(service.transform, RankBadge.Progress(points), Skin.Body, 16, Skin.Text, 252, 10, 300, 28, TextAlignmentOptions.Right);
+            RankBadge.Bar(service.transform, 72, 46, 484, 12, points, points);
+            Ui.Stamp(d, "Accolades", 16, 46, 96, 194, 32, TextAlignmentOptions.Left, Skin.BrassLight);
+            Ui.Label(d, $"Keep your supplies or spend {Accolades.Cost} {currency} on one starting relic.",
+                Skin.Body, 16, Skin.Text, 224, 96, 896, 32, TextAlignmentOptions.Left);
+            var balance = Ui.Label(d, "", Skin.Body, 16, Skin.BrassLight, 1120, 96, 334, 32, TextAlignmentOptions.Right);
+
+            var marks = new GameObject[Accolades.MaxRank];
+            var tags = new GameObject[Accolades.MaxRank];
+            int equipped = -1;
+            EquipmentMotion latch = null;
+            void Equip(int slot, string id)
+            {
+                if (slot == equipped)
+                {
+                    Sfx.Play("sfx_click");
+                    return;
+                }
+                // a relic locks into its mount; going back to standard issue puts it away in the hold
+                Sfx.Play(slot == 0 ? "sfx_ui_stow" : "sfx_ui_fit", vary: 0.02f);
+                if (latch != null) Destroy(latch.gameObject);
+                latch = EquipmentMotion.Mount((RectTransform)marks[slot].transform.parent, slot == 0);
+                newAccolades.Remove(id);
+                if (tags[slot] != null) Destroy(tags[slot]);
+                Select(slot, id);
+            }
+            void Select(int slot, string id)
+            {
+                equipped = slot;
+                for (int i = 0; i < marks.Length; i++) marks[i]?.SetActive(i == slot);
+                balance.text = $"Launch with {supplies - (slot == 0 ? 0 : Accolades.Cost)} {currency}";
+                pick(id);
+            }
+
+            int initial = 0;
+            for (int i = 0; i < marks.Length; i++)
+            {
+                int slot = i;
+                var relic = Accolades.AtRank(c, i + 1);
+                if (i != 0 && relic == null) continue;
+                string id = relic?.Id ?? "";
+                bool ready = i == 0 || (rank >= i + 1 && supplies >= Accolades.Cost);
+                if (ready && selected == id) initial = i;
+                const float width = 342;
+                var b = Ui.Btn(d, "", 44 + i * 356, 136, width, 96, () => Equip(slot, id), sound: ButtonSound.Outcome);
+                b.name = "Accolade " + (relic?.Id ?? "standard");
+                b.interactable = ready;
+                var t = b.transform;
+                if (rank < i + 1) RankBadge.Sealed(t, i + 1, tone);
+                else
+                {
+                    var icon = Ui.Art(t, relic?.Icon ?? "res_" + currency.ToLowerInvariant(), 14, 24);
+                    if (icon.enabled)
+                    {
+                        var size = icon.rectTransform.rect.size;
+                        Ui.Place(icon.rectTransform, Mathf.Round(38 - size.x / 2), Mathf.Round(48 - size.y / 2), size.x, size.y);
+                        icon.color = ready ? Color.white : Skin.Dim;
+                    }
+                }
+                string status = ready ? (i == 0 ? "No relic" : $"Rank {i + 1}") : $"Rank {i + 1}   /   {Accolades.Required(i + 1)} renown";
+                Ui.Label(t, status, Skin.Body, 16, Skin.Dim, 70, 10, 260, 22, TextAlignmentOptions.Left);
+                var name = Ui.Heading(t, relic?.Name ?? "Standard issue", 16, 70, 32, 260, 30, TextAlignmentOptions.Left, ready ? Skin.BrassLight : Skin.Dim);
+                Ui.FitHeading(name, 260);
+                Ui.Label(t, relic?.AccoladeHint ?? $"Keep all {supplies} {currency}", Skin.Body, 16, ready ? Skin.Text : Skin.Dim,
+                    70, 62, 262, 24, TextAlignmentOptions.Left);
+                if (relic != null) Tip.Relic(b.targetGraphic, relic);
+                if (newAccolades.Contains(id))
+                {
+                    var tag = Ui.Fill(t, "New", 256, 10, 72, 22, Skin.BrassLight);
+                    Ui.Stamp(tag.transform, "New", 12, 0, 0, 72, 22, TextAlignmentOptions.Center, Skin.Ink);
+                    tags[i] = tag.gameObject;
+                }
+                int order = fresh.FindIndex(r => r.Id == id);
+                if (order >= 0) Shimmer.Play((RectTransform)t, 0.25f + 0.16f * order);
+                var mark = Ui.Box(t, "Equipped", 0, 0, width, 96);
+                marks[i] = mark.gameObject;
+                Ui.Fill(mark, "Tint", 8, 8, width - 16, 80, Skin.Alpha(tone, 0.08f));
+                Ui.Fill(mark, "Rail", 4, 8, 4, 80, tone);
+                Ui.Fill(mark, "Rule", 8, 90, width - 16, 2, tone);
+                Ui.Fill(mark, "Tag", 220, 10, 108, 22, tone);
+                Ui.Stamp(mark, "Selected", 12, 220, 10, 108, 22, TextAlignmentOptions.Center, Skin.Ink);
+            }
+            Select(initial, initial == 0 ? "" : selected);
+        }
+
+        void ShowStarterPicker(long seedValue, string faction, int reroll, string accolade = "")
         {
             var content = ContentLoader.Load(faction);
             var profile = Game.Profile;
@@ -226,50 +447,70 @@ namespace Silence.Meta
             shade.raycastTarget = true;
             const float w = 1500, h = 960;
             var d = Ui.Plate(shade.transform, "Starters", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
-            Ui.PopHeader(d, $"{content.Faction.Name} - seed {seedValue}", "Choose your flagship", closable: true);
+            Ui.PopHeader(d, $"{content.Faction.Name} - seed {seedValue}", "Choose a flagship to launch", closable: true);
             Ui.PopClose(d, "Back", () => Destroy(shade.gameObject));
+            ShowAccolades(d, content, profile, accolade, id => accolade = id);
+            const float shipsY = 248;
             var dealt = Unlocks.Deal(content, profile, seedValue, reroll);
             float bw = 452, gap = 18, x0 = (w - (dealt.Count * bw + (dealt.Count - 1) * gap)) / 2f;
             for (int i = 0; i < dealt.Count; i++)
             {
                 var hull = dealt[i];
                 string id = hull.Id;
-                var b = Ui.Btn(d, "", x0 + i * (bw + gap), 116, bw, 640, () =>
+                EngineArt engines = null;
+                string art = FieldBattle.HullArt(hull);
+                var burn = faction == ContentLoader.Concord ? Skin.Hex("fbca61") : faction == ContentLoader.Chorus ? Skin.Hex("35d6c0") : Skin.Hex("1ee9ff");
+                var b = Ui.Btn(d, "", x0 + i * (bw + gap), shipsY, bw, 640, () =>
                 {
-                    Game.AbandonRun();
-                    Game.NewRun(seedValue, faction, id);
-                });
+                    if (starting) return;
+                    starting = true;
+                    // Until this choice the previous save is still available, even after Back.
+                    FleetLaunch.Play(shade.rectTransform, d, engines, burn, () => Game.NewRun(seedValue, faction, id, accolade));
+                }, sound: ButtonSound.Choice);
                 var spec = Silence.Core.Battle.UnitLibrary.Get(hull.Unit);
                 var well = Ui.Well(b.transform, "Ship", 20, 20, bw - 40, 290);
                 well.raycastTarget = false;
-                var sprite = ArtLibrary.Instance.Sprite("iso_" + FieldBattle.HullArt(hull) + "_east");
+                var fit = hull.Fit.Where(Fleet.IsItem).ToList();
+                if (fit.Count == 0)
+                    fit = content.Config.StarterModules.SelectMany(m => content.Module(m).Cards).Where(Fleet.IsItem).Distinct().ToList();
+                StarterGuide(well.rectTransform, b.transform, content, hull, fit);
+                var sprite = ArtLibrary.Instance.Sprite("iso_" + art + "_east");
                 if (sprite != null)
                 {
                     float k = sprite.rect.width * 2f <= bw - 60 && sprite.rect.height * 2f <= 280 ? 2f : 1f;
                     float sw = sprite.rect.width * k, sh = sprite.rect.height * k;
-                    Ui.Img(well.transform, "Art", sprite, Mathf.Round((bw - 40 - sw) / 2f), Mathf.Round((290 - sh) / 2f), sw, sh).raycastTarget = false;
+                    engines = EngineArt.Create(well.transform, sprite, art, Mathf.Round((bw - 40 - sw) / 2f), Mathf.Round((290 - sh) / 2f), k, burn);
+                    // the engines light once the pointer settles on the card, on the same count as its tick
+                    ChoiceAudio.OnDwell(b, engines.Ignite);
+                    // a launch stops the card answering, which also reads as the pointer leaving it
+                    b.gameObject.AddComponent<PointerRelay>().Exit = () => { if (!starting) engines.Quench(); };
                 }
-                Ui.Heading(b.transform, string.IsNullOrEmpty(hull.ShipName) ? hull.Name : hull.ShipName, 24, 22, 324, bw - 44, 30).raycastTarget = false;
+                string name = string.IsNullOrEmpty(hull.ShipName) ? hull.Name : hull.ShipName;
+                var shipName = Ui.Label(b.transform, name, Skin.Logo, 32, Ui.ToneOf(faction), 22, 312, bw - 44, 44, TextAlignmentOptions.Left);
+                if (shipName.preferredWidth > bw - 44)
+                {
+                    shipName.font = Skin.ForScreen(Skin.Body);
+                    shipName.fontSize = 32;
+                }
                 Ui.Stamp(b.transform, $"{hull.Class} - {hull.Name}", 12, 24, 358, bw - 48, 14, TextAlignmentOptions.Left, Skin.Brass).raycastTarget = false;
                 Ui.Stamp(b.transform, $"Hull {spec.Hull}   Speed {(hull.Speed > 0 ? hull.Speed : spec.MaxSpeed * 2)}   Hardpoints {string.Join(" ", hull.Hardpoints)}" + (hull.Alone ? "   Starts alone" : ""), 12, 24, 380, bw - 48, 14, TextAlignmentOptions.Left, Skin.Dim).raycastTarget = false;
-                Ui.Body(b.transform, hull.Text, 16, 24, 406, bw - 48, 90, TextAlignmentOptions.TopLeft, Skin.Text).raycastTarget = false;
-                var arms = hull.Fit.Where(Fleet.IsItem).Select(c => FieldBattle.Version(Silence.Core.Battle.PaperCards.Get(c)).Name).ToList();
-                if (arms.Count == 0) arms = content.Config.StarterModules.SelectMany(m => content.Module(m).Cards).Where(Fleet.IsItem).Distinct().Select(c => FieldBattle.Version(Silence.Core.Battle.PaperCards.Get(c)).Name).ToList();
-                Ui.Stamp(b.transform, "Fitted", 12, 24, 506, 100, 14, TextAlignmentOptions.Left, Skin.BrassDark).raycastTarget = false;
-                Ui.Body(b.transform, string.Join(", ", arms), 16, 24, 526, bw - 48, 90, TextAlignmentOptions.TopLeft, Skin.Dim).raycastTarget = false;
+                Ui.Body(b.transform, hull.Text, 16, 24, 406, bw - 48, 62, TextAlignmentOptions.TopLeft, Skin.Text).raycastTarget = false;
+                var arms = fit.Select(c => FieldBattle.Version(Silence.Core.Battle.PaperCards.Get(c)).Name);
+                Ui.Stamp(b.transform, "Fitted", 12, 24, 480, 100, 14, TextAlignmentOptions.Left, Skin.BrassLight).raycastTarget = false;
+                Ui.Body(b.transform, string.Join(", ", arms), 16, 24, 500, bw - 48, 54, TextAlignmentOptions.TopLeft, Skin.Dim).raycastTarget = false;
             }
-            float end = 116 + 640;
+            float end = shipsY + 640;
             var locked = Unlocks.Starters(content).Where(x => !Unlocks.IsOpen(x, profile)).ToList();
             if (locked.Count > 0)
             {
-                Ui.Stamp(d, $"Locked - {locked.Count}", 12, 40, end + 20, 300, 14, TextAlignmentOptions.Left, Skin.Faint);
-                var lockedText = Ui.Body(d, string.Join("   /   ", locked.Select(x => $"{x.Name}: {x.Unlock}")), 16, 40, end + 42, w - 80, 60, TextAlignmentOptions.TopLeft, Skin.Dim);
-                end += 42 + Ui.TextHeight(lockedText);
+                Ui.Stamp(d, $"Locked flagships - {locked.Count}", 12, 48, end + 20, 500, 18, TextAlignmentOptions.Left, Skin.Brass);
+                Ui.Body(d, string.Join("   /   ", locked.Select(x => $"{x.Name}: {x.Unlock}")), 16, 48, end + 44,
+                    w - Ui.PopBtnW - 120, 66, TextAlignmentOptions.TopLeft, Skin.Dim);
             }
             var again = Ui.PopFooterPlain(d, end, (reroll == 0 ? "Deal again" : "Dealt again", () =>
             {
                 Destroy(shade.gameObject);
-                ShowStarterPicker(seedValue, faction, reroll + 1, under);
+                ShowStarterPicker(seedValue, faction, reroll + 1, accolade);
             }))[0];
             again.interactable = reroll == 0 && Unlocks.Starters(content).Count(x => Unlocks.IsOpen(x, profile)) > dealt.Count;
         }

@@ -18,15 +18,15 @@ namespace Silence.View
     {
         public const float RefW = 1920f, RefH = 1080f;
 
-        /// <summary>
-        /// How many screen pixels one art pixel covers: the largest whole number that still fits the
-        /// 1920x1080 layout on screen (1 up to 1440p, 2 at 4K). Never a fraction, so pixel art stays crisp.
-        /// </summary>
-        public static int PixelScale => Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(Screen.width / RefW, Screen.height / RefH)));
+        // A centred 1920x1080 canvas can only use integer scaling when at least 1x fits.
+        // Keep projection and pointer maths finite while a window is minimised.
+        static float ScreenFit => Mathf.Min(Mathf.Max(1, Screen.width) / RefW, Mathf.Max(1, Screen.height) / RefH);
+        public static bool Compact => ScreenFit < 1f;
+        public static int PixelScale => Mathf.Max(1, Mathf.FloorToInt(ScreenFit));
 
         /// <summary>
         /// Fill screen (Kade chose it, 2026-12-05): draw the layout at the exact fit for the screen (1.33x at 1440p) so
-        /// nothing is small, at the cost of slightly uneven pixels. Off (Settings, "Pixel-perfect"): whole numbers only.
+        /// nothing is small, at the cost of slightly uneven pixels. Off (Settings, "Pixel-perfect"): whole multiples when possible.
         /// Remembered between sessions; on by default.
         /// </summary>
         public static bool FitScale
@@ -46,15 +46,14 @@ namespace Silence.View
         const string FitScaleKey = "ui_fit_scale";
         static int fitScale = -1;
 
-        /// <summary>Screen pixels per layout pixel: <see cref="PixelScale"/>, or the exact fit when <see cref="FitScale"/> is on.</summary>
-        public static float Scale => FitScale ? Mathf.Max(1f, Mathf.Min(Screen.width / RefW, Screen.height / RefH)) : PixelScale;
+        public static float Scale => FitScale || Compact ? ScreenFit : PixelScale;
 
         /// <summary>Layout pixels of screen beyond each side (x) and beyond the top and bottom (y) of the centred 1920x1080 layout.</summary>
         public static float ExtraX => Mathf.Max(0f, Mathf.Floor((Screen.width / Scale - RefW) / 2f));
         public static float ExtraY => Mathf.Max(0f, Mathf.Floor((Screen.height / Scale - RefH) / 2f));
 
         /// <summary>Orthographic size that draws world sprites (32 PPU) at exactly <see cref="Scale"/>.</summary>
-        public static float WorldHalfHeight => Screen.height / (2f * 32f * Scale);
+        public static float WorldHalfHeight => Mathf.Max(1, Screen.height) / (2f * 32f * Scale);
 
         public static Canvas Canvas(string name, int order = 0)
         {
@@ -152,6 +151,15 @@ namespace Silence.View
         public static void SetTone(string faction) => Tone = ToneOf(faction);
 
         /// <summary>
+        /// Whose metal the drawn kit is cut from, whose ornament its windows carry and whose controls it sounds like:
+        /// "asc", "con", "cho", or "" for the plain kit. The sector map sets it; the menu and the battle stay plain.
+        /// </summary>
+        public static string Look { get; private set; } = "";
+
+        /// <summary>Set the look for a faction ("" for the plain kit). It holds for what is built from here on.</summary>
+        public static void SetLook(string faction) => Look = string.IsNullOrEmpty(faction) ? "" : faction.Substring(0, 3);
+
+        /// <summary>
         /// Plates, trays and keys are the drawn kit (riveted gunmetal, a lit strip in the faction colour) instead of
         /// glass with a line round it. Off, or with the art missing, everything is glass as before.
         /// </summary>
@@ -190,7 +198,7 @@ namespace Silence.View
             for (; t != null; t = t.parent)
             {
                 var img = t.GetComponent<Image>();
-                if (img != null && img.sprite == Skin.DrawnWindow) return true;
+                if (img != null && Skin.IsKit(img.sprite, "window")) return true;
             }
             return false;
         }
@@ -433,9 +441,22 @@ namespace Silence.View
             => Label(parent, text, Skin.Mono, size, color ?? Skin.Text, x, y, w, h, align, 0.45f);
 
         /// <summary>Chamfered steel button with a brass label; brass with dark text when highlighted.</summary>
-        public static Button Btn(Transform parent, string label, float x, float y, float w, float h, Action onClick, float fontSize = 26f)
+        public static Button Btn(Transform parent, string label, float x, float y, float w, float h, Action onClick, float fontSize = 26f,
+            ButtonSound sound = ButtonSound.Click)
         {
-            if (GlassMode) return GlassBtn(parent, label, x, y, w, h, onClick, fontSize);
+            var btn = GlassMode ? GlassBtn(parent, label, x, y, w, h, fontSize) : SteelBtn(parent, label, x, y, w, h, fontSize);
+            if (onClick == null) return btn;
+            if (sound != ButtonSound.Click) ChoiceAudio.Watch(btn);
+            btn.onClick.AddListener(() =>
+            {
+                if (sound != ButtonSound.Outcome) Sfx.Play("sfx_click");
+                onClick();
+            });
+            return btn;
+        }
+
+        static Button SteelBtn(Transform parent, string label, float x, float y, float w, float h, float fontSize)
+        {
             var img = Img(parent, "Button " + label, Skin.Button, x, y, w, h, Color.white, true);
             img.raycastTarget = true;
             var btn = img.gameObject.AddComponent<Button>();
@@ -454,12 +475,6 @@ namespace Silence.View
             Stretch(t.rectTransform);
             FitButtonLabel(t, w, h);
             img.gameObject.AddComponent<ButtonLabelTint>().Init(btn, t);
-            if (onClick != null)
-                btn.onClick.AddListener(() =>
-                {
-                    Sfx.Play("sfx_click");
-                    onClick();
-                });
             return btn;
         }
 
@@ -516,7 +531,10 @@ namespace Silence.View
             if (plate == null) return;
             if (IsKit(plate))
             {
-                // a document is the same window in brass
+                // a fleet's own frame keeps its metal: only the light on it changes, and the Chorus writes nothing down
+                if (Look == "asc" || Look == "con") Strip(plate, Lit(Skin.Brass));
+                if (Look != "") return;
+                // on the plain kit a document is the same window in brass
                 plate.color = new Color(1f, 0.72f, 0.4f, 1f);
                 Strip(plate, Lit(Skin.Brass));
                 return;
@@ -582,7 +600,7 @@ namespace Silence.View
         }
 
         /// <summary>A button in the dark look: a riveted key with a lit strip (a chip when short), or without the drawn kit glass with a lit edge. Its label is in the faction colour.</summary>
-        static Button GlassBtn(Transform parent, string label, float x, float y, float w, float h, Action onClick, float fontSize)
+        static Button GlassBtn(Transform parent, string label, float x, float y, float w, float h, float fontSize)
         {
             bool kit = KitOn;
             Image img;
@@ -609,17 +627,12 @@ namespace Silence.View
             Stretch(t.rectTransform);
             FitButtonLabel(t, w, h);
             img.gameObject.AddComponent<GlassLabelDim>().Init(btn, t);
-            if (onClick != null)
-                btn.onClick.AddListener(() =>
-                {
-                    Sfx.Play("sfx_click");
-                    onClick();
-                });
+            if (kit) KeyFeel.On(btn);
             return btn;
         }
 
         /// <summary>How far in from a drawn key's edge its frame ends and its face begins (x from the sides, y from top and bottom).</summary>
-        public static Vector2 FaceInset(Image key) => key != null && key.sprite == Skin.DrawnChip ? new Vector2(7, 7) : new Vector2(10, 10);
+        public static Vector2 FaceInset(Image key) => key != null && Skin.IsKit(key.sprite, "chip") ? new Vector2(7, 7) : new Vector2(10, 10);
 
         /// <summary>
         /// The one main action on a screen: its face filled in the frame colour with dark text. Every other button
@@ -629,7 +642,7 @@ namespace Silence.View
         {
             if (b == null || !GlassMode) return b;
             var pane = b.targetGraphic as Image;
-            if (IsKit(pane) && (pane.sprite == Skin.DrawnKey || pane.sprite == Skin.DrawnChip))
+            if (IsKit(pane) && (Skin.IsKit(pane.sprite, "key") || Skin.IsKit(pane.sprite, "chip")))
             {
                 // the main key: its face lit in the faction colour inside the same metal frame (once, however often asked)
                 if (pane.transform.Find("Face") == null)
@@ -829,6 +842,13 @@ namespace Silence.View
             h = Screen.height;
             fit = Ui.FitScale;
             float k = Ui.Scale;
+            // Existing labels also need their smooth bitmap twin when a live resize crosses 1x.
+            if (Skin.Fractional(scaler.scaleFactor) != Skin.Fractional(k))
+                foreach (var label in GetComponentsInChildren<TextMeshProUGUI>(true))
+                {
+                    var font = Skin.ForScreen(label.font);
+                    if (font != null && font != label.font) label.font = font;
+                }
             scaler.scaleFactor = k;
             var cam = Camera.main;
             if (cam != null && cam.orthographic) cam.orthographicSize = Ui.WorldHalfHeight;
@@ -959,8 +979,8 @@ namespace Silence.View
         };
 
         /// <summary>
-        /// The mix: how loud each clip sits against the others. Unity normalizes every clip on import, so the balance
-        /// lives here. A kill is the loudest thing in a fight; engines and the interface sit well under the guns.
+        /// The mix: how loud each clip sits against the others. The mono UI one-shots retain their own
+        /// relative levels on import (a hover peaks 12 dB below a fit) and use the default gain. A kill is the loudest thing in a fight; engines and the interface sit well under the guns.
         /// </summary>
         static readonly System.Collections.Generic.Dictionary<string, float> Mix = new System.Collections.Generic.Dictionary<string, float>
         {
@@ -969,7 +989,17 @@ namespace Silence.View
             ["sfx_battery"] = 0.55f, ["sfx_ion"] = 0.55f, ["sfx_overheat"] = 0.55f, ["sfx_pop"] = 0.55f,
             ["sfx_shield"] = 0.5f, ["sfx_fire"] = 0.5f, ["sfx_missile"] = 0.45f, ["sfx_armor"] = 0.45f,
             ["sfx_engine"] = 0.28f, ["sfx_click"] = 0.5f, ["sfx_type"] = 0.3f, ["sfx_card"] = 0.6f,
+            // each fleet's own controls: a press sits where the plain click does, a hover well under it
+            ["sfx_click_asc"] = 0.5f, ["sfx_click_con"] = 0.4f, ["sfx_click_cho"] = 0.4f,
+            ["sfx_ui_hover_a_asc"] = 0.10f, ["sfx_ui_hover_b_asc"] = 0.10f, ["sfx_ui_hover_a_con"] = 0.13f, ["sfx_ui_hover_b_con"] = 0.13f,
+            ["sfx_ui_hover_a_cho"] = 0.09f, ["sfx_ui_hover_b_cho"] = 0.09f,
+            ["sfx_seal"] = 0.75f, ["sfx_seal_break"] = 0.6f, ["sfx_vote_tick"] = 0.22f, ["sfx_vote_carried"] = 0.55f, ["sfx_cho_grow"] = 0.22f,
+            ["sfx_yard_work"] = 0.30f, ["sfx_yard_work_cho"] = 0.30f, ["sfx_yard_dock"] = 0.55f, ["sfx_yard_dock_cho"] = 0.45f,
+            ["sfx_yard_stamp"] = 0.60f, ["sfx_yard_stamp_cho"] = 0.45f,
         };
+
+        /// <summary>The sounds a fleet can have its own of (sfx_click_asc, sfx_yard_dock_cho): the controls and the shipyard.</summary>
+        static bool IsControl(string clip) => clip.StartsWith("sfx_yard_", StringComparison.Ordinal) || clip == "sfx_click" || clip == "sfx_ui_hover_a" || clip == "sfx_ui_hover_b";
 
         static AudioSource[] voices;
         static readonly System.Collections.Generic.Dictionary<string, float> lastPlayed = new System.Collections.Generic.Dictionary<string, float>();
@@ -981,6 +1011,7 @@ namespace Silence.View
         /// </summary>
         public static void Play(string clip, float volume = 1f, float pan = 0f, float vary = 0.05f)
         {
+            if (Ui.Look != "" && IsControl(clip) && ArtLibrary.Instance.Clip(clip + "_" + Ui.Look) != null) clip += "_" + Ui.Look;
             var c = ArtLibrary.Instance.Clip(clip);
             if (c == null) return;
             if (voices == null || voices[0] == null)

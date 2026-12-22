@@ -26,6 +26,7 @@ namespace Silence.Meta
         int bayFacing = 1;
         /// <summary>The hardpoint just fitted: it flashes and the ship rocks once when the screen is built again.</summary>
         int fittedShip = -1, fittedSocket = -1;
+        int stowedItem = -1;
         /// <summary>Show the old list of rows instead of the hangar.</summary>
         bool fleetList;
         /// <summary>One side of the ship carries more cards than fit in a row: the ship draws at 2x to leave room for two.</summary>
@@ -60,8 +61,12 @@ namespace Silence.Meta
         Image bayShip;
         ShapeGraphic bayFloor;
         TextMeshProUGUI bayHint;
+        RectTransform comparison;
+        ItemState comparing;
+        int comparedSocket;
         BayTarget bayHover;
         Image dragGhost;
+        Image looseSelection;
         float turnDrag;
 
         void ShowFleet()
@@ -72,7 +77,11 @@ namespace Silence.Meta
             bayTargets.Clear();
             bayCrowded = false;
             bayHover = null;
+            comparison = null;
+            comparing = null;
+            comparedSocket = -2;
             dragGhost = null;
+            looseSelection = null;
             bay = d.gameObject.AddComponent<FleetBay>();
             bay.Draw = DrawBayFloor;
             bay.Escape = FleetEscape;
@@ -116,6 +125,14 @@ namespace Silence.Meta
             {
                 Ui.Bar(d, "Hull", BayR - 300, 116, 220, 18, ship.MaxHull > 0 ? (float)ship.Hull / ship.MaxHull : 0f, Skin.Good);
                 Ui.Number(d, $"{ship.Hull}/{ship.MaxHull}", 12, BayR - 70, 118, 80, 16, TextAlignmentOptions.Left, Skin.Good);
+                // its rank under the hull, the crew perks it has earned beside them
+                string rank = $"Veteran {Veterancy.Numeral(Veterancy.Rank(content, ship))}";
+                Tip.On(Ui.Label(d, rank.ToUpperInvariant(), Skin.Stencil, 12, Skin.Hex(Gloss.Command), BayR - 300, 144, 220, 18, TextAlignmentOptions.Left), rank, () => VeteranText(ship)); // a plain label: a Stamp would show the glossary's Veteran
+                for (int i = 0; i < ship.Perks.Count; i++)
+                {
+                    var perk = Veterancy.Perk(ship.Perks[i]);
+                    Tip.On(Ui.Art(d, "perk_" + perk.Id, BayR - 300 - 56 * (ship.Perks.Count - i), 114), perk.Name, perk.Text);
+                }
             }
             else Ui.Stamp(d, "Lost", 12, BayR - 120, 118, 100, 16, TextAlignmentOptions.Right, Skin.Bad);
 
@@ -129,16 +146,25 @@ namespace Silence.Meta
             if (fittedShip == fleetShip && fittedSocket >= 0)
             {
                 var hit = bayTargets.FirstOrDefault(b => b.Kind == 0 && b.Ship == fittedShip && b.Socket == fittedSocket);
-                if (hit != null) bay.Flash(hit.Flash);
-                bay.Kick();
+                if (hit != null)
+                {
+                    EquipmentMotion.Mount(hit.Rt, false);
+                    if (!SettingsPanel.ReduceMotion && SettingsPanel.Flash) bay.Flash(hit.Flash);
+                    if (!SettingsPanel.ReduceMotion && SettingsPanel.Shake) bay.Kick();
+                }
             }
-            fittedShip = fittedSocket = -1;
+            fittedShip = fittedSocket = stowedItem = -1;
         }
 
         string BayHintText(ItemState picked)
         {
             if (picked == null) return "Drag a weapon onto a lit hardpoint to fit it, or onto the hold to take it off. Drag the ship to turn it.";
             var a = Fleet.Ability(picked);
+            if (Fleet.Where(run, picked.Id).ship < 0)
+            {
+                if (Fleet.Places(run, content, picked.Card).Count == 0) return $"{a.Name} is in the hold. No living ship has a compatible slot.";
+                return $"{a.Name} selected. Hover a lit slot to compare. Click it or drag onto it to fit. The old item returns to the hold.";
+            }
             bool system = Fleet.SizeOf(picked.Card) == Fleet.System;
             return $"Fitting {a.Name}, a {Fleet.SizeName(Fleet.SizeOf(picked.Card)).ToLowerInvariant()} {(system ? "system" : "weapon")}: drop it on a lit hardpoint" + (Fitted(picked.Id).ship >= 0 ? ", or on the hold to take it off." : ".");
         }
@@ -231,11 +257,12 @@ namespace Silence.Meta
             well.raycastTarget = true;
             var t = well.transform;
             SizeChip(t, b.Size, 8, 18);
+            Image source = null;
             if (item != null)
             {
                 var a = b.Ability;
                 var icon = Ui.Art(t, Skin.CardArt(a.Art), 46, 0);
-                if (!icon.enabled) Ui.Fill(t, "Icon", 46, 0, 64, 64, Skin.Steel);
+                source = icon.enabled ? icon : Ui.Fill(t, "Icon", 46, 0, 64, 64, Skin.Steel);
                 // the box must be as tall as the glyphs, or Ellipsis hides the whole name
                 var name = Ui.Label(t, a.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 116, 12, CardW - 124, 18);
                 name.textWrappingMode = TextWrappingModes.NoWrap;
@@ -262,8 +289,10 @@ namespace Silence.Meta
             if (!alive) return well.rectTransform;
 
             var h = well.gameObject.AddComponent<FleetHandle>();
-            h.Enter = () => { bayHover = b; bay.Dirty = true; };
-            h.Exit = () => { if (bayHover == b) { bayHover = null; bay.Dirty = true; } };
+            if (fleetPick < 0 ? item != null : CanDrop(b, Fleet.Item(run, fleetPick)))
+                ChoiceAudio.Watch(h);
+            h.Enter = () => { bayHover = b; CompareSlot(b); bay.Dirty = true; };
+            h.Exit = () => { if (bayHover == b) { bayHover = null; CompareSlot(null); bay.Dirty = true; } };
             h.Click = () =>
             {
                 if (fleetPick >= 0)
@@ -271,9 +300,9 @@ namespace Silence.Meta
                     if (fleetPick == b.Item) { fleetPick = -1; ShowFleet(); return; }
                     FitItem(fleetPick, b.Ship, b.Socket);
                 }
-                else if (b.Item >= 0) { Sfx.Play("sfx_click"); fleetPick = b.Item; ShowFleet(); }
+                else if (b.Item >= 0) { Sfx.Play("sfx_ui_lift"); fleetPick = b.Item; ShowFleet(); }
             };
-            if (item != null) Draggable(h, item);
+            if (item != null) Draggable(h, item, source.rectTransform);
             return well.rectTransform;
         }
 
@@ -316,7 +345,7 @@ namespace Silence.Meta
                     float x = Mathf.Round(Mathf.Clamp(c.x - CardW / 2f, BayL, BayR - CardW)), y = Mathf.Round(Mathf.Clamp(c.y - CardH / 2f, RingTop, RingBottom - CardH));
                     var at = new Vector2(x, -y);
                     bay.Targets[members[i].Rt] = at;
-                    if (snap) members[i].Rt.anchoredPosition = at;
+                    if (snap || SettingsPanel.ReduceMotion) members[i].Rt.anchoredPosition = at;
                 }
             }
             bay.Dirty = true;
@@ -351,8 +380,9 @@ namespace Silence.Meta
             foreach (float r in new[] { 120f, 240f, 360f }) FloorRing(g, c, r, 0f, 360f, 2f, ring);
             g.Line(c + Iso(PlaneDir(heading)) * 120f, c + Iso(PlaneDir(heading)) * 360f, 2f, Skin.Alpha(Skin.BrassLight, 0.35f));
 
-            // what the hovered weapon reaches, and where
-            var w = bayHover?.Ability?.Weapon;
+            // While comparing, project the selected weapon onto the prospective hardpoint.
+            var w = comparing != null && (bayHover == null || CanDrop(bayHover, comparing))
+                ? comparisonAbility?.Weapon : bayHover?.Ability?.Weapon;
             if (w != null)
             {
                 float reach = w.Mine ? 90f : w.Missile ? 360f : Mathf.Clamp(w.Range / 16000f, 0.25f, 1f) * 360f;
@@ -414,10 +444,23 @@ namespace Silence.Meta
 
         // ---------------------------------------------------------------- the hold and the orders
 
+        // Reserve room for a comparison even late in a run. The receipt opens the item's own page.
+        const int HoldPageSize = 10;
+        int holdPage;
+
         void BayHold(RectTransform d)
         {
-            var loose = Fleet.Loose(run);
-            Ui.Stamp(d, $"In the hold - {loose.Count}", 12, BayHoldX, 112, BayHoldW, 16, TextAlignmentOptions.Left, Skin.Brass);
+            var all = Fleet.Loose(run);
+            if (stowedItem >= 0) holdPage = all.FindIndex(i => i.Id == stowedItem) / HoldPageSize;
+            int pages = Mathf.Max(1, (all.Count + HoldPageSize - 1) / HoldPageSize);
+            holdPage = Mathf.Clamp(holdPage, 0, pages - 1);
+            var loose = all.Skip(holdPage * HoldPageSize).Take(HoldPageSize).ToList();
+            Ui.Stamp(d, $"In the hold - {all.Count}", 12, BayHoldX, 110, BayHoldW - 192, 18, TextAlignmentOptions.Left, Skin.Brass);
+            if (pages > 1)
+            {
+                Ui.Btn(d, "Prev", BayHoldX + BayHoldW - 202, 92, 94, 38, () => { holdPage--; fleetPick = -1; ShowFleet(); }, 12).interactable = holdPage > 0;
+                Ui.Btn(d, "Next", BayHoldX + BayHoldW - 98, 92, 94, 38, () => { holdPage++; fleetPick = -1; ShowFleet(); }, 12).interactable = holdPage + 1 < pages;
+            }
             int perRow = (int)((BayHoldW - 16) / (Tile + 8));
             int rows = Mathf.Max(1, (loose.Count + perRow - 1) / perRow);
             float h = rows * (Tile + 8) + 16;
@@ -428,6 +471,7 @@ namespace Silence.Meta
             hb.Hot = Frame(pane.transform, BayHoldW, h, Color.white);
             bayTargets.Add(hb);
             var ph = pane.gameObject.AddComponent<FleetHandle>();
+            if (fleetPick >= 0 && Fitted(fleetPick).ship >= 0) ChoiceAudio.Watch(ph);
             ph.Click = () => { if (fleetPick >= 0 && Fitted(fleetPick).ship >= 0) ToHold(fleetPick); };
             if (loose.Count == 0) Ui.Body(pane.transform, "Empty. Salvage no ship has room for waits here.", 16, 14, 14, BayHoldW - 28, 40, TextAlignmentOptions.TopLeft, Skin.Faint);
             for (int i = 0; i < loose.Count; i++)
@@ -437,17 +481,36 @@ namespace Silence.Meta
                 var tile = Ui.Well(pane.transform, "Item " + it.Card, 8 + (i % perRow) * (Tile + 8), 8 + (i / perRow) * (Tile + 8), Tile, Tile);
                 tile.raycastTarget = true;
                 var icon = Ui.Art(tile.transform, Skin.CardArt(a.Art), 10, 4);
-                if (!icon.enabled) Ui.Fill(tile.transform, "Icon", 10, 4, 64, 64, Skin.Steel);
+                if (!icon.enabled) icon = Ui.Fill(tile.transform, "Icon", 10, 4, 64, 64, Skin.Steel);
                 SizeChip(tile.transform, Fleet.SizeOf(it.Card), Tile - 34, Tile - 30);
-                if (it.Id == fleetPick) Frame(tile.transform, Tile, Tile, Skin.BrassLight).enabled = true;
+                if (it.Id == fleetPick)
+                {
+                    looseSelection = Frame(tile.transform, Tile, Tile, Skin.BrassLight);
+                    looseSelection.enabled = true;
+                }
+                if (it.Id == stowedItem) EquipmentMotion.Mount(tile.rectTransform, true);
                 Tip.On(tile, $"{a.Name} - {Fleet.Mark(it)}", $"{a.Text}\n\n{Fleet.SizeName(Fleet.SizeOf(it.Card))} {(Fleet.SizeOf(it.Card) == Fleet.System ? "system" : "weapon")}. Drag it onto a lit hardpoint to fit it.");
                 var th = tile.gameObject.AddComponent<FleetHandle>();
                 var item = it;
-                th.Click = () => { Sfx.Play("sfx_click"); fleetPick = fleetPick == item.Id ? -1 : item.Id; ShowFleet(); };
-                Draggable(th, it);
+                ChoiceAudio.Watch(th);
+                th.Click = () =>
+                {
+                    if (fleetPick == item.Id) fleetPick = -1;
+                    else { Sfx.Play("sfx_ui_lift"); fleetPick = item.Id; }
+                    ShowFleet();
+                };
+                Draggable(th, it, icon.rectTransform);
             }
 
             float y = 134 + h + 24;
+            if (fleetPick >= 0 && loose.Any(i => i.Id == fleetPick))
+            {
+                comparing = Fleet.Item(run, fleetPick);
+                comparisonAbility = Fleet.Ability(comparing);
+                comparison = Ui.Box(d, "Comparison", BayHoldX, y, BayHoldW, BerthY - y - 12);
+                CompareSlot(null);
+                return;
+            }
             var orders = run.Deck.Select(c => c.Card).Distinct().Select(PaperCards.Get).Where(x => !x.IsJunk).Select(FieldBattle.Order).Where(o => o != null).ToList();
             var os = Ui.Stamp(d, $"Fleet orders - {orders.Count}", 12, BayHoldX, y, BayHoldW, 16, TextAlignmentOptions.Left, Skin.Brass);
             Tip.On(os, "Fleet orders", "Every order is ready each turn, paid with command, and rests after use. Concentrate Fire, Hold the Line, Rally and Emergency Burn are always there.");
@@ -480,6 +543,52 @@ namespace Silence.Meta
                 if (y + 20 + th > BerthY - 34) { Destroy(name.gameObject); Destroy(text.gameObject); break; }
                 y += 20 + th + 12;
             }
+        }
+
+        OpenCard comparisonAbility;
+
+        // A preview never calls Mount. Only the existing click and drag handlers can change a socket.
+        void CompareSlot(BayTarget hover)
+        {
+            if (comparison == null || comparing == null) return;
+            var slot = hover != null && hover.Kind == 0 && CanDrop(hover, comparing) ? hover :
+                bayTargets.FirstOrDefault(b => b.Kind == 0 && CanDrop(b, comparing));
+            int k = slot?.Socket ?? -1;
+            if (comparedSocket == k) return;
+            comparedSocket = k;
+            Ui.Clear(comparison);
+            float y = 0;
+            void Line(string text, Color tone, bool title = false)
+            {
+                var t = title ? Ui.Heading(comparison, text, 16, 0, y, BayHoldW, 40, TextAlignmentOptions.TopLeft, tone)
+                    : Ui.Label(comparison, text, Skin.Body, 16, tone, 0, y, BayHoldW, 40, TextAlignmentOptions.TopLeft);
+                float h = Mathf.Ceil(t.GetPreferredValues(t.text, BayHoldW, 0).y);
+                t.rectTransform.sizeDelta = new Vector2(BayHoldW, h);
+                y += h + 10;
+            }
+
+            var a = comparisonAbility;
+            Line($"In hold / {Fleet.SizeName(Fleet.SizeOf(comparing.Card))} slot", Skin.BrassLight);
+            Line($"{a.Name} {Fleet.Mark(comparing)}", Skin.BrassLight, true);
+            Line(EquipmentRules(a), Skin.Text);
+            Ui.Fill(comparison, "Rule", 0, y + 2, BayHoldW, 2, Skin.Alpha(Skin.Cyan, 0.45f));
+            y += 18;
+            if (slot == null)
+            {
+                Line("No compatible slot on this ship. The item stays in the hold.", Skin.Dim);
+                return;
+            }
+            Line($"{run.Ships[slot.Ship].Name} / slot {k + 1}", Skin.Cyan);
+            var old = slot.Item >= 0 ? Fleet.Item(run, slot.Item) : null;
+            if (old == null) { Line("Empty slot. Nothing is displaced.", Skin.Good); return; }
+            var equipped = slot.Ability;
+            Line($"{equipped.Name} {Fleet.Mark(old)}", Skin.Text, true);
+            Line(EquipmentRules(equipped), Skin.Text);
+            var changes = RewardImpact.Compare(equipped, a);
+            if (changes.Count > 0) Line(string.Join("   /   ", changes.Take(3)), Skin.Cyan);
+            Line($"Swap sends {equipped.Name} to the hold.", Skin.Text);
+            if (equipped.ExpendCost > 0 && a.ExpendCost <= 0)
+                Line("This slot loses Expend", Skin.Warn, true);
         }
 
         // ---------------------------------------------------------------- the berths
@@ -529,6 +638,7 @@ namespace Silence.Meta
                 bayTargets.Add(b);
                 int index = s;
                 var h = well.gameObject.AddComponent<FleetHandle>();
+                if (ship.Alive && index != fleetShip) ChoiceAudio.Watch(h);
                 h.Click = () => { Sfx.Play("sfx_click"); fleetShip = index; ShowFleet(); };
             }
         }
@@ -580,10 +690,16 @@ namespace Silence.Meta
             return (-1, -1);
         }
 
-        void Draggable(FleetHandle h, ItemState item)
+        void Draggable(FleetHandle h, ItemState item, RectTransform source)
         {
             h.BeginDrag = e =>
             {
+                if (looseSelection != null) looseSelection.enabled = false;
+                if (Fitted(item.Id).ship < 0)
+                {
+                    looseSelection = Frame(h.transform, Tile, Tile, Skin.BrassLight);
+                    looseSelection.enabled = true;
+                }
                 fleetPick = item.Id;
                 Relight(item.Id);
                 bayHint.text = BayHintText(item);
@@ -593,14 +709,16 @@ namespace Silence.Meta
                 if (!dragGhost.enabled) { dragGhost.enabled = true; dragGhost.sprite = Skin.Pixel; dragGhost.rectTransform.sizeDelta = new Vector2(48, 48); dragGhost.color = Skin.Steel; }
                 dragGhost.color = new Color(dragGhost.color.r, dragGhost.color.g, dragGhost.color.b, 0.85f);
                 dragGhost.raycastTarget = false;
-                Sfx.Play("sfx_click");
+                Sfx.Play("sfx_ui_lift");
                 MoveGhost(e);
             };
             h.Drag = e =>
             {
+                if (dragGhost == null) return;
                 MoveGhost(e);
                 // the place under the pointer: white if the item can go there, red if it cannot
                 var on = TargetAt(e.position);
+                CompareSlot(on);
                 foreach (var b in bayTargets)
                 {
                     if (b.Hot == null) continue;
@@ -612,10 +730,35 @@ namespace Silence.Meta
             {
                 // Escape already put it back
                 if (dragGhost == null) return;
-                Destroy(dragGhost.gameObject);
+                // DropAt rebuilds the dialog. Snapshot the old positions and leave all input on the new one.
+                var ghost = dragGhost;
+                var from = ghost.rectTransform.anchoredPosition;
+                var size = ghost.rectTransform.sizeDelta;
+                var home = (Vector2)bayDialog.InverseTransformPoint(source.TransformPoint(source.rect.center));
+                var sprite = ghost.sprite;
+                var tint = ghost.color;
                 dragGhost = null;
-                DropAt(e.position, item.Id);
+                if (DropAt(e.position, item.Id) || SettingsPanel.ReduceMotion) return;
+                var end = home + new Vector2(-size.x, size.y) * 0.5f;
+                var copy = Ui.Img(bayDialog, "Returning part", sprite, from.x, -from.y, size.x, size.y, tint);
+                bay.StartCoroutine(ReturnPart(copy, from, end));
             };
+        }
+
+        // A purely visual return. Closing the hangar or making a new choice also destroys its owner.
+        static System.Collections.IEnumerator ReturnPart(Image copy, Vector2 start, Vector2 end)
+        {
+            float duration = Mathf.Clamp(Vector2.Distance(start, end) / 6500f, 0.09f, 0.20f);
+            float began = Time.unscaledTime;
+            while (copy != null)
+            {
+                float t = (Time.unscaledTime - began) / duration;
+                if (t >= 1 || SettingsPanel.ReduceMotion) break;
+                var p = Vector2.Lerp(start, end, 1 - (1 - t) * (1 - t));
+                copy.rectTransform.anchoredPosition = new Vector2(Mathf.Round(p.x), Mathf.Round(p.y));
+                yield return null;
+            }
+            if (copy != null) Destroy(copy.gameObject);
         }
 
         BayTarget TargetAt(Vector2 screen)
@@ -647,29 +790,37 @@ namespace Silence.Meta
             else Refresh();
         }
 
+        void OnApplicationFocus(bool focused)
+        {
+            if (!focused && dragGhost != null) FleetEscape();
+        }
+
         void MoveGhost(PointerEventData e)
         {
             if (dragGhost == null) return;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(bayDialog, e.position, null, out var local);
             var size = dragGhost.rectTransform.sizeDelta;
-            dragGhost.rectTransform.anchoredPosition = new Vector2(Mathf.Round(local.x - size.x / 2f), Mathf.Round(local.y + size.y / 2f));
+            float lift = SettingsPanel.ReduceMotion ? 0 : 2;
+            dragGhost.rectTransform.anchoredPosition = new Vector2(Mathf.Round(local.x - size.x / 2f), Mathf.Round(local.y + size.y / 2f) + lift);
             dragGhost.transform.SetAsLastSibling();
         }
 
-        void DropAt(Vector2 screen, int itemId)
+        bool DropAt(Vector2 screen, int itemId)
         {
             var it = Fleet.Item(run, itemId);
             var on = TargetAt(screen);
-            if (it == null || on == null) { fleetPick = -1; ShowFleet(); return; }
+            if (it == null || on == null) { fleetPick = -1; ShowFleet(); return false; }
             if (on.Kind == 0)
             {
-                if (on.Item == itemId || !run.Ships[on.Ship].Alive) { fleetPick = -1; ShowFleet(); return; }
-                FitItem(itemId, on.Ship, on.Socket);
+                if (on.Item == itemId || !run.Ships[on.Ship].Alive) { fleetPick = -1; ShowFleet(); return false; }
+                return FitItem(itemId, on.Ship, on.Socket);
             }
             else if (on.Kind == 1)
             {
-                if (Fitted(itemId).ship >= 0) ToHold(itemId);
-                else { fleetPick = -1; ShowFleet(); }
+                if (Fitted(itemId).ship >= 0) return ToHold(itemId);
+                fleetPick = -1;
+                ShowFleet();
+                return false;
             }
             else
             {
@@ -679,16 +830,18 @@ namespace Silence.Meta
                     // said as well as sounded: the deny tone alone tells a muted or deaf player nothing
                     notice = $"{run.Ships[on.Ship].Name} has no hardpoint free that takes it.";
                     fleetPick = -1;
-                    Sfx.Play("sfx_deny");
+                    Sfx.Play("sfx_ui_stop");
                     ShowFleet();
-                    return;
+                    return false;
                 }
                 fleetShip = on.Ship;
-                FitItem(itemId, on.Ship, k);
+                // A berth identifies a ship, never which occupied slot the player means.
+                if (run.Ships[on.Ship].Fit[k] >= 0) { fleetPick = itemId; ShowFleet(); return true; }
+                return FitItem(itemId, on.Ship, k);
             }
         }
 
-        void FitItem(int itemId, int s, int socket)
+        bool FitItem(int itemId, int s, int socket)
         {
             string err = Fleet.Mount(run, content, itemId, s, socket);
             fleetPick = -1;
@@ -696,21 +849,27 @@ namespace Silence.Meta
             {
                 fittedShip = s;
                 fittedSocket = socket;
-                Sfx.Play("sfx_hit");
+                Sfx.Play("sfx_ui_fit");
             }
-            Commit(err);
+            Commit(err, "sfx_ui_stop");
             ShowFleet();
+            return err == null;
         }
 
-        void ToHold(int itemId)
+        bool ToHold(int itemId)
         {
             var (s, k) = Fitted(itemId);
             fleetPick = -1;
-            if (s < 0) { ShowFleet(); return; }
+            if (s < 0) { ShowFleet(); return false; }
             string err = Fleet.Unmount(run, s, k);
-            if (err == null) Sfx.Play("sfx_pop");
-            Commit(err);
+            if (err == null)
+            {
+                stowedItem = itemId;
+                Sfx.Play("sfx_ui_stow");
+            }
+            Commit(err, "sfx_ui_stop");
             ShowFleet();
+            return err == null;
         }
     }
 
@@ -790,8 +949,8 @@ namespace Silence.Meta
             if (flash != null && flashAt >= 0f)
             {
                 float t = Time.unscaledTime - flashAt;
-                flash.color = new Color(1f, 1f, 1f, Mathf.Max(0f, 0.6f * (1f - t / 0.4f)));
-                if (t > 0.4f) { flash.enabled = false; flashAt = -1f; }
+                flash.color = Skin.Alpha(Skin.Cyan, Mathf.Max(0f, 0.24f * (1f - t / 0.2f)));
+                if (t > 0.2f) { flash.enabled = false; flashAt = -1f; }
             }
             if (moving || Dirty)
             {

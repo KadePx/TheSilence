@@ -39,8 +39,11 @@ namespace Silence.Core.Run
     /// <summary>An offer on the salvage screen or at a shipyard, said in numbers: the ship that gains it and what changes on it.</summary>
     public sealed class PickImpact
     {
-        /// <summary>The ship that gains it; -1 for the whole fleet (an order) or a ship that joins.</summary>
-        public int Ship = -1;
+        /// <summary>A ship index only for a real recipient. Loose equipment has no portrait.</summary>
+        public int Ship = -1, Socket = -1;
+        public bool Equipment;
+        public bool Stored => Equipment && Ship < 0;
+        public OpenCard After;
         public string ShipName = "";
         public List<ImpactLine> Lines = new List<ImpactLine>();
     }
@@ -52,10 +55,30 @@ namespace Silence.Core.Run
     /// </summary>
     public static class RewardImpact
     {
+        public static PickImpact Recipient(RunState r, RunContent c, RewardPick p)
+        {
+            var result = new PickImpact();
+            if (p.Kind == "card" && Fleet.IsItem(p.Id))
+            {
+                result.Equipment = true;
+                (result.Ship, result.Socket) = Fleet.FindAutoFit(r, c, p.Id, p.Ship);
+            }
+            else if (p.Kind == "upgrade" && p.Item >= 0)
+            {
+                result.Equipment = true;
+                (result.Ship, result.Socket) = Fleet.Where(r, p.Item);
+            }
+            else if (p.Kind == "module") result.Ship = RunRules.FlagshipIndex;
+            else if (p.Kind == "upgrade" || p.Kind == "card" && FieldBattle.Order(FieldBattle.Card(p.Id)) == null)
+                result.Ship = p.Ship;
+            if (result.Ship >= 0 && result.Ship < r.Ships.Count) result.ShipName = r.Ships[result.Ship].Name;
+            else result.Ship = -1;
+            return result;
+        }
+
         public static PickImpact Of(RunState r, RunContent c, RewardPick p)
         {
-            var impact = new PickImpact { Ship = p.Ship };
-            if (p.Ship >= 0 && p.Ship < r.Ships.Count) impact.ShipName = r.Ships[p.Ship].Name;
+            var impact = Recipient(r, c, p);
             switch (p.Kind)
             {
                 case "upgrade":
@@ -76,6 +99,7 @@ namespace Silence.Core.Run
                         if (after != null)
                             FieldBattle.Upgrade(after, r.Upgrades.Where(u => u.Ship == p.Ship && u.Card == p.Id).Select(u => u.Kind).Concat(new[] { p.Upgrade }));
                     }
+                    impact.After = after;
                     if (before != null && after != null) impact.Lines.Add(Line(before, after));
                     break;
                 }
@@ -85,8 +109,6 @@ namespace Silence.Core.Run
                     int slot = c.Config.Slots.IndexOf(m.Slot);
                     if (slot < 0 || slot >= r.Modules.Count) break;
                     var old = c.Module(r.Modules[slot]);
-                    impact.Ship = RunRules.FlagshipIndex;
-                    impact.ShipName = r.Flagship.Name;
                     // what both modules carry stays fitted, upgrades and all: only what leaves and what comes are compared
                     var gone = old.Cards.Distinct().Except(m.Cards).Select(id => Held(r, id)).Where(a => a != null).ToList();
                     var come = m.Cards.Distinct().Except(old.Cards).Select(id => FieldBattle.Version(FieldBattle.Card(id))).Where(a => a != null).ToList();
@@ -113,11 +135,13 @@ namespace Silence.Core.Run
                 case "card":
                 {
                     var def = FieldBattle.Card(p.Id);
-                    var now = FieldBattle.OrderAsHeld(r, def);
-                    if (now == null) break; // a new ability or a new order: nothing to compare with
-                    impact.Ship = -1;
-                    impact.ShipName = "";
-                    impact.Lines.Add(Line(now, FieldBattle.OrderIfTaken(r, def, out _), true));
+                    var order = FieldBattle.OrderIfTaken(r, def, out _);
+                    impact.After = order ?? FieldBattle.Version(def);
+                    if (order != null)
+                    {
+                        var now = FieldBattle.OrderAsHeld(r, def);
+                        if (now != null) impact.Lines.Add(Line(now, order, true));
+                    }
                     break;
                 }
             }

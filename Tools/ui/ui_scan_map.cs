@@ -1,3 +1,4 @@
+using System.Linq;
 var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public;
 var ms = UnityEngine.Object.FindFirstObjectByType<Silence.Meta.MapScreen>();
 var r = Silence.Meta.Game.Run; var c = Silence.Meta.Game.Content;
@@ -57,14 +58,15 @@ System.Func<string, int> scan = (name) => {
   return n;
 };
 System.Action<string> show = (m) => {
-  try { typeof(Silence.Meta.MapScreen).GetField("arrivalShown", BF).SetValue(null, $"{r.Seed}:{r.Sector}:{r.CurrentNode}:{r.Phase}");
-        ms.GetType().GetMethod(m, BF, null, System.Type.EmptyTypes, null).Invoke(ms, null); scan(m); }
+  try { typeof(Silence.Meta.MapScreen).GetField("arrivalShown", BF).SetValue(ms, $"{r.Seed}:{r.Sector}:{r.CurrentNode}:{r.Phase}");
+        var show1 = ms.GetType().GetMethod(m, BF); // a dialog with a default argument is opened with it
+        show1.Invoke(ms, show1.GetParameters().Select(p => p.DefaultValue).ToArray()); scan(m); }
   catch (System.Exception e) { outp.Append(m + "=ERR(" + (e.InnerException ?? e).Message + ") "); }
 };
 show("ShowBriefing");
 Silence.Core.Run.RunRules.DismissBriefing(r);
 r.Phase = Silence.Core.Run.RunPhase.Map; show("Refresh");
-show("ShowDeck"); show("ShowFleet"); show("ShowFleetList"); show("ShowRelicChoice"); show("ShowEdictChoice"); show("ShowCouncil"); show("ShowStrikePicker");
+show("ShowDeck"); show("ShowFleet"); show("ShowFleetList"); show("ShowRelicChoice"); show("ShowEdictChoice"); show("ShowCouncil");
 foreach (var ev in c.Events) {
   r.EventId = ev.Id; r.Phase = Silence.Core.Run.RunPhase.Event; show("ShowEvent");
   try { Silence.Core.Run.RunRules.ChooseEvent(r, c, ev.Choices.Count - 1); r.EventId = ev.Id; show("ShowEventResult"); } catch (System.Exception e) { outp.Append("result " + ev.Id + " ERR(" + e.Message + ") "); }

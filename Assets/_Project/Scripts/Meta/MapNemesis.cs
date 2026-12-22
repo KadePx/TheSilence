@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Silence.Core.Battle;
+using Silence.Core.Open;
 using Silence.Core.Run;
 using Silence.Data;
 using Silence.View;
@@ -72,13 +73,15 @@ namespace Silence.Meta
             }
         }
 
-        /// <summary>The enemy fleet as plain lines, for the tip under the portrait.</summary>
-        static string FleetText(List<EncounterUnit> units) => string.Join("\n", units.GroupBy(u => u.Unit).Select(g =>
+        static string FleetCount(int craft, int total)
         {
-            var spec = UnitLibrary.Get(g.Key);
-            string cycle = spec.Cycle.Length > 0 ? "   " + string.Join(" > ", spec.Cycle.Take(4).Select(StepName)) : "";
-            return $"{g.Count()} x {spec.Name}, hull {spec.Hull}{cycle}";
-        }));
+            int ships = total - craft;
+            return $"{ships} ship{(ships == 1 ? "" : "s")}" + (craft > 0 ? $" + {craft} craft" : "");
+        }
+
+        // A reply can still change weapons and deployment. Only name the confirmed units here.
+        static string FleetText(List<EncounterUnit> units) => string.Join("\n", units.GroupBy(u => u.Unit)
+            .Select(g => $"{g.Count()} x {UnitLibrary.Get(g.Key).Name}"));
 
         /// <summary>
         /// The commander's hail: their face, name and rank, the one thing they say, and your replies. History, scars,
@@ -114,8 +117,8 @@ namespace Silence.Meta
 
             // rank under the face (the word explains itself on hover); the fleet they bring, on hover
             Ui.Stamp(d, $"Rank {Roman(n.Rank)}", 12, 40, top + wellS + 14, wellS, 14, TextAlignmentOptions.Center, Skin.Bad);
-            int ships = units.Count;
-            var fleet = Ui.Stamp(d, $"{ships} enemy ship{(ships == 1 ? "" : "s")}", 12, 40, top + wellS + 38, wellS, 14, TextAlignmentOptions.Center, Skin.Dim);
+            int craft = units.Count(u => UnitLibrary.Get(u.Unit).Kind != UnitKind.Capital);
+            var fleet = Ui.Stamp(d, FleetCount(craft, units.Count), 12, 40, top + wellS + 38, wellS, 14, TextAlignmentOptions.Center, Skin.Dim);
             Tip.On(fleet, "Enemy fleet", FleetText(units), Gloss.Danger);
 
             // what they say, large, in the speech well; measured first so the well is made at its final height
@@ -138,7 +141,7 @@ namespace Silence.Meta
                 var reply = content.HailReplies[i];
                 string blocked = RunRules.CanReply(run, reply);
                 int index = i;
-                var b = Ui.Btn(d, "", cx, y, cw, 62, () => Reply(index));
+                var b = Ui.Btn(d, "", cx, y, cw, 62, () => Reply(index), sound: ButtonSound.Outcome);
                 string does = RunRules.HailEffect(content, reply);
                 Tip.On(b.targetGraphic, reply.Tag, () => does + ".\n\n" + Gloss.Legend(does + " commander"), Gloss.Danger);
                 b.interactable = blocked == null;
@@ -195,7 +198,8 @@ namespace Silence.Meta
             if (dim != null) dim.color = Skin.Alpha(dim.color, 0f);
             portrait.color = Skin.Alpha(faceCol, 0f);
             said.maxVisibleCharacters = 0;
-            foreach (var g in replies) { g.alpha = 0f; g.blocksRaycasts = false; }
+            // KeyClick checks IsInteractable even when the pointer cannot hit a reply.
+            foreach (var g in replies) { g.alpha = 0f; g.interactable = g.blocksRaycasts = false; }
             yield return null; // the click that opened the hail is not a skip
 
             // 1. the map dims, and the channel opens with two blips
@@ -276,7 +280,7 @@ namespace Silence.Meta
             noise.gameObject.SetActive(false);
             Destroy(band.gameObject);
             said.maxVisibleCharacters = 99999;
-            foreach (var g in replies) { g.alpha = 1f; g.blocksRaycasts = true; }
+            foreach (var g in replies) { g.alpha = 1f; g.interactable = g.blocksRaycasts = true; }
             hailIntro = null;
         }
 
@@ -294,28 +298,32 @@ namespace Silence.Meta
             Game.StartBattle();
         }
 
-        /// <summary>One row per kind of enemy ship: icon, count, hull and what it does. Returns the y below the last row.</summary>
-        float FleetRows(RectTransform d, List<EncounterUnit> units, float x, float y, float w)
+        // Group only ships with identical visible stats. Two hulls of the same class may carry different guns.
+        float FleetRows(RectTransform d, List<(string Unit, OpenShip Ship)> units, float x, float y, float w)
         {
-            foreach (var group in units.GroupBy(u => u.Unit))
+            string Guns(OpenShip s) => string.Join("   ", s.Weapons.Select(g => g.NoDamage ? g.Name
+                : s.IsCraft && s.Weapons.Count == 1 ? $"{g.Damage} damage per shot" : $"{g.Name} {g.Damage}"));
+            foreach (var group in units.GroupBy(u => (u.Unit, u.Ship.Art, u.Ship.Hull, Guns: Guns(u.Ship))))
             {
-                var spec = UnitLibrary.Get(group.Key);
+                var spec = UnitLibrary.Get(group.Key.Unit);
+                var ship = group.First().Ship;
+                string title = ship.Rare ? ship.Name : spec.Name;
                 var row = Ui.Img(d, "Unit", Skin.Slot, x, y, w, 44, Color.white, true);
-                var icon = ArtLibrary.Instance.Sprite(spec.Id + "_E") ?? ArtLibrary.Instance.Sprite("con_outrider_E");
+                var icon = ArtLibrary.Instance.Sprite("iso_" + ship.Art + "_west") ?? ArtLibrary.Instance.Sprite(spec.Id + "_E");
                 if (icon != null)
                 {
-                    float s = icon.rect.height <= 40 ? 1f : 40f / Mathf.Max(icon.rect.width, icon.rect.height);
-                    Ui.Img(row.transform, "Icon", icon, 8 + (40 - icon.rect.width * s) / 2f, 2 + (40 - icon.rect.height * s) / 2f, icon.rect.width * s, icon.rect.height * s);
+                    float scale = Mathf.Min(1f, 44f / icon.rect.width, 36f / icon.rect.height);
+                    float iw = icon.rect.width * scale, ih = icon.rect.height * scale;
+                    Ui.Img(row.transform, "Icon", icon, 8 + (44 - iw) / 2, (44 - ih) / 2, iw, ih);
                 }
-                string cycle = spec.Cycle.Length > 0
-                    ? string.Join(" > ", spec.Cycle.Take(4).Select(StepName)) + (spec.Cycle.Length > 4 ? " > more" : "")
-                    : spec.Kind == UnitKind.Craft ? $"goes for the aft, {spec.AttackDamage} damage" : "";
-                var name = Ui.Label(row.transform, $"{group.Count()} x {spec.Name.ToUpperInvariant()}", Skin.Stencil, 12, Skin.Text, 60, 13, 262, 18);
+                var name = Ui.Label(row.transform, $"{group.Count()} x {title.ToUpperInvariant()}", Skin.Stencil, 12, Skin.Text, 60, 14, 245, 18);
                 name.textWrappingMode = TextWrappingModes.NoWrap;
                 name.overflowMode = TextOverflowModes.Ellipsis;
-                var orders = Ui.Body(row.transform, $"Hull {spec.Hull}   " + cycle, 16, 330, 14, w - 346, 16, TextAlignmentOptions.TopLeft, Skin.Dim);
-                orders.textWrappingMode = TextWrappingModes.NoWrap;
-                orders.overflowMode = TextOverflowModes.Overflow;
+                Ui.Label(row.transform, $"Hull {ship.Hull}", Skin.Body, 16, Skin.Good, 310, 13, 78, 20);
+                var guns = Ui.Body(row.transform, group.Key.Guns, 16, 390, 13, w - 404, 20, TextAlignmentOptions.TopLeft, Skin.Text);
+                guns.textWrappingMode = TextWrappingModes.NoWrap;
+                guns.overflowMode = TextOverflowModes.Ellipsis;
+                Tip.On(row, title, $"Hull {ship.Hull} each. Base weapon damage before range and defences.\n{group.Key.Guns}", Gloss.Danger);
                 y += 48;
             }
             return y;

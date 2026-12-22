@@ -434,6 +434,112 @@ def coin():
     return (np.sin(2 * np.pi * 1568 * x) + np.sin(2 * np.pi * 2349 * x) * 0.5) * env(n, 0.001, 0.1, 2.2) * 0.35
 
 
+# ---------------------------------------------------------------- each fleet's own controls
+
+def bell(f, seconds, decay=5.0, gain=1.0):
+    """A small cast bell: a hum note, the strike and a minor third over it."""
+    x = t(seconds)
+    out = np.zeros(len(x))
+    for r, g, d in ((0.5, .35, .6), (1.0, 1.0, 1.0), (1.2, .55, 1.3), (1.5, .3, 1.5), (2.0, .5, 1.9), (2.67, .22, 2.6), (4.1, .12, 3.6)):
+        out += g * np.sin(2 * np.pi * f * r * x) * np.exp(-x * decay * d)
+    out[:n_(0.002)] *= np.linspace(0, 1, n_(0.002))
+    return out * gain
+
+
+def asc_click():   # a heavy stamp: the die falls, the plate answers
+    return mix(sweep(190, 58, 0.09, curve=2.5) * expdecay(0.09, 34), click(0.004, .5), metal(410, 0.16, 26, .22), pad(metal(260, 0.10, 34, .15), 0.028))
+
+
+def asc_hover(f):   # a ceremonial chime, far off
+    return bell(f, 0.34, 10)
+
+
+def con_click():    # a relay: it closes, and the armature lands
+    return mix(click(0.003, .9), metal(1900, 0.03, 120, .30), pad(mix(click(0.003, .6), sweep(320, 180, 0.02) * expdecay(0.02, 130) * .6), 0.024))
+
+
+def con_hover(f):   # a toggle under the finger, with a breath of carrier
+    return mix(click(0.002, .8), metal(f, 0.02, 160, .5), band(noise(0.045), 1400, 3200) * env(n_(0.045), 0.004, 0.02) * .16)
+
+
+def hum(notes, seconds, attack, rate=5.0):
+    """Voices close enough to beat against each other."""
+    x = t(seconds)
+    out = sum(np.sin(2 * np.pi * f * x + .5 * np.sin(2 * np.pi * rate * x + i)) / (1 + i * .5) for i, f in enumerate(notes))
+    return out * env(len(x), attack, seconds * .5, 2.2)
+
+
+def cho_click():    # a soft pulse that swells and lets go
+    return mix(hum((196, 197.6, 294, 393), 0.20, 0.012, 9), sweep(150, 90, 0.09) * expdecay(0.09, 30) * .7)
+
+
+def cho_hover(f):   # crystal, two partials beating
+    return mix(hum((f, f * 1.006, f * 1.5, f * 2.76), 0.30, 0.006, 6))
+
+
+def seal():         # the Prime's seal: weight, wax, and the bell after it
+    thud = mix(sweep(140, 38, 0.26, curve=2.6) * expdecay(0.26, 13), lowpass(noise(0.10), 900) * expdecay(0.10, 38) * .8, click(0.004, .5))
+    return reverb(mix(sat(thud, 1.8), pad(bell(294, 1.1, 3.2, .30), 0.03), pad(metal(640, 0.2, 18, .10), 0.01)), 0.9, 0.24)
+
+
+def seal_break():   # a seal cracked: dry snaps and a low fall
+    snaps = [pad(mix(click(0.004, .9), metal(1500 - i * 260, 0.05, 60, .35)), at) for i, at in enumerate((0, 0.035, 0.09))]
+    return reverb(mix(*snaps, pad(sweep(120, 44, 0.3, curve=1.6) * expdecay(0.3, 10) * .8, 0.05)), 0.6, 0.2)
+
+
+def vote_tick():    # one lamp on the division board
+    return mix(click(0.003, .7), metal(1300, 0.03, 100, .4))
+
+
+def vote_carried(): # the chair's block, then the all-stations tone
+    knock = lambda f: mix(sweep(f, f * .55, 0.07, curve=2) * expdecay(0.07, 40), click(0.003, .5))
+    tone = (np.sin(2 * np.pi * 523 * t(0.16)) + .6 * np.sin(2 * np.pi * 784 * t(0.16))) * env(n_(0.16), 0.004, 0.05, .8) * .20
+    return reverb(mix(knock(330), pad(knock(300), 0.11), pad(tone, 0.24), pad(band(noise(0.06), 1200, 3000) * env(n_(0.06), .002, .03) * .2, 0.42)), 0.35, 0.16)
+
+
+def cho_grow():     # something closes round the frame
+    n = 0.62
+    wet = band(noise(n), 260, 1300) * env(n_(n), 0.18, 0.3, 1.6) * (0.55 + 0.45 * np.sin(2 * np.pi * 13 * t(n))) * .45
+    return reverb(mix(hum((131, 132.2, 196, 262), n, 0.16, 4) * .7, wet), 0.6, 0.25)
+
+
+# ---------------------------------------------------------------- the shipyard
+
+def yard_work():    # a welding arc: it strikes, crackles along the plate and is let go
+    n = 0.95
+    x = t(n)
+    rng = np.random.default_rng(11)
+    grain = np.repeat(rng.random(len(x) // 420 + 1) ** 2.2, 420)[:len(x)]      # the arc spits about a hundred times a second
+    spit = band(noise(n), 1500, 6500) * lowpass(grain, 900) * 1.5
+    buzz = np.sign(np.sin(2 * np.pi * 100 * x)) * lowpass(np.abs(noise(n)), 60)
+    return reverb(mix((spit + lowpass(buzz, 1400) * .32) * env(len(x), 0.012, 0.22, .55), click(0.004, .5), metal(720, 0.10, 34, .10)), 0.5, 0.18)
+
+
+def yard_work_cho():    # something knits: a wet closing, and a chord that settles
+    n = 0.95
+    wet = band(noise(n), 300, 1500) * (0.5 + 0.5 * np.sin(2 * np.pi * 9 * t(n))) ** 2 * env(n_(n), 0.10, 0.35, 1.2) * .5
+    return reverb(mix(wet, hum((220, 221.4, 330, 440), n, 0.22, 3) * .6), 0.7, 0.26)
+
+
+def yard_dock():    # clamps: two jaws close on a hull, then the pressure is let off
+    jaw = lambda f: mix(sweep(f, f * .4, 0.16, curve=2.4) * expdecay(0.16, 20), lowpass(noise(0.05), 1600) * expdecay(0.05, 60) * .6, metal(f * 3.1, 0.22, 17, .20), click(0.004, .5))
+    hiss = highpass(noise(0.42), 2600) * env(n_(0.42), 0.02, 0.3, 2.2) * .13
+    return reverb(mix(sat(jaw(150), 1.7), pad(sat(jaw(118), 1.7), 0.085), pad(hiss, 0.17)), 0.8, 0.24)
+
+
+def yard_dock_cho():    # it is taken hold of, gently
+    squeeze = band(noise(0.30), 180, 900) * env(n_(0.30), 0.09, 0.15, 1.6) * .6
+    return reverb(mix(sweep(130, 62, 0.28, curve=1.8) * expdecay(0.28, 11), squeeze, pad(hum((262, 263.6, 393), 0.5, 0.08, 5) * .28, 0.10)), 0.7, 0.24)
+
+
+def yard_stamp():   # rubber on a docket, on a steel desk
+    return mix(sweep(210, 66, 0.10, curve=2.6) * expdecay(0.10, 30), lowpass(noise(0.05), 1300) * expdecay(0.05, 70) * .8, pad(metal(330, 0.09, 40, .12), 0.012))
+
+
+def yard_stamp_cho():   # a mark that grows in
+    return mix(hum((165, 166.4, 247), 0.24, 0.02, 8), sweep(120, 70, 0.10) * expdecay(0.10, 26) * .8)
+
+
 SOUNDS = {
     "sfx_lance": lance, "sfx_battery": battery, "sfx_plasma": plasma, "sfx_acid": acid, "sfx_ion": ion,
     "sfx_slug": slug, "sfx_missile": missile, "sfx_torpedo": torpedo, "sfx_shot": shot,
@@ -442,6 +548,13 @@ SOUNDS = {
     "sfx_crit": crit, "sfx_overheat": overheat, "sfx_fire": fire, "sfx_engine": engine,
     "sfx_click": ui_click, "sfx_card": card, "sfx_deny": deny, "sfx_type": type_blip, "sfx_turn": turn, "sfx_launch": launch,
     "sfx_victory": victory, "sfx_defeat": defeat, "sfx_jump": jump, "sfx_coin": coin,
+    "sfx_click_asc": asc_click, "sfx_click_con": con_click, "sfx_click_cho": cho_click,
+    "sfx_ui_hover_a_asc": lambda: asc_hover(1175), "sfx_ui_hover_b_asc": lambda: asc_hover(1397),
+    "sfx_ui_hover_a_con": lambda: con_hover(2300), "sfx_ui_hover_b_con": lambda: con_hover(2700),
+    "sfx_ui_hover_a_cho": lambda: cho_hover(880), "sfx_ui_hover_b_cho": lambda: cho_hover(988),
+    "sfx_seal": seal, "sfx_seal_break": seal_break, "sfx_vote_tick": vote_tick, "sfx_vote_carried": vote_carried, "sfx_cho_grow": cho_grow,
+    "sfx_yard_work": yard_work, "sfx_yard_work_cho": yard_work_cho, "sfx_yard_dock": yard_dock, "sfx_yard_dock_cho": yard_dock_cho,
+    "sfx_yard_stamp": yard_stamp, "sfx_yard_stamp_cho": yard_stamp_cho,
 }
 
 
