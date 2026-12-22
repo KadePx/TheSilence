@@ -86,8 +86,12 @@ namespace Silence.Meta
             if (s == fleetShip) Ui.Accent(tab, Skin.BrassLight);
             var t = tab.transform;
             int rank = Veterancy.Rank(content, ship);
-            Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Dim, 14, 12, TabW - (rank > 1 ? 130 : 28), 18);
-            if (rank > 1 && ship.Alive) Ui.Stamp(t, $"Veteran {Veterancy.Numeral(rank)}", 12, TabW - 120, 14, 106, 14, TextAlignmentOptions.Right, Skin.Hex(Gloss.Command));
+            Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Dim, 14, 12, TabW - (rank > 1 ? 160 : 28), 18);
+            if (rank > 1 && ship.Alive)
+            {
+                Ui.Stamp(t, $"Veteran {Veterancy.Numeral(rank)}", 12, TabW - 150, 14, 106, 14, TextAlignmentOptions.Right, Skin.Hex(Gloss.Command));
+                Insignia.Draw(t, run.Faction, rank, TabW - 38, 8);
+            }
             Ui.Stamp(t, s == 0 ? $"Flagship - {hull.Class}" : hull.Class, 12, 14, 34, TabW - 28, 14);
             if (ship.Alive)
             {

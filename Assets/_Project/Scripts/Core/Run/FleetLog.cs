@@ -102,17 +102,51 @@ namespace Silence.Core.Run
                 s.Weapons.Add(new OpenWeapon { Name = "Banner guns", Fore = true, Sides = true, Range = 3 * FieldBattle.RangeSpan, Damage = Math.Max(1, bannerDamage) });
         }
 
+        /// <summary>
+        /// Whether a ship counts for the log: not craft, not an Echo, and not a part of one of the great bosses, which
+        /// borrow a commander's hull for their picture and are not that commander.
+        /// </summary>
+        static bool Counts(OpenBattle b, OpenShip s)
+            => !s.IsCraft && !s.Echo && s.CoreId < 0 && (b.Boss == null || s.Id != b.Boss.CoreId) && Entry(s.Art) != null;
+
         /// <summary>Put every ship in this battle in the profile's log. Returns the sprite keys seen for the first time.</summary>
         public static List<string> See(Profile p, OpenBattle b)
         {
             var added = new List<string>();
             foreach (var s in b.Ships)
             {
-                if (s.IsCraft || Entry(s.Art) == null || p.Seen.Contains(s.Art)) continue;
+                if (!Counts(b, s) || p.Seen.Contains(s.Art)) continue;
                 p.Seen.Add(s.Art);
+                p.NewInLog.Add(s.Art);
                 added.Add(s.Art);
             }
             return added;
+        }
+
+        /// <summary>
+        /// A finished fight: log what joined it late, and count the enemy ships destroyed in it. True when the profile
+        /// changed. Call it once a fight.
+        /// </summary>
+        public static bool Finish(Profile p, OpenBattle b)
+        {
+            bool changed = See(p, b).Count > 0;
+            foreach (var s in b.Ships)
+            {
+                if (s.Side != OpenSide.Enemy || s.Alive || s.Escaped || !Counts(b, s)) continue;
+                var tally = p.Destroyed.Find(x => x.Art == s.Art);
+                if (tally == null) p.Destroyed.Add(tally = new ShipTally { Art = s.Art });
+                tally.Count++;
+                changed = true;
+            }
+            return changed;
+        }
+
+        /// <summary>The log has shown this fleet's new ships: they are not new any more. Returns the ones that were.</summary>
+        public static List<string> TakeNew(Profile p, string faction)
+        {
+            var shown = p.NewInLog.Where(art => Entry(art)?.Faction == faction).ToList();
+            p.NewInLog.RemoveAll(shown.Contains);
+            return shown;
         }
     }
 }

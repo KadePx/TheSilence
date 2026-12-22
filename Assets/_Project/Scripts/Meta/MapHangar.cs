@@ -127,7 +127,8 @@ namespace Silence.Meta
                 Ui.Number(d, $"{ship.Hull}/{ship.MaxHull}", 12, BayR - 70, 118, 80, 16, TextAlignmentOptions.Left, Skin.Good);
                 // its rank under the hull, the crew perks it has earned beside them
                 string rank = $"Veteran {Veterancy.Numeral(Veterancy.Rank(content, ship))}";
-                Tip.On(Ui.Label(d, rank.ToUpperInvariant(), Skin.Stencil, 12, Skin.Hex(Gloss.Command), BayR - 300, 144, 220, 18, TextAlignmentOptions.Left), rank, () => VeteranText(ship)); // a plain label: a Stamp would show the glossary's Veteran
+                float rankX = Insignia.Draw(d, run.Faction, Veterancy.Rank(content, ship), BayR - 300, 140) != null ? BayR - 268 : BayR - 300;
+                Tip.On(Ui.Label(d, rank.ToUpperInvariant(), Skin.Stencil, 12, Skin.Hex(Gloss.Command), rankX, 144, 190, 18, TextAlignmentOptions.Left), rank, () => VeteranText(ship)); // a plain label: a Stamp would show the glossary's Veteran
                 for (int i = 0; i < ship.Perks.Count; i++)
                 {
                     var perk = Veterancy.Perk(ship.Perks[i]);
@@ -624,6 +625,7 @@ namespace Silence.Meta
                 name.textWrappingMode = TextWrappingModes.NoWrap;
                 name.overflowMode = TextOverflowModes.Ellipsis;
                 Ui.Stamp(t, hull.Class, 12, 10, 136, bw - 20, 14);
+                if (ship.Alive) Insignia.Draw(t, run.Faction, Veterancy.Rank(content, ship), bw - 36, 8);
                 if (ship.Alive)
                 {
                     Ui.Bar(t, "Hull", 10, 158, bw - 90, 16, ship.MaxHull > 0 ? (float)ship.Hull / ship.MaxHull : 0f, Skin.Good);

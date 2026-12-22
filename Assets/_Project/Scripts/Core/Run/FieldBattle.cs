@@ -62,11 +62,15 @@ namespace Silence.Core.Run
             string hazard = enc.Tier <= 2 ? r.PendingHazard ?? "" : "";
             if (Hazards.Name(hazard) != "") b.Title = $"{enc.Name} - {Hazards.Name(hazard)}";
             b.NoShieldRegen = hazard == "ion_storm";
-            b.FirstTurnCommand = RunRules.RelicSum(r, c, x => x.FirstTurnCommand);
+            b.FirstTurnCommand = b.Perks.FirstTurnCommand = RunRules.RelicSum(r, c, x => x.FirstTurnCommand);
             // what the relics change in the fight itself
             var perks = b.Perks;
             foreach (string id in r.Relics)
-                if (c.Relic(id).Perk != "") perks.Keys.Add(c.Relic(id).Perk);
+            {
+                var relic = c.Relic(id);
+                if (relic.Perk != "") perks.Keys.Add(relic.Perk);
+                b.Keepsakes.Add(relic.Keepsake());
+            }
             perks.PlasmaStacks = RunRules.RelicSum(r, c, x => x.PlasmaStacks);
             perks.IonStacks = RunRules.RelicSum(r, c, x => x.IonStacks);
             perks.BurningBonus = RunRules.RelicSum(r, c, x => x.BurningBonus);
@@ -123,8 +127,9 @@ namespace Silence.Core.Run
                         s.MaxShields += m.Shields;
                         s.Armor[(int)OpenArc.Fore] += m.ArmorFore;
                     }
-                    s.HeatCap += RunRules.RelicSum(r, c, x => x.HeatCap);
-                    s.MaxShields += RunRules.RelicSum(r, c, x => x.Shields) + fit.Sum(o => o.ShieldBonus);
+                    s.HeatCap += s.HeatCapFromRelics = RunRules.RelicSum(r, c, x => x.HeatCap);
+                    s.ShieldsFromRelics = RunRules.RelicSum(r, c, x => x.Shields);
+                    s.MaxShields += s.ShieldsFromRelics + fit.Sum(o => o.ShieldBonus);
                     s.MaxSpeed = Math.Max(2, s.MaxSpeed);
                     s.Shields = s.MaxShields;
                     s.SynapseReach = cfg.SynapseReach * OpenMath.Span;
@@ -137,6 +142,7 @@ namespace Silence.Core.Run
                 }
                 // a veteran's perks, and the repair relics
                 Veterancy.Apply(s, ship);
+                s.Rank = Veterancy.Rank(c, ship);
                 s.MendPerTurn = RunRules.RelicSum(r, c, x => x.MendPerTurn);
                 s.LowHullArmor = RunRules.RelicSum(r, c, x => x.LowHullArmor);
                 int k = mine.Count;
@@ -731,6 +737,9 @@ namespace Silence.Core.Run
 
         /// <summary>The field art of a hull: its own where it has one, else its unit's.</summary>
         public static string HullArt(HullDef h) => h == null ? "" : h.Art != "" ? h.Art : Ship(UnitLibrary.Get(h.Unit), OpenSide.Player).Art;
+
+        /// <summary>The field model of a unit named as the encounter files name it.</summary>
+        public static string UnitArt(string unit) => Ship(UnitLibrary.Get(unit), OpenSide.Enemy).Art;
 
         /// <summary>The field model for a unit: its own iso set where one exists, else the nearest by faction and size.</summary>
         static string Art(UnitSpec spec)

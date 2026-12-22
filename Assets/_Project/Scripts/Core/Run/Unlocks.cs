@@ -12,6 +12,10 @@ namespace Silence.Core.Run
         public List<string> Unlocked = new List<string>();
         /// <summary>The Fleet Log: sprite keys of every ship met in battle, on either side (rare variants end "_rare").</summary>
         public List<string> Seen = new List<string>();
+        /// <summary>Of <see cref="Seen"/>, the ones the Fleet Log has not been opened on yet: it reveals them, once.</summary>
+        public List<string> NewInLog = new List<string>();
+        /// <summary>How many enemy ships of each kind you have destroyed (one entry per kind that has any).</summary>
+        public List<ShipTally> Destroyed = new List<ShipTally>();
         public int Runs, Wins;
         public List<string> BriefedFactions = new List<string>();
         /// <summary>The best score each faction has finished a run with (one entry per faction that has one).</summary>
@@ -24,12 +28,21 @@ namespace Silence.Core.Run
         public int Renown(string faction) =>
             Service?.Find(s => s.Faction == faction)?.Renown ?? (Best(faction) >= 0 ? 1 : 0);
 
+        public int DestroyedOf(string art) => Destroyed?.Find(x => x.Art == art)?.Count ?? 0;
+
         /// <summary>The faction's best score so far, or -1 before its first counted run.</summary>
         public int Best(string faction)
         {
             var b = Bests?.Find(x => x.Faction == faction);
             return b == null ? -1 : b.Score;
         }
+    }
+
+    [Serializable]
+    public sealed class ShipTally
+    {
+        public string Art = "";
+        public int Count;
     }
 
     [Serializable]

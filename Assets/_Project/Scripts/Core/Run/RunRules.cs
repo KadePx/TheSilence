@@ -39,7 +39,7 @@ namespace Silence.Core.Run
             {
                 Seed = seed, Faction = c.Faction.Id, Scrap = cfg.StartScrap, Ordinals = cfg.StartOrdinals, MaxOrdinals = cfg.MaxOrdinals,
                 Darts = cfg.StartDarts, MaxDarts = cfg.MaxDarts, BossLayer = cfg.Layers,
-                ConcordProgress = cfg.ConcordStart, ChorusProgress = cfg.ChorusStart,
+                ConcordProgress = cfg.ConcordStart, ChorusProgress = cfg.ChorusStart, RelicsShown = 0,
             };
             var rng = new Pcg32(unchecked((ulong)seed), 77UL);
 

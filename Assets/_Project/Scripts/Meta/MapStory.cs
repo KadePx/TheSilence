@@ -256,7 +256,11 @@ namespace Silence.Meta
         public void PickPerk(int ship, int index)
         {
             string error = Veterancy.Choose(run, ship, index);
-            if (error == null) Sfx.Play("sfx_card");
+            if (error == null)
+            {
+                Sfx.Play("sfx_card");
+                promoted.Add(ship);
+            }
             Commit(error);
         }
 

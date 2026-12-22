@@ -157,6 +157,7 @@ namespace Silence.Meta
                     else if (run.EdictChoices.Count > 0) ShowEdictChoice();
                     break;
             }
+            if (run.Phase == RunPhase.Map && !overlay.gameObject.activeSelf) SettleHonours();
         }
 
         string DefaultInfo()
@@ -264,6 +265,7 @@ namespace Silence.Meta
         void RefreshFleet()
         {
             Ui.Clear(fleetRoot);
+            ClearHonours();
             float y = 0;
             for (int i = 0; i < run.Ships.Count; i++)
             {
@@ -274,9 +276,17 @@ namespace Silence.Meta
                 var card = Ui.Panel(fleetRoot, "Ship " + ship.Name, 0, y, FleetW, h);
                 var t = card.transform;
                 int rank = Veterancy.Rank(content, ship);
-                var nameLabel = Ui.Label(t, ship.Name.ToUpperInvariant() + (rank > 1 && ship.Alive ? $" <color=#{Gloss.Command}>{Veterancy.Numeral(rank)}</color>" : ""), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Dim, 16, 14, 170, 18);
+                var nameLabel = Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, ship.Alive ? Skin.Text : Skin.Dim, 16, 14, 170, 18);
                 if (ship.Alive) Tip.On(nameLabel, rank > 1 ? $"{ship.Name} - Veteran {Veterancy.Numeral(rank)}" : ship.Name, () => VeteranText(ship));
                 Ui.Stamp(t, flag ? "Flagship" : Silence.Core.Run.Fleet.HullOf(content, ship).Class, 12, 190, 16, 94, 14, TextAlignmentOptions.Right, Skin.BrassDark);
+                // the badge is pinned to the edge of the card once the crew has picked its perk
+                var badge = ship.Alive && ship.PerkChoices.Count == 0 ? Insignia.Draw(t, run.Faction, rank, FleetW - 8, Mathf.Round(h / 2f) - 12) : null;
+                if (badge != null)
+                {
+                    badges[i] = (badge, fleetRoot.anchoredPosition * new Vector2(1f, -1f) + new Vector2(FleetW + 4, y + Mathf.Round(h / 2f)));
+                    badge.enabled = !promoted.Contains(i);
+                    Tip.On(badge, $"{ship.Name} - Veteran {Veterancy.Numeral(rank)}", () => VeteranText(ship));
+                }
                 y += h + 8;
                 if (!ship.Alive)
                 {
@@ -669,7 +679,7 @@ namespace Silence.Meta
             Sfx.Play("sfx_click");
             var before = run.Ships.Select(s => (s.Alive, s.Hull)).ToList();
             var b = FieldBattle.Simulate(run, content);
-            if (FleetLog.See(Game.Profile, b).Count > 0) Game.SaveProfile(); // as a played fight does
+            if (FleetLog.Finish(Game.Profile, b)) Game.SaveProfile(); // as a played fight does
             RunRules.FinishBattle(run, content, FieldBattle.Result(b, run));
             var hurt = new List<string>();
             for (int i = 0; i < before.Count && i < run.Ships.Count; i++)
@@ -743,8 +753,9 @@ namespace Silence.Meta
             Ui.PopHeader(d, "", "Menu", closable: true);
             Ui.PopClose(d, "Back", () => Destroy(shade.gameObject));
             Ui.Btn(d, "Settings", 40, 116, w - 80, 56, () => SettingsPanel.Show(root), 16);
-            Ui.Btn(d, "Save and quit to title", 40, 184, w - 80, 56, () => { Game.Save(); Game.ToMenu(); }, 16);
-            Ui.PopFooter(d, 240);
+            FleetLogScreen.Watch(Ui.Btn(d, "Fleet log", 40, 184, w - 80, 56, () => FleetLogScreen.Show(root), 16), w - 80);
+            Ui.Btn(d, "Save and quit to title", 40, 252, w - 80, 56, () => { Game.Save(); Game.ToMenu(); }, 16);
+            Ui.PopFooter(d, 308);
         }
 
         // ---------------------------------------------------------------- shared dialog helpers

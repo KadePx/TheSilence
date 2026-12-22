@@ -406,6 +406,8 @@ namespace Silence.View
             coach = null;
             ResetDecision();
             logCursor = battle.Log.Count;
+            actCursor = 0;
+            acts.Clear();
             selected = null;
             focus = null;
             hoverShip = -1;
@@ -443,14 +445,17 @@ namespace Silence.View
             DrawFloor();
             mode = Mode.Idle;
             PickHelm();
+            bool hail = false;
             if (PlayerPrefs.GetInt(CoachSeenKey, 0) == 0) StartCoach();
             else
             {
                 OpeningFlash();
                 Refresh();
-                if (createField != null && !string.IsNullOrEmpty(BattleLauncher.HailLine))
-                    StartCoroutine(Hail(BattleLauncher.HailSpeaker, BattleLauncher.HailLine));
+                hail = createField != null && !string.IsNullOrEmpty(BattleLauncher.HailLine);
+                if (hail) StartCoroutine(Hail(BattleLauncher.HailSpeaker, BattleLauncher.HailLine));
             }
+            // what the relics gave for the first turn, and who is new out there; after a hail, once the camera is back
+            if (!hail) OpeningNotes();
         }
 
         // ---------------------------------------------------------------- the opening hail
@@ -539,6 +544,7 @@ namespace Silence.View
             // the hail covered the opening line: say it again
             if (battle.Turn == 1) OpeningFlash();
             ShowHint();
+            OpeningNotes();
         }
 
         /// <summary>Only special deployments need an opening announcement.</summary>
@@ -2208,6 +2214,7 @@ namespace Silence.View
                 int id = s.Id;
                 tag.gameObject.AddComponent<PointerRelay>().Click = _ => { if (shown[id].Alive && mode == Mode.Idle) SelectHelm(id); };
                 if (coach != null && s == suggestedShip) MarkOpportunity(p, w, h);
+                if (sh.Alive) VeteranBadge(p, s, w - 8f, Mathf.Round(h / 2f - Insignia.Size / 2f));
                 bool waiting = Waiting(s);
                 if (sh.Alive)
                 {
@@ -2634,7 +2641,8 @@ namespace Silence.View
             var model = ShipSprite(s.Art, s.Heading);
             if (model != null)
                 Ui.Img(card, "Model", model, Mathf.Round(76 - model.rect.width / 2f), Mathf.Round(66 - model.rect.height / 2f), model.rect.width, model.rect.height);
-            Ui.Label(card, s.Name.ToUpperInvariant(), Skin.Stencil, 12, NameCol, 150, 8, 240, 18);
+            float nameX = VeteranBadge(card, s, 150, 5) != null ? 180f : 150f;
+            Ui.Label(card, s.Name.ToUpperInvariant(), Skin.Stencil, 12, NameCol, nameX, 8, 390f - nameX, 18);
             Ui.Label(card, Role(s), Skin.Stencil, 12, Muted, 150, 25, 240, 16);
             Ui.Label(card, "HULL", Skin.Stencil, 12, Skin.Good, 150, 44, 44, 16);
             ThinBar(card, 196, 48, 130, 8, sh.Hull / (float)s.MaxHull, Skin.Good);
@@ -2642,12 +2650,14 @@ namespace Silence.View
             Ui.Label(card, "HEAT", Skin.Stencil, 12, Skin.Warn, 150, 60, 44, 16);
             ThinBar(card, 196, 65, 130, 6, s.Heat / (float)s.HeatCap, Skin.Warn);
             Ui.Label(card, $"{s.Heat}/{s.HeatCap}", Skin.Mono, 12, Skin.Warn, 330, 60, 56, 16, TextAlignmentOptions.Right);
+            Inspect(card, s, "heat", "Heat", HeatText(s), Gloss.Heat, 150, 60, 238, 17);
             DefenceTable(card, s, sh.Arcs, 150, 79);
             SpeedRow(card, s, live, 150, 127);
             Ui.Label(card, "ACTIONS", Skin.Stencil, 12, ActionCol, 150, 152, 70, 16);
             for (int k = 0; k < s.MaxAP; k++)
                 Ui.Img(card, "AP", Skin.Pip, 222 + k * 20, 152, 16, 16, k < s.AP ? ActionCol : PipOff);
             Ui.Label(card, $"{s.AP} OF {s.MaxAP} LEFT", Skin.Stencil, 12, ActionCol, 230 + s.MaxAP * 20, 152, 130, 16);
+            Inspect(card, s, "actions", "Actions", "What the ship can still do this turn: each ability costs actions, and moving is free.", Gloss.Actions, 150, 151, 238, 18);
             ShipControls(card, live);
         }
 
@@ -2661,6 +2671,7 @@ namespace Silence.View
             Ui.Heading(card, $"Heat {s.Heat}/{s.HeatCap}", 16, 202, 38, 188, 32, TextAlignmentOptions.Left, Skin.Warn);
             ThinBar(card, 14, 72, 174, 5, sh.Hull / (float)s.MaxHull, Skin.Good);
             ThinBar(card, 202, 72, 174, 5, s.Heat / (float)s.HeatCap, Skin.Warn);
+            Inspect(card, s, "heat", "Heat", HeatText(s), Gloss.Heat, 202, 38, 184, 40);
             Ui.Heading(card, $"{s.AP} AP", 16, 14, 87, 110, 32, TextAlignmentOptions.Left, ActionCol);
             Ui.Heading(card, $"Move {s.MoveLeft / 1000f:0.#}", 16, 138, 87, 160, 32, TextAlignmentOptions.Left, Skin.Cyan);
             Ui.Label(card, $"TURN {OpenBattle.FaceLimit(s)}°", Skin.Stencil, 12, Skin.Text, 296, 96, 90, 18, TextAlignmentOptions.Right);
@@ -2687,10 +2698,12 @@ namespace Silence.View
         void SpeedRow(Transform card, OpenShip s, bool live, float x, float y)
         {
             int range = OpenBattle.MoveRange(s);
-            var moveLabel = Ui.Label(card, "MOVE", Skin.Stencil, 12, Skin.Cyan, x, y, 46, 16);
+            Ui.Label(card, "MOVE", Skin.Stencil, 12, Skin.Cyan, x, y, 46, 16);
             Ui.Label(card, $"{s.MoveLeft / 1000f:0.#} OF {range / 1000f:0.#} SPANS  -  TURN {OpenBattle.FaceLimit(s)}°", Skin.Stencil, 12, s.MoveLeft > 0 ? Color.white : Muted, x + 46, y, 250, 16);
-            Tip.On(moveLabel, "Move", $"Click in the ring to move there; drag to set the facing too. {range / 1000f:0.#} spans this turn, in as many moves as you like; a click just outside the ring goes as far as it can that way. It can then turn up to {OpenBattle.FaceLimit(s)} deg (A and D). Amber rings: how far each Burn would take it.");
+            Inspect(card, s, "move", "Move", $"Click in the ring to move there; drag to set the facing too. {range / 1000f:0.#} spans this turn, in as many moves as you like; a click just outside the ring goes as far as it can that way. It can then turn up to {OpenBattle.FaceLimit(s)} deg (A and D). Amber rings: how far each Burn would take it.", Gloss.Command, x, y, 238, 17);
         }
+
+        static string HeatText(OpenShip s) => $"{s.Heat} of {s.HeatCap}. Most abilities add Heat. What is over the cap when your turn ends sets the ship Burning, 1 for each point over; {OpenBattle.StrainMargin} or more over costs {OpenBattle.StrainDamage} hull. Vent to cool it.";
 
         /// <summary>
         /// Shields and armor by side, as a small table: a column for each of fore, starboard, aft and port. A side with
@@ -2702,16 +2715,15 @@ namespace Silence.View
             const float Col = 44f, X0 = 74f;
             for (int a = 0; a < 4; a++)
                 Ui.Label(card, heads[a], Skin.Stencil, 12, Muted, x + X0 + a * Col, y, Col, 16, TextAlignmentOptions.Center);
-            var sLabel = Ui.Label(card, "SHIELDS", Skin.Stencil, 12, Skin.Cyan, x, y + 15, 72, 16);
-            var aLabel = Ui.Label(card, "ARMOR", Skin.Stencil, 12, ArmorCol, x, y + 30, 72, 16);
+            Ui.Label(card, "SHIELDS", Skin.Stencil, 12, Skin.Cyan, x, y + 15, 72, 16);
+            Ui.Label(card, "ARMOR", Skin.Stencil, 12, ArmorCol, x, y + 30, 72, 16);
             for (int a = 0; a < 4; a++)
             {
                 Ui.Label(card, arcs[a].ToString(), Skin.Mono, 12, arcs[a] > 0 ? Skin.Cyan : Skin.Bad, x + X0 + a * Col, y + 15, Col, 16, TextAlignmentOptions.Center);
                 Ui.Label(card, (s.Armor[a] + s.BraceArmor).ToString(), Skin.Mono, 12, s.BraceArmor > 0 ? Skin.Good : ArmorCol, x + X0 + a * Col, y + 30, Col, 16, TextAlignmentOptions.Center);
             }
-            sLabel.raycastTarget = aLabel.raycastTarget = true;
-            Tip.On(sLabel, "Shields", "Each side has its own shields. A hit takes them off the side facing the shooter. Each side gets 1 back at the start of your turn. Cyan lines round the base, one per point.");
-            Tip.On(aLabel, "Armor", "After shields, the armor of the side hit takes that much off every hit. Lances ignore it. Brace and Hold the Line add to every side until your next turn. On the table, the steel plates inside a ship's shield lines are its armor, one per point.");
+            Inspect(card, s, "shields", "Shields", "Each side has its own shields. A hit takes them off the side facing the shooter. Each side gets 1 back at the start of your turn. Cyan lines round the base, one per point.", Gloss.Shield, x, y + 15, 250, 15);
+            Inspect(card, s, "armor", "Armor", "After shields, the armor of the side hit takes that much off every hit. Lances ignore it. Brace and Hold the Line add to every side until your next turn. On the table, the steel plates inside a ship's shield lines are its armor, one per point.", "a9b0c0", x, y + 30, 250, 15);
         }
 
         static readonly System.Text.RegularExpressions.Regex Amounts = new System.Text.RegularExpressions.Regex(@"(?<![\w>])([+-]?\d+)(?= (dmg|damage|Heat|heat|shields?|hull|armor|actions?)(?!\w))");
@@ -2919,6 +2931,9 @@ namespace Silence.View
             if (paneEdge != null && paneEdge.anchorMin == paneEdge.anchorMax) paneEdge.sizeDelta = new Vector2(DescW, h);
             Ui.Place(stem.rectTransform, stem.rectTransform.anchoredPosition.x, y + h, 2, SlotY - y - h);
             if (hot) HeatPreview(ship, heat);
+            // past the cap the ship would have without them: the relics that hold the rest light up
+            if (ship != null && !order && heat > 0 && ship.HeatCapFromRelics > 0 && ship.Heat + heat > ship.HeatCap - ship.HeatCapFromRelics)
+                DrawSources(descRoot, SourcesOf(ship, "heat"), 20f, ConsoleY - 8f);
         }
 
         /// <summary>Makes a label as tall as its wrapped lines and returns that height.</summary>
@@ -3510,6 +3525,7 @@ namespace Silence.View
         void Update()
         {
             TickFeel();
+            TickActs();
             if (finishedField != null && (mode == Mode.Busy || mode == Mode.Over)) RememberPointer();
             var kb = Keyboard.current;
             if (kb == null || battle == null || helpShade != null) return;
@@ -4227,6 +4243,7 @@ namespace Silence.View
                 ApplySpeed();
                 EnsureShown(false);
                 var sh = e.ShipId >= 0 ? shown[e.ShipId] : null;
+                ShowActs(e.Kind == OpenEventKind.Fired ? logCursor - 2 : logCursor - 1); // a hit's own come up as it lands
                 switch (e.Kind)
                 {
                     case OpenEventKind.CrewPaid:
@@ -4507,6 +4524,7 @@ namespace Silence.View
                         consequences.TryGetValue(logCursor, out var effect);
                         bool grouped = ShowHit(e, effect);
                         Impact(e, target, effect.Effect != OpenEffect.None, grouped);
+                        ShowActs(logCursor - 1);
                         string summary = grouped && contacts.TryGetValue(e.TargetId, out var cluster)
                             ? $"{battle.Get(e.TargetId).Name}   {cluster.Label.text}" : OpenNarration.Describe(battle, e);
                         if (upgrade != null && used.SourceId == e.ShipId && !e.Chain)
@@ -4646,6 +4664,7 @@ namespace Silence.View
             }
             theirPlayback = false;
             ApplySpeed();
+            ShowActs(battle.Log.Count);
             SyncShown();
             selected = null;
             helmPreview = -1;

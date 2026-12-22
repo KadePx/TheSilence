@@ -15,12 +15,20 @@ namespace Silence.Editor
         public const string Path = "Temp/test-summary.txt";
 
         [MenuItem("Silence/Run Tests (summary)")]
-        public static void Run()
+        public static void Run() => Execute(new Filter { testMode = TestMode.EditMode });
+
+        /// <summary>Only the named test classes ("ActivationTests", "BuildRelicTests"), for a quick check while working. The whole suite still decides.</summary>
+        public static void RunOnly(params string[] classes) => Execute(new Filter
+        {
+            testMode = TestMode.EditMode, groupNames = System.Array.ConvertAll(classes, c => $"^Silence\\.Tests\\.{c}\\."),
+        });
+
+        static void Execute(Filter filter)
         {
             File.WriteAllText(Path, "RUNNING\n");
             var api = ScriptableObject.CreateInstance<TestRunnerApi>();
             api.RegisterCallbacks(new Callbacks());
-            api.Execute(new ExecutionSettings(new Filter { testMode = TestMode.EditMode }));
+            api.Execute(new ExecutionSettings(filter));
         }
 
         sealed class Callbacks : ICallbacks

@@ -223,6 +223,32 @@ namespace Silence.Core.Run
         /// hull role ("brander", "tug"). Empty: it always does something (<see cref="RunRules.Serves"/>).
         /// </summary>
         public string Needs = "";
+
+        /// <summary>The relic as a battle knows it, with the keys of everything it can be seen doing there (<see cref="Open.OpenActivation.Key"/>).</summary>
+        public Open.OpenKeepsake Keepsake()
+        {
+            var k = new Open.OpenKeepsake { Id = Id, Name = Name, Icon = Icon, Text = Text, HeatCap = HeatCap, Shields = Shields };
+            void Key(bool has, string key) { if (has) k.Keys.Add(key); }
+            Key(Perk != "", Perk);
+            Key(FirstTurnCommand > 0, Open.ActKey.FirstCommand);
+            Key(HeatCap > 0, Open.ActKey.HeatCap);
+            Key(Shields > 0, Open.ActKey.Shields);
+            Key(MendPerTurn > 0, Open.ActKey.Mend);
+            Key(LowHullArmor > 0, Open.ActKey.LowHullArmor);
+            Key(PlasmaStacks > 0, Open.ActKey.PlasmaStacks);
+            Key(IonStacks > 0, Open.ActKey.IonStacks);
+            Key(BurningBonus > 0, Open.ActKey.BurningBonus);
+            Key(IonisedBonus > 0, Open.ActKey.IonisedBonus);
+            Key(Focus > 0, Open.ActKey.Focus);
+            Key(PointBlank > 0, Open.ActKey.PointBlank);
+            Key(LanceNoLong, Open.ActKey.LanceNoLong);
+            Key(SteadyReach > 0, Open.ActKey.SteadyReach);
+            Key(Evading > 0, Open.ActKey.Evading);
+            Key(StatusWard > 0, Open.ActKey.StatusWard);
+            Key(IonMarks > 0, Open.ActKey.IonMarks);
+            Key(BurnSpread > 0, Open.ActKey.BurnSpread);
+            return k;
+        }
     }
 
     /// <summary>One way to answer a commander's hail. The effect is code, keyed by <see cref="Id"/>.</summary>

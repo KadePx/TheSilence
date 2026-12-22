@@ -100,7 +100,8 @@ namespace Silence.Meta
                 berth.Ship = EngineArt.Create(berth.Bay, berth.Art, berth.ArtName, at.x, at.y, 1f, Ui.Tone);
                 berth.Home = new Vector2(YardFleetX + BerthEdge, y + BerthEdge) + at;
             }
-            var name = Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, 14, 14, 212, 18);
+            float nameX = Insignia.Draw(t, run.Faction, Veterancy.Rank(content, ship), 12, 9) != null ? 42 : 14;
+            var name = Ui.Label(t, ship.Name.ToUpperInvariant(), Skin.Stencil, 12, Skin.Text, nameX, 14, 226 - nameX, 18);
             name.textWrappingMode = TextWrappingModes.NoWrap;
             name.overflowMode = TextOverflowModes.Ellipsis;
             float frac = ship.MaxHull > 0 ? Mathf.Clamp01(ship.Hull / (float)ship.MaxHull) : 0f;

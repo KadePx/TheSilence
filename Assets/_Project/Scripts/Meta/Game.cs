@@ -233,7 +233,10 @@ namespace Silence.Meta
             {
                 var b = FieldBattle.Build(run, content);
                 // the Fleet Log: every ship in this fight, yours and theirs
-                if (FleetLog.See(Profile, b).Count > 0) SaveProfile();
+                var met = FleetLog.See(Profile, b);
+                if (met.Count > 0) SaveProfile();
+                // the battle announces the enemy's; your own ships are only new to the log
+                BattleLauncher.NewContacts = met.FindAll(art => b.Ships.Exists(s => s.Side == Silence.Core.Open.OpenSide.Enemy && s.Art == art));
                 return b;
             };
             // Capture text, never the live battle, for the new offer. A different reward cannot inherit it.
@@ -255,6 +258,7 @@ namespace Silence.Meta
             };
             BattleLauncher.FinishedField = battle =>
             {
+                if (FleetLog.Finish(Profile, battle)) SaveProfile();
                 RunRules.FinishBattle(run, content, FieldBattle.Result(battle, run));
                 if (recap.highlight != null && run.Phase == RunPhase.Reward)
                 {

@@ -170,10 +170,11 @@ namespace Silence.Meta
         }
 
         /// <summary>What was bought goes from the shelf to the slot it is fitted in. The slot stays empty until it lands.</summary>
-        public void Carry(RectTransform dialog, Sprite art, Vector2 from, Vector2 to, Image slotIcon, float at, float length, Action landed)
+        public void Carry(RectTransform dialog, Sprite art, Vector2 from, Vector2 to, Image slotIcon, float at, float length, Action landed, float size = 64f)
         {
             if (art == null || slotIcon == null) return;
-            var icon = Ui.Img(dialog, "Carried", art, from.x - 32, from.y - 32, 64, 64);
+            float half = size / 2f;
+            var icon = Ui.Img(dialog, "Carried", art, from.x - half, from.y - half, size, size);
             var trail = ShapeGraphic.Create(dialog, "Trail");
             Ui.Place(trail.rectTransform, 0, 0, dialog.rect.width, dialog.rect.height);
             trail.transform.SetSiblingIndex(icon.transform.GetSiblingIndex());
@@ -181,7 +182,7 @@ namespace Silence.Meta
             {
                 float k = t * t * (3f - 2f * t);
                 var p = Vector2.Lerp(from, to, k) + Vector2.down * Mathf.Round(46f * Mathf.Sin(Mathf.PI * k)); // y runs down: over the top
-                icon.rectTransform.anchoredPosition = new Vector2(Mathf.Round(p.x - 32), -Mathf.Round(p.y - 32));
+                icon.rectTransform.anchoredPosition = new Vector2(Mathf.Round(p.x - half), -Mathf.Round(p.y - half));
                 icon.enabled = t > 0f && t < 1f;
                 slotIcon.enabled = t >= 1f;
                 trail.Clear();

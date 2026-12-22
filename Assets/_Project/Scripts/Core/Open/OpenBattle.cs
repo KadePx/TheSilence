@@ -62,6 +62,8 @@ namespace Silence.Core.Open
         public bool LastLightUsed;
         /// <summary>Crane's Tally has taken its one weapon this fight.</summary>
         public bool TallyUsed;
+        /// <summary>How much of the first turn's extra command the relics gave (the rest is officers and what the hail said).</summary>
+        public int FirstTurnCommand;
     }
 
     /// <summary>What one hit would do, worked out without changing anything: the rules and the view's forecast share it.</summary>
@@ -325,6 +327,10 @@ namespace Silence.Core.Open
         public int BraceArmor;
         /// <summary>Extra damage on its next weapon (the Overcharge order, a veteran's Opening Salvo).</summary>
         public int Overcharge;
+        /// <summary>How much of <see cref="Overcharge"/> is the Opening Salvo perk's.</summary>
+        public int OpeningSalvo;
+        /// <summary>How much of its shields and of its heat cap come from relics, and how much of its shields from Hardened Shields.</summary>
+        public int ShieldsFromRelics, ShieldsFromPerk, HeatCapFromRelics;
         /// <summary>Player ships: actions more on the first turn (a veteran's Ready Crew).</summary>
         public int FirstTurnAP;
         /// <summary>Player ships: hull it mends at the start of each of your turns after the first (a relic).</summary>
@@ -333,6 +339,9 @@ namespace Silence.Core.Open
         public int LowHullArmor;
         /// <summary>The armor it has from <see cref="LowHullArmor"/> right now.</summary>
         public int LastDitch => Hull * 2 < MaxHull ? LowHullArmor : 0;
+        /// <summary>Player ships: its veteran rank (0: not a ship of a run) and the ids of the perks it has taken, for the screen.</summary>
+        public int Rank;
+        public readonly List<string> PerkIds = new List<string>();
         /// <summary>Which ship of the run this is (index into <c>RunState.Ships</c>); -1 for any other.</summary>
         public int Slot = -1;
         /// <summary>A nemesis commander's ship.</summary>
@@ -1176,7 +1185,12 @@ namespace Silence.Core.Open
         public void Tether(OpenShip by, OpenShip target, int turns)
         {
             if (by == null || target == null || !target.Alive || target.IsCraft || turns <= 0 || (target.Tethered >= turns && Get(target.TetheredBy)?.Alive == true)) return;
-            if (target.Anchored || (target.Side == OpenSide.Player && Perks.Has("anchor_stone"))) return;
+            if (target.Anchored) return;
+            if (target.Side == OpenSide.Player && Perks.Has("anchor_stone"))
+            {
+                Activate("anchor_stone", target, 0, true);
+                return;
+            }
             target.Tethered = turns;
             target.TetheredBy = by.Id;
             target.TetherLength = OpenMath.Dist(by.Pos, target.Pos) + turns * OpenMath.Span;
@@ -1209,7 +1223,12 @@ namespace Silence.Core.Open
         public int Shove(Vec from, OpenShip target, int distance, bool pull = false, int rockDamage = ShoveRockDamage)
         {
             if (target == null || !target.Alive || target.IsCraft || distance <= 0 || from == target.Pos) return 0;
-            if (target.Anchored || (target.Side == OpenSide.Player && Perks.Has("anchor_stone"))) return 0;
+            if (target.Anchored) return 0;
+            if (target.Side == OpenSide.Player && Perks.Has("anchor_stone"))
+            {
+                Activate("anchor_stone", target, 0, true);
+                return 0;
+            }
             if (pull) distance = Math.Min(distance, Math.Max(0, OpenMath.Dist(from, target.Pos) - target.Radius - OpenMath.Span));
             if (distance <= 0) return 0;
             var start = target.Pos;
@@ -1403,9 +1422,11 @@ namespace Silence.Core.Open
             {
                 case OpenKind.Fire:
                     int extra = ShotBonus(src, card, choice.Expend);
-                    src.Overcharge = 0;
+                    int salvo = card.Weapon.NoDamage ? 0 : src.OpeningSalvo, first = Log.Count;
+                    src.Overcharge = src.OpeningSalvo = 0;
                     if (card.Weapon.Missile) Launch(src, card.Weapon, target, extra);
                     else Fire(src, card.Weapon, target, extra, choice.Expend && card.ExpendIgnoresShields, choice.Pull);
+                    if (salvo > 0) Activate(ActKey.OpeningSalvo, card.Weapon.Missile ? src : target, salvo, false, EventFrom(first, card.Weapon.Missile ? OpenEventKind.Launched : OpenEventKind.Fired, src.Id));
                     break;
                 case OpenKind.Detonate:
                 {
@@ -1416,10 +1437,11 @@ namespace Silence.Core.Open
                     src.Hull = 0;
                     Destroy(src, OpenLoss.Detonation);
                     Burst(at, src.Id, reach, card.Amount, card.Name, "other", src, "detonate");
+                    if (fuse) Activate("martyrs_fuse", src);
                     foreach (var s in Ships.ToArray())
                     {
                         if (!s.Alive || s.IsCraft || s == src || OpenMath.Dist(at, s.Pos) - s.Radius > reach) continue;
-                        int stacks = Math.Max(0, fire - (s.Side == OpenSide.Player ? Perks.StatusWard : 0));
+                        int stacks = Warded(s, fire);
                         if (stacks == 0) continue;
                         s.Burning += stacks;
                         s.BurnedBy = src.Id;
@@ -1471,11 +1493,13 @@ namespace Silence.Core.Open
                     src.Heat -= vented;
                     src.Burning = 0; // venting puts a fire out
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Vented, ShipId = src.Id, TargetId = -1, Amount = vented });
+                    int plume = Log.Count;
                     if (vented >= 2 && src.Side == OpenSide.Player && Perks.Has("bleed_valves"))
                         foreach (var s in Ships.ToArray())
                             // Bleed Valves: the plume scalds whatever is close
                             if (s.Alive && s.Side == OpenSide.Enemy && OpenMath.Dist(s.Pos, src.Pos) - s.Radius - src.Radius <= 3 * OpenMath.Span)
                                 Hit(src.Pos, src.Id, vented / 2, "Bleed Valves", s, false, "other", true);
+                    if (EventFrom(plume, OpenEventKind.Fired, src.Id) >= 0) Activate("bleed_valves", src, vented / 2, false, plume - 1);
                     break;
                 case OpenKind.Brace:
                     src.BraceArmor += card.Amount;
@@ -1577,6 +1601,7 @@ namespace Silence.Core.Open
                     if (s.IsCraft || s.FiredThisTurn || s.MaxShields <= 0) continue;
                     for (int i = 0; i < 4; i++) s.ShieldArcs[i] = Math.Max(s.ShieldArcs[i], Math.Min(s.MaxShields + s.ShieldOver, s.ShieldArcs[i] + 2));
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Shields, ShipId = s.Id, TargetId = -1, Amount = 2 });
+                    Activate("patient_hull", s, 2);
                 }
             // your ships moved when you clicked; nothing of yours drifts
             FlyCraft(OpenSide.Player);
@@ -1617,6 +1642,7 @@ namespace Silence.Core.Open
                     {
                         s.Burning += 2;
                         Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Burning, Text = $"BURNING {s.Burning}" });
+                        Activate("kindling_doctrine", s, 2);
                     }
                     continue;
                 }
@@ -1712,17 +1738,20 @@ namespace Silence.Core.Open
                     lost.Wait = Math.Max(lost.Wait, 2);
                     var flagship = Flag();
                     if (flagship != null) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = flagship.Id, TargetId = -1, Amount = 1, Text = $"UNWRITTEN  {lost.Name.ToUpperInvariant()}" });
+                    if (Turn == 1) Activate("unwritten_order", flagship, 2);
                 }
             }
             int mineShips = 0;
             foreach (var s in Live(OpenSide.Player)) if (!s.IsCraft) mineShips++;
             if (Turn == 1 && Perks.Has("quorum_bell")) Command += Math.Max(0, mineShips - 3);
+            int salvoesLost = 0;
             if (Turn > 1 && Perks.Has("paper_trail"))
             {
                 // Paper Trail: each of your salvoes shot down since your last turn began is a point of command now
                 int from = Log.FindLastIndex(e => e.Kind == OpenEventKind.TurnStarted);
                 for (int i = Math.Max(0, from); i < Log.Count; i++)
-                    if (Log[i].Kind == OpenEventKind.MissileLost && Log[i].Text != null && Log[i].Text.StartsWith("shot down") && Get(Log[i].ShipId)?.Side == OpenSide.Player) Command++;
+                    if (Log[i].Kind == OpenEventKind.MissileLost && Log[i].Text != null && Log[i].Text.StartsWith("shot down") && Get(Log[i].ShipId)?.Side == OpenSide.Player) salvoesLost++;
+                Command += salvoesLost;
             }
             var relayFlag = Flag();
             foreach (var s in Live(OpenSide.Player))
@@ -1762,6 +1791,7 @@ namespace Silence.Core.Open
                     int mend = Math.Min(s.MendPerTurn, s.MaxHull - s.Hull);
                     s.Hull += mend;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = mend, Text = $"MENDS {mend}" });
+                    Activate(ActKey.Mend, s, mend);
                 }
                 if (InSynapse(s) && s.Hull < s.MaxHull)
                 {
@@ -1786,6 +1816,7 @@ namespace Silence.Core.Open
             MarkedId = -1;
             Sortie = false;
             Log.Add(new OpenEvent { Kind = OpenEventKind.TurnStarted, Amount = Turn, ShipId = -1, TargetId = -1 });
+            TurnActivations(mineShips, salvoesLost);
             // every enemy declares what it will fire at, so you can see it coming
             foreach (var s in Ships.ToArray())
                 if (s.Alive && s.Side == OpenSide.Enemy && !s.IsCraft)
@@ -1863,8 +1894,13 @@ namespace Silence.Core.Open
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Moved, ShipId = c.Id, TargetId = -1, From = from, To = c.Pos, Path = new[] { from, c.Pos } });
                 }
                 if (OpenMath.Dist(c.Pos, target.Pos) - target.Radius - c.Radius > CraftReach) continue;
+                bool lantern = side == OpenSide.Player && Perks.Has("mothers_lantern") && NearCarrier(c);
                 for (int a = 0; a < (sortie ? 2 : 1) && target.Alive; a++)
-                    Hit(c.Pos, c.Id, c.Weapons[0].Damage + (side == OpenSide.Player && Perks.Has("mothers_lantern") && NearCarrier(c) ? 1 : 0), c.Weapons[0].Name, target, false, "craft");
+                {
+                    int first = Log.Count;
+                    Hit(c.Pos, c.Id, c.Weapons[0].Damage + (lantern ? 1 : 0), c.Weapons[0].Name, target, false, "craft");
+                    if (lantern) Activate("mothers_lantern", target, 1, false, EventFrom(first, OpenEventKind.Fired, c.Id));
+                }
                 if (side == OpenSide.Enemy) CheckGuards(c);
                 if (CheckOver()) return;
             }
@@ -1986,11 +2022,14 @@ namespace Silence.Core.Open
         {
             foreach (var s in Ships.ToArray())
             {
-                if (!s.Alive || s.Side != OpenSide.Player || s.HeatCap <= 0 || s.Heat <= s.HeatCap) continue;
+                if (!s.Alive || s.Side != OpenSide.Player || s.HeatCap <= 0) continue;
+                // hotter than its own cap and still under the one it has: the relics kept the fire off it
+                if (s.HeatCapFromRelics > 0 && s.Heat <= s.HeatCap && s.Heat > s.HeatCap - s.HeatCapFromRelics) Activate(ActKey.HeatCap, s, s.Heat - (s.HeatCap - s.HeatCapFromRelics), true);
+                if (s.Heat <= s.HeatCap) continue;
                 if (s.Heat < s.HeatCap + StrainMargin)
                 {
                     // the redline: a little over the cap sets the ship on fire, one Burning for each point over
-                    int stacks = Math.Max(0, s.Heat - s.HeatCap - Perks.StatusWard);
+                    int stacks = Warded(s, s.Heat - s.HeatCap);
                     s.Burning += stacks;
                     if (stacks > 0) s.BurnedBy = -1; // its own reactor
                     if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = s.Id, TargetId = -1, Amount = s.Burning, Text = $"REDLINE  BURNING {s.Burning}" });
@@ -2165,6 +2204,7 @@ namespace Silence.Core.Open
                 Perks.ColdOpticsUsed = true;
                 extra += optics;
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = from.Id, TargetId = -1, Amount = optics, Text = $"COLD OPTICS +{optics}" });
+                Activate("cold_optics", from, optics);
             }
             int jumps = w.Jumps + (mine && w.Jumps > 0 && Perks.Has("copper_halo") ? 1 : 0);
             int push = w.Push + (mine && w.Push > 0 ? (Perks.Has("lodestone") ? 2 * OpenMath.Span : 0) + (w.Name == "Tow Cable" && Perks.Has("tow_charts") ? 2 * OpenMath.Span : 0) : 0);
@@ -2179,14 +2219,23 @@ namespace Silence.Core.Open
             {
                 for (int shot = 0; shot < Math.Max(1, w.Shots) && t.Alive && from.Alive; shot++)
                     total += Strike(from, origin, w, t, w.Damage + extra, pastShields);
-                if (t.Alive && push > 0) Shove(origin, t, push, pull || w.PullOnly, mine && Perks.Has("shatter_point") ? 2 * ShoveRockDamage : ShoveRockDamage);
+                if (!t.Alive || push <= 0) continue;
+                int shoved = Log.Count;
+                bool went = Shove(origin, t, push, pull || w.PullOnly, mine && Perks.Has("shatter_point") ? 2 * ShoveRockDamage : ShoveRockDamage) > 0;
+                if (went && mine && Perks.Has("lodestone")) Activate("lodestone", t, 2, false, shoved);
+                if (went && mine && w.Name == "Tow Cable" && Perks.Has("tow_charts")) Activate("tow_charts", t, 2, false, shoved);
+                int rock = mine && Perks.Has("shatter_point") ? EventFrom(shoved, OpenEventKind.Collision, t.Id) : -1;
+                if (rock >= 0) Activate("shatter_point", t, ShoveRockDamage, false, rock);
             }
             if (w.Pierce > 0 && !w.Sweep)
             {
                 var next = Behind(from, origin, target, w.Pierce);
                 // Tungsten Cores: the shot loses nothing going through. Plumb Line: the ship lined up behind takes 2 more.
                 chaining = next != null;
+                int through = Log.Count;
                 if (next != null) total += Strike(from, origin, w, next, (w.Damage + extra) / (mine && Perks.Has("tungsten_cores") ? 1 : 2) + (mine && Perks.Has("plumb_line") ? 2 : 0), pastShields);
+                if (next != null && mine && Perks.Has("tungsten_cores")) Activate("tungsten_cores", next, w.Damage + extra - (w.Damage + extra) / 2, false, EventFrom(through, OpenEventKind.Fired, from.Id));
+                if (next != null && mine && Perks.Has("plumb_line")) Activate("plumb_line", next, 2, false, EventFrom(through, OpenEventKind.Fired, from.Id));
             }
             chaining = false;
             if (jumps > 0)
@@ -2209,7 +2258,11 @@ namespace Silence.Core.Open
                     done.Add(next);
                     chaining = true;
                     // Ground Fault: an arc that jumps onto a craft burns it out
-                    total += Strike(from, last.Pos, w, next, next.IsCraft && mine && Perks.Has("ground_fault") ? next.Hull + 20 : Math.Max(1, w.Damage + extra - j), pastShields);
+                    int jumped = Log.Count;
+                    bool grounds = next.IsCraft && mine && Perks.Has("ground_fault");
+                    total += Strike(from, last.Pos, w, next, grounds ? next.Hull + 20 : Math.Max(1, w.Damage + extra - j), pastShields);
+                    if (j > w.Jumps) Activate("copper_halo", next, 0, false, EventFrom(jumped, OpenEventKind.Fired, from.Id));
+                    if (grounds) Activate("ground_fault", next, 0, false, EventFrom(jumped, OpenEventKind.Fired, from.Id));
                     last = next;
                 }
             }
@@ -2218,7 +2271,7 @@ namespace Silence.Core.Open
                 foreach (var o in Ships.ToArray())
                 {
                     if (!o.Alive || o.IsCraft || (o != target && OpenMath.Dist(target.Pos, o.Pos) - o.Radius > w.Splash)) continue;
-                    int stacks = Math.Max(0, w.SplashBurn - (o.Side == OpenSide.Player ? Perks.StatusWard : 0));
+                    int stacks = Warded(o, w.SplashBurn);
                     if (stacks == 0) continue;
                     o.Burning += stacks;
                     o.BurnedBy = from.Id;
@@ -2248,15 +2301,16 @@ namespace Silence.Core.Open
                     Perks.TallyUsed = true;
                     gun.Disabled = 2;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = 2, Effect = OpenEffect.Weapon, HitRef = hitRef, DisabledGun = gun.Name, Text = $"BOARDED  {gun.Name.ToUpperInvariant()} HELD 2 TURNS" });
+                    Activate("cranes_tally", t);
                 }
             }
-            int ward = t.Side == OpenSide.Player ? Perks.StatusWard : 0;
             if (w.StripAll > 0)
                 for (int a = 0; a < 4; a++)
                     if (a != arc) t.ShieldArcs[a] = Math.Max(0, t.ShieldArcs[a] - w.StripAll);
-            if (w.Ionise - ward > 0)
+            int ionise = Warded(t, w.Ionise);
+            if (ionise > 0)
             {
-                t.Ionised += w.Ionise - ward;
+                t.Ionised += ionise;
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = t.Ionised, Text = $"IONISED {t.Ionised}" });
             }
             if (w.BreachBare && bare && t.Armor[arc] > 0 && !t.Breached[arc])
@@ -2274,6 +2328,7 @@ namespace Silence.Core.Open
                 int heat = w.HeatDealt + (from.Side == OpenSide.Player && Perks.Has("feverglass") ? 1 : 0);
                 t.Heat += heat;
                 Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = t.Id, TargetId = -1, Amount = t.Heat, Text = t.HeatCap > 0 ? $"+{heat} HEAT  {t.Heat}/{t.HeatCap}" : $"+{heat} HEAT" });
+                if (heat > w.HeatDealt) Activate("feverglass", t, heat - w.HeatDealt);
             }
             if (w.Tether > 0) Tether(from, t, w.Tether);
             return hull;
@@ -2349,11 +2404,7 @@ namespace Silence.Core.Open
             int rest = damage - r.Absorbed;
             r.Past = rest > 0;
             bool lance = weapon != null && weapon.Type == OpenDamage.Lance;
-            int plate = target.Breached[arc] ? 0 : Math.Max(0, target.Armor[arc] - target.Corroded);
-            // Grapnel Teeth: a ship of yours in a brawl, an enemy ship within 4 spans, has 1 more armor
-            int teeth = target.Side == OpenSide.Player && !target.IsCraft && Perks.Has("grapnel_teeth")
-                && Ships.Exists(o => o.Alive && o.Side == OpenSide.Enemy && !o.IsCraft && OpenMath.Dist(o.Pos, target.Pos) - o.Radius - target.Radius <= 4 * OpenMath.Span) ? 1 : 0;
-            r.Armored = lance ? 0 : Math.Min(rest, rest > 0 ? plate + target.BraceArmor + target.Evading + target.LastDitch + teeth : 0);
+            r.Armored = lance ? 0 : Math.Min(rest, rest > 0 ? PlateOn(target, arc) + target.BraceArmor + target.Evading + target.LastDitch + Teeth(target) : 0);
             r.Hull = Math.Min(target.Hull, rest - r.Armored);
             return r;
         }
@@ -2375,8 +2426,18 @@ namespace Silence.Core.Open
             var arc = OpenMath.ArcOf(target.Pos, target.Heading, fromPos);
             var r = Resolve(fromPos, Get(fromId), damage, target, source, pastShields, weapon);
             int absorbed = r.Absorbed, armored = r.Armored, hull = r.Hull;
-            if (Bosses.Gavel(this, Get(fromId), target)) absorbed = armored = hull = 0;
+            WeighHit(fromPos, Get(fromId), target, weapon, missile, r);
+            int whole = absorbed + armored + hull;
+            if (Bosses.Gavel(this, Get(fromId), target))
+            {
+                absorbed = armored = hull = 0;
+                inHit.Clear();
+                inHit.Add(("speakers_gavel", target, whole, true));
+            }
+            int unshared = hull;
+            bool lit = Perks.LastLightUsed;
             hull = Bosses.Share(this, target, hull);
+            if (target.Side == OpenSide.Player && hull < unshared) inHit.Add((Perks.LastLightUsed && !lit ? "last_light" : "anthem_shard", target, unshared - hull, true));
             target.ShieldArcs[(int)arc] -= absorbed;
             target.Hull -= hull;
             target.Ablative = Math.Max(0, target.Ablative - hull);
@@ -2407,6 +2468,7 @@ namespace Silence.Core.Open
                 Amount = hull, Absorbed = absorbed, Armored = armored, Arc = arc, Text = name, Missile = missile, Band = r.Band, Focus = r.Focus,
                 Type = weapon != null ? weapon.Type : OpenDamage.Kinetic, Style = missile ? StyleOf(weapon) : weapon?.Family, Chain = chaining && !missile, Deflected = r.Deflected,
             });
+            HitLanded(hitRef - 1);
             Bosses.Struck(this, Get(fromId), target, weapon, hull + absorbed);
             if (target.Alive && weapon != null && weapon.Snare && !target.IsCraft) Snare(target);
             if (target.Alive && weapon != null && weapon.Stacks > 0)
@@ -2415,32 +2477,34 @@ namespace Silence.Core.Open
                 // Your relics add to what you leave on them and take from what they leave on you.
                 var shooter = Get(fromId);
                 bool mine = shooter != null && shooter.Side == OpenSide.Player && target.Side == OpenSide.Enemy;
-                int ward = target.Side == OpenSide.Player ? Perks.StatusWard : 0;
                 if (weapon.Type == OpenDamage.Plasma && r.Past)
                 {
-                    int stacks = Math.Max(0, weapon.Stacks + (mine ? Perks.PlasmaStacks : 0) - ward);
+                    int stacks = Warded(target, weapon.Stacks + (mine ? Perks.PlasmaStacks : 0));
                     target.Burning += stacks;
                     if (stacks > 0) target.BurnedBy = fromId;
                     if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Burning, Text = $"BURNING {target.Burning}" });
+                    if (mine && Perks.PlasmaStacks > 0) Activate(ActKey.PlasmaStacks, target, Perks.PlasmaStacks);
                 }
                 if (weapon.Type == OpenDamage.Acid && (r.Past || r.Armored > 0))
                 {
                     // acid that reaches the plating eats it: armor off every side, for the rest of the fight
-                    int stacks = Math.Max(0, weapon.Stacks - ward);
+                    int stacks = Warded(target, weapon.Stacks);
                     target.Corroded += stacks;
                     if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Corroded, Text = $"CORRODED {target.Corroded}" });
                 }
                 if (weapon.Type == OpenDamage.Ion)
                 {
-                    int stacks = r.Absorbed > 0 ? Math.Max(0, weapon.Stacks + (mine ? Perks.IonStacks : 0) - ward) : 0;
+                    int stacks = r.Absorbed > 0 ? Warded(target, weapon.Stacks + (mine ? Perks.IonStacks : 0)) : 0;
                     target.Ionised += stacks;
                     if (stacks > 0) Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Ionised, Text = $"IONISED {target.Ionised}" });
+                    if (stacks > 0 && mine && Perks.IonStacks > 0) Activate(ActKey.IonStacks, target, Perks.IonStacks);
                     if (mine && Perks.IonMarks > 0)
                     {
                         // the ion shows the rest of the fleet where to aim: marked until your next turn
                         MarkedId = target.Id;
                         target.Marked += Perks.IonMarks;
                         Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = target.Marked, Text = $"MARKED {target.Marked}" });
+                        Activate(ActKey.IonMarks, target, Perks.IonMarks);
                     }
                 }
             }
@@ -2453,7 +2517,8 @@ namespace Silence.Core.Open
         public OpenMissile Launch(OpenShip from, OpenWeapon weapon, OpenShip target, int extra = 0)
         {
             OpenMissile first = null;
-            int count = Math.Max(1, weapon.Salvo) + (weapon.Salvo > 1 && from.Side == OpenSide.Player && Perks.Has("wide_racks") ? 2 : 0);
+            bool racks = weapon.Salvo > 1 && from.Side == OpenSide.Player && Perks.Has("wide_racks");
+            int count = Math.Max(1, weapon.Salvo) + (racks ? 2 : 0), before = Log.Count;
             for (int i = 0; i < count; i++)
             {
                 // a swarm leaves side by side, so each rocket can be seen and shot at
@@ -2469,6 +2534,7 @@ namespace Silence.Core.Open
                 Hunt(m);
             }
             Missiles.RemoveAll(x => !x.Alive);
+            if (racks) Activate("wide_racks", from, 2, false, before);
             return first;
         }
 
@@ -2561,12 +2627,17 @@ namespace Silence.Core.Open
         void Burst(Vec at, int fromId, int radius, int damage, string name, string source, OpenShip except, string style)
         {
             Log.Add(new OpenEvent { Kind = OpenEventKind.Blast, ShipId = fromId, TargetId = -1, Amount = radius, From = at, To = at, Text = name, Style = style });
+            int blast = Log.Count - 1;
             for (int i = 0, count = Ships.Count; i < count; i++)
             {
                 var s = Ships[i];
                 if (!s.Alive || s == except || OpenMath.Dist(at, s.Pos) - s.Radius > radius) continue;
                 // Fuse Discipline: your own bursts leave your ships alone
-                if (s.Side == OpenSide.Player && Perks.Has("fuse_discipline") && Get(fromId)?.Side == OpenSide.Player) continue;
+                if (s.Side == OpenSide.Player && Perks.Has("fuse_discipline") && Get(fromId)?.Side == OpenSide.Player)
+                {
+                    Activate("fuse_discipline", s, damage, true, blast);
+                    continue;
+                }
                 Hit(s.Pos == at ? new Vec(at.X + 1, at.Y) : at, fromId, damage, name, s, true, source);
             }
         }
@@ -2705,7 +2776,7 @@ namespace Silence.Core.Open
                 if (!s.Alive || s.IsCraft || (s != t && OpenMath.Dist(at, s.Pos) - s.Radius > w.Blast)) continue;
                 if (w.BlastStrip > 0)
                     for (int a = 0; a < 4; a++) s.ShieldArcs[a] = Math.Max(0, s.ShieldArcs[a] - w.BlastStrip);
-                int stacks = Math.Max(0, w.BlastIonise - (s.Side == OpenSide.Player ? Perks.StatusWard : 0));
+                int stacks = Warded(s, w.BlastIonise);
                 if (stacks > 0)
                 {
                     s.Ionised += stacks;
@@ -2738,6 +2809,7 @@ namespace Silence.Core.Open
                     heir.Corroded += ship.Corroded;
                     heir.Marked += ship.Marked;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = heir.Id, TargetId = -1, Text = "CONTAGION" });
+                    Activate("contagion_logic", heir);
                 }
             }
             // A ship's abilities go with it; fleet orders belong to the fleet and stay.
@@ -2751,6 +2823,7 @@ namespace Silence.Core.Open
                     o.Burning += Perks.BurnSpread;
                     o.BurnedBy = ship.BurnedBy;
                     Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = o.Id, TargetId = -1, Amount = o.Burning, Text = $"BURNING {o.Burning}" });
+                    Activate(ActKey.BurnSpread, o, Perks.BurnSpread);
                 }
         }
 

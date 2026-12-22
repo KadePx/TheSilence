@@ -25,6 +25,15 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void EveryFleetHasItsInsigniaAndTheLogItsFrames()
+        {
+            foreach (string fleet in new[] { "asc", "con", "cho" })
+                for (int rank = 2; rank <= Silence.Core.Run.Veterancy.MaxRank; rank++) Has($"insignia_{fleet}_{rank}");
+            Has("log_frame_gilded");
+            Has("log_frame_banner");
+        }
+
+        [Test]
         public void EveryOfficerHasAPhotographInBothSizes()
         {
             var content = ContentLoader.Load("concord");

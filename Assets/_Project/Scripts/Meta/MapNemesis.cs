@@ -343,6 +343,8 @@ namespace Silence.Meta
                 var relic = content.Relic(run.Relics[i]);
                 var icon = Ui.Art(card.transform, ArtOr(relic.Icon, "icon_relic"), 18 + (i % perRow) * 54, 32 + (i / perRow) * 54, 1f);
                 Tip.Relic(icon, relic);
+                shelf.Add((icon, fleetRoot.anchoredPosition * new Vector2(1f, -1f) + new Vector2(18 + (i % perRow) * 54 + 24, y + 32 + (i / perRow) * 54 + 24)));
+                icon.enabled = !RelicWaiting(i);
                 var relay = icon.gameObject.AddComponent<PointerRelay>();
                 relay.Enter = () => SetInfo($"<color=#c9a24a>{(relic.Trophy ? "TROPHY" : "RELIC")}</color>  {relic.Name}: {Gloss.Numbers(relic.Text)}");
                 relay.Exit = () => SetInfo(DefaultInfo());

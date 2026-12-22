@@ -101,7 +101,7 @@ namespace Silence.Core.Open
                         break;
                     }
                 if (!t.Alive) continue;
-                int stacks = Math.Max(0, w.Stacks - (t.Side == OpenSide.Player ? Perks.StatusWard : 0));
+                int stacks = ion || w.Type == OpenDamage.Plasma || w.Type == OpenDamage.Acid ? Warded(t, w.Stacks) : 0;
                 if (ion)
                 {
                     t.Shields = 0;

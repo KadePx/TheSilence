@@ -69,13 +69,14 @@ namespace Silence.Meta
             {
                 ("Practice", () => { BattleLauncher.Clear(); SceneManager.LoadScene(Game.BattleScene); },
                     "A practice battle on its own. It does not touch your run."),
-                ("Fleet log", ShowFleetLog, "Every ship you have met, by faction."),
+                ("Fleet log", ShowFleetLog, null),
                 ("Settings", ShowSettings, null), ("Quit", Quit, null),
             };
             for (int i = 0; i < rest.Length; i++)
             {
                 var b = Ui.Btn(root, rest[i].label, mx + (i % 2) * (bw + gap), y + (i / 2) * (44 + gap), bw, 44, rest[i].act, 16);
                 if (rest[i].tip != null) Tip.On(b.targetGraphic, rest[i].label, rest[i].tip);
+                if (rest[i].label == "Fleet log") FleetLogScreen.Watch(b, bw);
             }
             y += 2 * 44 + gap + 12;
             message = Ui.Body(root, "", 16, mx, y, 760, 40, TextAlignmentOptions.TopLeft, Skin.Dim);
@@ -515,89 +516,8 @@ namespace Silence.Meta
             again.interactable = reroll == 0 && Unlocks.Starters(content).Count(x => Unlocks.IsOpen(x, profile)) > dealt.Count;
         }
 
-        /// <summary>
-        /// The Fleet Log: every ship the field draws, one fleet at a time (a tab each). Its line hulls, then the rare
-        /// variants, then the gate bosses' and rival commanders' own ships. A ship met in battle (on either side) shows
-        /// its picture; one not met yet is a dark shape. Hulls you can take out as a starter are marked. Detail on hover.
-        /// </summary>
-        void ShowFleetLog() => ShowFleetLog("Ascendancy");
-
-        void ShowFleetLog(string faction)
-        {
-            var profile = Game.Profile;
-            var shade = Ui.Fill(root, "LogShade", 0, 0, Ui.RefW, Ui.RefH, new Color(0f, 0f, 0f, 0.85f));
-            shade.raycastTarget = true;
-            const float w = 1800, h = 960, cw = 200, ch = 236, gap = 12;
-            var d = Ui.Plate(shade.transform, "Fleet Log", (Ui.RefW - w) / 2f, (Ui.RefH - h) / 2f, w, h).rectTransform;
-            int met = FleetLog.Entries.Count(e => profile.Seen.Contains(e.Art));
-            Ui.PopHeader(d, $"{met} of {FleetLog.Entries.Length} met", "Fleet Log", closable: true);
-            Ui.PopClose(d, "Back", () => Destroy(shade.gameObject));
-            // one tab per fleet, with how many of its ships are in the log
-            float tx = 460;
-            foreach (string f in new[] { "Ascendancy", "Concord", "Chorus" })
-            {
-                string tab = f;
-                var all = FleetLog.Entries.Where(e => e.Faction == f).ToList();
-                Ui.Tab(d, $"{f} {all.Count(e => profile.Seen.Contains(e.Art))}/{all.Count}", tx, 36, 330, 48, f == faction, () =>
-                {
-                    Destroy(shade.gameObject);
-                    ShowFleetLog(tab);
-                });
-                tx += 342;
-            }
-            // the field art of every hull a player can take out as a starter, any fleet
-            var yours = new System.Collections.Generic.HashSet<string>();
-            foreach (string id in ContentLoader.Factions)
-            {
-                var content = ContentLoader.Load(id);
-                foreach (var hull in Unlocks.Starters(content).Where(x => Unlocks.IsOpen(x, profile)))
-                    yours.Add(FieldBattle.HullArt(hull));
-            }
-            var entries = FleetLog.Entries.Where(e => e.Faction == faction).ToList();
-            var rows = new[]
-            {
-                ("Line ships", entries.Where(e => !e.Rare && e.Role == "").ToList()),
-                ("Rare variants", entries.Where(e => e.Rare).ToList()),
-                ("Commanders", entries.Where(e => e.Role != "").ToList()),
-            };
-            float y = 110;
-            foreach (var (title, row) in rows)
-            {
-                if (row.Count == 0) continue;
-                Ui.Stamp(d, title, 12, 40, y, 400, 14, TextAlignmentOptions.Left, Skin.BrassDark);
-                y += 20;
-                float x = 40;
-                foreach (var e in row)
-                {
-                    bool seen = profile.Seen.Contains(e.Art);
-                    var cell = Ui.Well(d, e.Art, x, y, cw, ch);
-                    cell.raycastTarget = true;
-                    if (e.Rare) Ui.Accent(cell, Skin.Hex(Gloss.Relic));
-                    else if (e.Role != "") Ui.Accent(cell, Skin.Bad);
-                    var sprite = ArtLibrary.Instance.Sprite("iso_" + e.Art + "_east");
-                    if (sprite != null)
-                    {
-                        float sw = Mathf.Min(sprite.rect.width, cw - 12), sh = sprite.rect.height * sw / sprite.rect.width;
-                        Ui.Img(cell.transform, "Ship", sprite, Mathf.Round((cw - sw) / 2f), Mathf.Round(8 + (140 - sh) / 2f), sw, sh,
-                            seen ? Color.white : new Color(0f, 0f, 0f, 0.9f)).raycastTarget = false;
-                    }
-                    // a ship not met is its dark shape and its class, nothing louder than the ships that have been met
-                    var name = Ui.Heading(cell.transform, seen ? e.Name : "", 16, 10, 150, cw - 20, 40, TextAlignmentOptions.TopLeft, Skin.Text);
-                    name.raycastTarget = false;
-                    Ui.FitHeading(name, cw - 20); // a long class name steps down a size rather than running into the line under it
-                    string kind = e.Rare ? $"Rare {e.Class}" : e.Role != "" ? $"{e.Role} - {e.Class}" : e.Class;
-                    Ui.Stamp(cell.transform, kind, 12, 10, 194, cw - 20, 14, TextAlignmentOptions.Left, e.Rare ? Skin.Hex(Gloss.Relic) : e.Role != "" ? Skin.Bad : Skin.Brass);
-                    if (yours.Contains(e.Art)) Ui.Stamp(cell.transform, "Yours to command", 12, 10, 212, cw - 20, 14, TextAlignmentOptions.Left, Skin.Good);
-                    string where = seen ? "Met in battle." : e.Rare ? "Not met yet. Rare: about one enemy ship in twenty." : "Not met yet.";
-                    Tip.On(cell, seen ? e.Name : $"{e.Faction} {e.Class.ToLowerInvariant()}", $"{(seen || !e.Rare ? e.Text + " " : "")}{where}");
-                    x += cw + gap;
-                }
-                y += ch + 22;
-            }
-            y -= 22;
-            if (met == 0) y += 16 + Ui.TextHeight(Ui.Body(d, "Ships go in the log as you meet them in battle, yours and the enemy's.", 16, 40, y + 16, w - 80, 30, TextAlignmentOptions.TopLeft, Skin.Dim));
-            Ui.PopFooter(d, y);
-        }
+        /// <summary>The Fleet Log, shared with the map's menu.</summary>
+        void ShowFleetLog() => FleetLogScreen.Show(root);
 
         /// <summary>The one settings popup, shared with the map and the battle.</summary>
         void ShowSettings() => SettingsPanel.Show(root);

@@ -234,6 +234,8 @@ namespace Silence.Core.Run
         /// <summary>Beside each relic on offer between sectors, the weapon it brings to the hold (a temptation's), or "".</summary>
         public List<string> SectorRelicArms = new List<string>();
         public long Seed;
+        /// <summary>How many of <see cref="Relics"/> have been seen to take their place on the map's shelf. -1: a run saved before this was counted.</summary>
+        public int RelicsShown = -1;
         /// <summary>The Spare Keel relic has brought a lost ship back: it does so once a run.</summary>
         public bool SpareKeelUsed;
         /// <summary>The last gate fight won (an encounter id), for the ending.</summary>

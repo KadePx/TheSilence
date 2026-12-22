@@ -1,3 +1,4 @@
+using System.Linq;
 var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public;
 var ms = (UnityEngine.MonoBehaviour)UnityEngine.Object.FindFirstObjectByType<Silence.Meta.MenuScreen>();
 var r = Silence.Meta.Game.Run; var c = Silence.Meta.Game.Content;
@@ -59,9 +60,26 @@ System.Func<string, int> scan = (name) => {
 
 var mode = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "scanname.txt")).Trim();
 if (mode == "menu") {
+  var root = (UnityEngine.Transform)ms.GetType().GetField("root", BF).GetValue(ms); int own = root.childCount;
   scan("Menu");
   foreach (var m in new[] { "ShowSettings", "ShowSeed", "ShowFleetLog" }) {
     try { var mi = ms.GetType().GetMethod(m, BF, null, System.Type.EmptyTypes, null); mi.Invoke(ms, null); scan(m); } catch (System.Exception e) { outp.Append(m + "=ERR(" + (e.InnerException ?? e).Message + ") "); }
   }
+  // the Fleet Log with nothing met, then with everything met and destroyed, and every commander's dossier both ways
+  // (the pages above are closed and the menu hidden, so only the log is looked at)
+  while (root.childCount > own) UnityEngine.Object.DestroyImmediate(root.GetChild(root.childCount - 1).gameObject);
+  var under = Enumerable.Range(0, own).Select(i => root.GetChild(i).gameObject).Where(x => x.activeSelf).ToList(); foreach (var x in under) x.SetActive(false);
+  var p = Silence.Meta.Game.Profile;
+  System.Action shut = () => { foreach (var t in UnityEngine.Object.FindObjectsByType<UnityEngine.RectTransform>(UnityEngine.FindObjectsSortMode.None)) if (t != null && (t.name == "LogShade" || t.name == "DossierShade")) UnityEngine.Object.DestroyImmediate(t.gameObject); };
+  var kept = (p.Seen, p.NewInLog, p.Destroyed); // put back below: this only looks
+  try {
+    foreach (int kills in new[] { 0, 12 }) {
+      p.NewInLog = new System.Collections.Generic.List<string>();
+      p.Seen = kills == 0 ? new System.Collections.Generic.List<string>() : Silence.Core.Run.FleetLog.Entries.Select(e => e.Art).ToList();
+      p.Destroyed = kills == 0 ? new System.Collections.Generic.List<Silence.Core.Run.ShipTally>() : p.Seen.Select(a => new Silence.Core.Run.ShipTally { Art = a, Count = kills }).ToList();
+      foreach (var f in new[] { "Ascendancy", "Concord", "Chorus" }) { shut(); Silence.Meta.FleetLogScreen.Show(root, f); scan("FleetLog" + f + kills); }
+      foreach (var e in Silence.Core.Run.FleetLog.Entries.Where(e => e.Role != "")) { shut(); typeof(Silence.Meta.FleetLogScreen).GetMethod("ShowDossier", BF).Invoke(null, new object[] { root, e, kills }); scan("Dossier_" + e.Art + kills); }
+    }
+  } finally { foreach (var x in under) x.SetActive(true); shut(); (p.Seen, p.NewInLog, p.Destroyed) = kept; }
 } else scan(mode);
 return outp.ToString();

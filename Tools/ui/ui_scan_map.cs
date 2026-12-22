@@ -66,7 +66,7 @@ System.Action<string> show = (m) => {
 show("ShowBriefing");
 Silence.Core.Run.RunRules.DismissBriefing(r);
 r.Phase = Silence.Core.Run.RunPhase.Map; show("Refresh");
-show("ShowDeck"); show("ShowFleet"); show("ShowFleetList"); show("ShowRelicChoice"); show("ShowEdictChoice"); show("ShowCouncil");
+show("ShowPause"); show("ShowDeck"); show("ShowFleet"); show("ShowFleetList"); show("ShowRelicChoice"); show("ShowEdictChoice"); show("ShowCouncil");
 foreach (var ev in c.Events) {
   r.EventId = ev.Id; r.Phase = Silence.Core.Run.RunPhase.Event; show("ShowEvent");
   try { Silence.Core.Run.RunRules.ChooseEvent(r, c, ev.Choices.Count - 1); r.EventId = ev.Id; show("ShowEventResult"); } catch (System.Exception e) { outp.Append("result " + ev.Id + " ERR(" + e.Message + ") "); }

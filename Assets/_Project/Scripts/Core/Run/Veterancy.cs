@@ -101,12 +101,13 @@ namespace Silence.Core.Run
         /// <summary>What a ship's rank and perks change on the field. Weapons it is granted later get the rank's damage in <see cref="FieldBattle"/>.</summary>
         public static void Apply(OpenShip ship, ShipState s)
         {
+            ship.PerkIds.AddRange(s.Perks);
             foreach (string id in s.Perks)
                 switch (id)
                 {
                     case "fleet_footed": ship.MaxSpeed += FleetFooted; break;
-                    case "hardened_shields": ship.MaxShields += 1; ship.Shields = ship.MaxShields; break;
-                    case "opening_salvo": ship.Overcharge += OpeningSalvo; break;
+                    case "hardened_shields": ship.MaxShields += 1; ship.ShieldsFromPerk += 1; ship.Shields = ship.MaxShields; break;
+                    case "opening_salvo": ship.Overcharge += OpeningSalvo; ship.OpeningSalvo += OpeningSalvo; break;
                     case "ready_crew": ship.FirstTurnAP += 1; break;
                 }
         }

@@ -711,13 +711,19 @@ namespace Silence.Core.Open
             if (lance && dealt > 0 && b.Perks.Has("sundog_prism"))
             {
                 var other = NearestOther(b, target, RefractReach, OpenSide.Enemy);
-                if (other != null) b.Crush(other, SundogDamage, "the Sundog Prism");
+                if (other != null)
+                {
+                    int light = b.Log.Count;
+                    b.Crush(other, SundogDamage, "the Sundog Prism");
+                    b.Activate("sundog_prism", other, SundogDamage, false, light);
+                }
             }
             if (!b.Perks.SealUsed && b.Perks.Has("ninth_seal") && target.Alive && !target.IsCraft)
             {
                 b.Perks.SealUsed = true;
                 target.Marked = Math.Max(target.Marked, SealMarks);
                 b.Log.Add(new OpenEvent { Kind = OpenEventKind.Boost, ShipId = target.Id, TargetId = -1, Amount = SealMarks, Text = $"SENTENCED  MARKED {SealMarks}" });
+                b.Activate("ninth_seal", target, SealMarks);
             }
         }
 

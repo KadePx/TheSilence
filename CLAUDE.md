@@ -52,6 +52,7 @@ and the `Silence.*` namespaces stay as they are: the product name decides where 
 
 - There is no .NET SDK on the dev machine and no `DotnetTests/` project: run tests through Unity.
 - All EditMode tests, short summary: menu **Silence > Run Tests (summary)**, result in `Temp/test-summary.txt`.
+  `Silence.Editor.TestSummary.RunOnly("FleetLogTests", ...)` runs only the named classes, for a quick check while working.
 - All tests in batch mode (editor closed): `Unity -batchmode -projectPath . -runTests -testPlatform EditMode -testResults results.xml`
 - Rotate a sprite to a hex facing: `python Tools/rotsprite.py in.png out.png 60 <canvas>` (canvas = 1.25x the sprite; -60 for SE)
 - Regenerate the placeholder sound effects: `python Tools/make_sfx.py`
@@ -68,7 +69,7 @@ and the `Silence.*` namespaces stay as they are: the product name decides where 
 - Text margins: in Play Mode on the Map scene after `Game.NewRun(seed, faction)`, evaluate `Tools/ui/ui_scan_map.cs`
   (opens every map dialog and lists labels tight to or crossing their frame, wrapped button labels and overlapping
   text). `Tools/ui/ui_scan_screen.cs` scans whatever screen is open (name in `%TEMP%/scanname.txt`; `menu` also opens
-  the menu's pages). Results in `Temp/ui-scan.txt`.
+  the menu's pages, the Fleet Log empty and full, and every dossier). Results in `Temp/ui-scan.txt`.
 
 ## Art
 
@@ -103,6 +104,8 @@ and the `Silence.*` namespaces stay as they are: the product name decides where 
 - Every rules word has one colour and one explanation, in `Gloss` (`View/Tips.cs`). `Ui.Body` and `Ui.Stamp` colour
   those words and make them hoverable on their own; a label whose text is set later uses `Ui.Glossed` and
   `Gloss.Mark`. Icons, rows and buttons get `Tip.On(graphic, title, body)`. A new mechanic needs a `Gloss` term.
+  What a relic or perk does in a fight is noted by Core (`OpenBattle.Activate`, `OpenActivation`) and shown by
+  `View/OpenRelics.cs`; a new relic with an effect in battle needs its key there and in `RelicDef.Keepsake`.
   Green is hull, red damage and danger, orange heat, cyan shields, brass scrap, pink the race, gold relics, violet hazards.
 - Play-test scripts set `Game.SaveFile = "silence_playtest.json"` first, so they never overwrite a real run.
 - Popups share one shape (`Ui.PopHeader`, `Ui.PopClose`, `Ui.PopFooter`): kicker and title top left, the way out without

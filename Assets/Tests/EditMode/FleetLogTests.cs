@@ -169,5 +169,72 @@ namespace Silence.Tests
             Assert.IsTrue(b.Ships.Where(s => s.Side == OpenSide.Player).All(s => p.Seen.Contains(s.Art)), "your own ships too");
             Assert.AreEqual(0, FleetLog.See(p, b).Count, "nothing new the second time");
         }
+
+        [Test]
+        public void ANewShipIsNewUntilItsFleetsTabIsOpened()
+        {
+            var c = ContentLoader.Load(ContentLoader.Concord);
+            var b = Build(c, AtFirstBattle(c, 5), 0);
+            var p = new Profile();
+            var added = FleetLog.See(p, b);
+            CollectionAssert.AreEquivalent(added, p.NewInLog);
+            var theirs = added.Where(a => FleetLog.Entry(a).Faction == "Ascendancy").ToList();
+            Assert.IsNotEmpty(theirs);
+            CollectionAssert.AreEquivalent(theirs, FleetLog.TakeNew(p, "Ascendancy"));
+            Assert.IsEmpty(FleetLog.TakeNew(p, "Ascendancy"), "shown once");
+            CollectionAssert.AreEquivalent(added.Except(theirs), p.NewInLog, "the other fleets' wait for their own tab");
+            CollectionAssert.AreEquivalent(added, p.Seen, "they stay in the log");
+        }
+
+        [Test]
+        public void OnlyEnemyShipsYouDestroyedAreCounted()
+        {
+            var c = ContentLoader.Load(ContentLoader.Concord);
+            var p = new Profile();
+            var b = Build(c, AtFirstBattle(c, 5), 0);
+            var foes = b.Ships.Where(s => s.Side == OpenSide.Enemy && !s.IsCraft).ToList();
+            Assert.Greater(foes.Count, 1);
+            Assert.IsTrue(FleetLog.Finish(p, b), "it met them");
+            Assert.IsEmpty(p.Destroyed, "all of them alive");
+            Assert.IsFalse(FleetLog.Finish(p, b));
+            foreach (var f in foes) f.Hull = 0;
+            foes[0].Escaped = true;
+            b.Ships.First(s => s.Side == OpenSide.Player && !s.Flagship).Hull = 0;
+            Assert.IsTrue(FleetLog.Finish(p, b));
+            Assert.AreEqual(foes.Count - 1, p.Destroyed.Sum(t => t.Count), "not the one that got away, and not your own");
+            foreach (var group in foes.Skip(1).GroupBy(f => f.Art)) Assert.AreEqual(group.Count(), p.DestroyedOf(group.Key));
+            Assert.AreEqual(0, p.DestroyedOf("cho_brood"));
+        }
+
+        [Test]
+        public void AGreatBossInABorrowedHullIsNotTheCommanderWhoseHullItIs()
+        {
+            var b = new OpenBattle(1);
+            var core = b.Add(new OpenShip { Name = "The Assembly", Art = "con_commoncause", Side = OpenSide.Enemy, Hull = 0, MaxHull = 30, Radius = 500 }, 0, 0, 0, 0);
+            b.Add(new OpenShip { Name = "A part of it", Art = "asc_tally", Side = OpenSide.Enemy, Hull = 0, MaxHull = 9, Radius = 500, CoreId = core.Id }, 3000, 0, 0, 0);
+            b.Add(new OpenShip { Name = "Echo", Art = "asc_cruiser", Side = OpenSide.Enemy, Hull = 0, MaxHull = 9, Radius = 500, Echo = true }, 6000, 0, 0, 0);
+            b.Boss = new OpenBoss { Kind = "assembly", CoreId = core.Id };
+            var p = new Profile();
+            Assert.IsFalse(FleetLog.Finish(p, b));
+            Assert.IsEmpty(p.Seen);
+            Assert.IsEmpty(p.Destroyed);
+        }
+
+        [Test]
+        public void EveryCommanderHasADossier()
+        {
+            foreach (var e in FleetLog.Entries)
+            {
+                var who = Dossiers.For(e.Art);
+                if (e.Role == "") { Assert.IsNull(who, e.Art); continue; }
+                Assert.IsNotNull(who, e.Art);
+                Assert.IsNotNull(ArtLibrary.Instance.Sprite(who.Portrait), $"{e.Art}: no {who.Portrait}");
+                foreach (string text in new[] { who.Name, who.Title, who.Tactic, who.Quote }) Assert.IsNotEmpty(text, e.Art);
+                if (e.Role != "Rival") continue;
+                foreach (string text in new[] { who.Trait, who.LastWords, who.Epitaph }) Assert.IsNotEmpty(text, e.Art);
+                Assert.IsNotNull(who.Trophy, e.Art);
+                Assert.IsNotNull(ArtLibrary.Instance.Sprite(who.Trophy.Icon), who.Trophy.Id);
+            }
+        }
     }
 }

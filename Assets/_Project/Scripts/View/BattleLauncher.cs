@@ -16,6 +16,8 @@ namespace Silence.View
         public static string TopShipTitle = "TOP GUN";
         /// <summary>The enemy's opening hail on the field: who speaks and what they say. Empty: none.</summary>
         public static string HailSpeaker = "", HailLine = "";
+        /// <summary>Enemy ships (their art) that are new to the Fleet Log with this battle: the screen says so once it opens.</summary>
+        public static System.Collections.Generic.List<string> NewContacts;
         /// <summary>A run's battle: builds it (shown by <see cref="OpenScreen"/>). Null: the practice fight.</summary>
         public static Func<OpenBattle> CreateField;
         /// <summary>Called when the player leaves the end of a run's battle.</summary>
@@ -36,6 +38,7 @@ namespace Silence.View
             TopShipTitle = "TOP GUN";
             HailSpeaker = "";
             HailLine = "";
+            NewContacts = null;
         }
     }
 
