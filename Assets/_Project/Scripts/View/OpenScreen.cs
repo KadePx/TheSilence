@@ -3582,7 +3582,7 @@ namespace Silence.View
             if (mode == Mode.Busy || mode == Mode.Over || asking || logRoot != null) return;
             if (kb.rKey.wasPressedThisFrame) ToggleRanges();
             if (kb.enterKey.wasPressedThisFrame) { OnEndTurn(); return; }
-            if (kb.f9Key.wasPressedThisFrame) { BotTurn(); return; }
+            if (Debug.isDebugBuild && kb.f9Key.wasPressedThisFrame) { BotTurn(); return; }
             bool ctrl = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
             if (kb.backspaceKey.wasPressedThisFrame || (ctrl && kb.zKey.wasPressedThisFrame)) TakeBack();
             else if (kb.zKey.wasPressedThisFrame) Zoom(new Vector2(Cx, Cy));

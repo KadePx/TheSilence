@@ -41,7 +41,7 @@ namespace Silence.Meta
         void Update()
         {
             var kb = Keyboard.current;
-            if (kb != null && kb.f10Key.wasPressedThisFrame) Toggle(!Running, kb.shiftKey.isPressed ? 6f : 1f);
+            if (Debug.isDebugBuild && kb != null && kb.f10Key.wasPressedThisFrame) Toggle(!Running, kb.shiftKey.isPressed ? 6f : 1f);
             if (!Running || Time.unscaledTime < nextStep) return;
 
             var field = FindAnyObjectByType<OpenScreen>();
