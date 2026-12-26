@@ -7,7 +7,7 @@ namespace Silence.Core.Open
     /// <summary>
     /// The weapons of the content expansion: four new families (rail, arc, graviton, thermal), four more guns of the
     /// older kinds, and the Chorus's own three. Each is an item for a hardpoint on a field run. They have no hex
-    /// version: their <see cref="CardDef"/> is only the name and text the run's lists show.
+    /// version: their <see cref="CardDef"/> is only the name and text the run's lists show. Each has an icon of its own, card_(its id).
     /// </summary>
     public static class Arsenal
     {
@@ -27,20 +27,20 @@ namespace Silence.Core.Open
 
         const int S = OpenMath.Span;
 
-        public static OpenCard RailGun() => Gun("mass_driver", "Rail Gun", 1, 2, new OpenWeapon { Family = "rail", Fore = true, Range = 18 * S, Damage = 6, Pierce = 6 * S });
-        public static OpenCard SpinalRail() => Gun("mass_driver", "Spinal Rail", 2, 3, new OpenWeapon { Family = "rail", Fore = true, Range = 24 * S, Damage = 10, Pierce = 6 * S, BreachBare = true, Source = "lance" });
-        public static OpenCard ArcProjector() => Gun("storm_coil", "Arc Projector", 1, 1, new OpenWeapon { Family = "arc", Fore = true, Sides = true, Range = 10 * S, Damage = 3, Jumps = 2, JumpReach = 5 * S });
-        public static OpenCard StormLattice() => Gun("storm_coil", "Storm Lattice", 1, 2, new OpenWeapon { Family = "arc", Fore = true, Sides = true, Aft = true, Range = 12 * S, Damage = 4, Jumps = 2, JumpReach = 5 * S, Ionise = 1 });
-        public static OpenCard GravitonLance() => Gun("ion_lance", "Graviton Lance", 1, 1, new OpenWeapon { Family = "graviton", Fore = true, Range = 16 * S, Damage = 2, Push = 3 * S });
-        public static OpenCard TractorBeam() => Gun("ion_cannon", "Tractor Beam", 1, 1, new OpenWeapon { Family = "graviton", Fore = true, Sides = true, Range = 10 * S, NoDamage = true, Tether = 2, Source = "other" });
-        public static OpenCard Calefactor() => Gun("plasma_projector", "Calefactor", 1, 1, new OpenWeapon { Family = "thermal", Fore = true, Sides = true, Range = 14 * S, NoDamage = true, HeatDealt = 3, Source = "other" });
-        public static OpenCard SunLance() => Gun("lance_volley", "Sun Lance", 2, 3, new OpenWeapon { Family = "thermal", Fore = true, Range = 22 * S, Damage = 4, Type = OpenDamage.Lance, HeatDealt = 5, Source = "lance" });
-        public static OpenCard Autocannon() => Gun("deck_guns", "Autocannon", 1, 1, new OpenWeapon { Fore = true, Sides = true, Range = 12 * S, Damage = 2, Shots = 2 });
-        public static OpenCard FlechetteBattery() => Gun("flak_lattice", "Flechette Battery", 1, 2, new OpenWeapon { Fore = true, Sides = true, Range = 8 * S, Damage = 3, Sweep = true });
-        public static OpenCard PlasmaSiegeGun() => Gun("plasma_battery", "Plasma Siege Gun", 2, 3, new OpenWeapon { Fore = true, Range = 20 * S, Damage = 4, Type = OpenDamage.Plasma, Splash = 2 * S, SplashBurn = 2 }, 1);
-        public static OpenCard IonTorrent() => Gun("ion_lance", "Ion Torrent", 2, 2, new OpenWeapon { Fore = true, Range = 18 * S, Damage = 2, Type = OpenDamage.Ion, Stacks = 3, StripAll = 4 }, 1);
-        public static OpenCard SynapseArc() => Gun("acid_spit", "Synapse Arc", 1, 1, new OpenWeapon { Family = "arc", Fore = true, Sides = true, Range = 10 * S, Damage = 3, Jumps = 2, JumpReach = 5 * S });
-        public static OpenCard UndertowTendril() => Gun("harpoon_tendril", "Undertow Tendril", 1, 1, new OpenWeapon { Family = "graviton", Fore = true, Sides = true, Range = 10 * S, Damage = 2, Push = 3 * S, PullOnly = true, Snare = true, Source = "other" });
+        public static OpenCard RailGun() => Gun("rail_gun", "Rail Gun", 1, 2, new OpenWeapon { Family = "rail", Fore = true, Range = 18 * S, Damage = 6, Pierce = 6 * S });
+        public static OpenCard SpinalRail() => Gun("spinal_rail", "Spinal Rail", 2, 3, new OpenWeapon { Family = "rail", Fore = true, Range = 24 * S, Damage = 10, Pierce = 6 * S, BreachBare = true, Source = "lance" });
+        public static OpenCard ArcProjector() => Gun("arc_projector", "Arc Projector", 1, 1, new OpenWeapon { Family = "arc", Fore = true, Sides = true, Range = 10 * S, Damage = 3, Jumps = 2, JumpReach = 5 * S });
+        public static OpenCard StormLattice() => Gun("storm_lattice", "Storm Lattice", 1, 2, new OpenWeapon { Family = "arc", Fore = true, Sides = true, Aft = true, Range = 12 * S, Damage = 4, Jumps = 2, JumpReach = 5 * S, Ionise = 1 });
+        public static OpenCard GravitonLance() => Gun("graviton_lance", "Graviton Lance", 1, 1, new OpenWeapon { Family = "graviton", Fore = true, Range = 16 * S, Damage = 2, Push = 3 * S });
+        public static OpenCard TractorBeam() => Gun("tractor_beam", "Tractor Beam", 1, 1, new OpenWeapon { Family = "graviton", Fore = true, Sides = true, Range = 10 * S, NoDamage = true, Tether = 2, Source = "other" });
+        public static OpenCard Calefactor() => Gun("calefactor", "Calefactor", 1, 1, new OpenWeapon { Family = "thermal", Fore = true, Sides = true, Range = 14 * S, NoDamage = true, HeatDealt = 3, Source = "other" });
+        public static OpenCard SunLance() => Gun("sun_lance", "Sun Lance", 2, 3, new OpenWeapon { Family = "thermal", Fore = true, Range = 22 * S, Damage = 4, Type = OpenDamage.Lance, HeatDealt = 5, Source = "lance" });
+        public static OpenCard Autocannon() => Gun("autocannon", "Autocannon", 1, 1, new OpenWeapon { Fore = true, Sides = true, Range = 12 * S, Damage = 2, Shots = 2 });
+        public static OpenCard FlechetteBattery() => Gun("flechette_battery", "Flechette Battery", 1, 2, new OpenWeapon { Fore = true, Sides = true, Range = 8 * S, Damage = 3, Sweep = true });
+        public static OpenCard PlasmaSiegeGun() => Gun("plasma_siege_gun", "Plasma Siege Gun", 2, 3, new OpenWeapon { Fore = true, Range = 20 * S, Damage = 4, Type = OpenDamage.Plasma, Splash = 2 * S, SplashBurn = 2 }, 1);
+        public static OpenCard IonTorrent() => Gun("ion_torrent", "Ion Torrent", 2, 2, new OpenWeapon { Fore = true, Range = 18 * S, Damage = 2, Type = OpenDamage.Ion, Stacks = 3, StripAll = 4 }, 1);
+        public static OpenCard SynapseArc() => Gun("synapse_arc", "Synapse Arc", 1, 1, new OpenWeapon { Family = "arc", Fore = true, Sides = true, Range = 10 * S, Damage = 3, Jumps = 2, JumpReach = 5 * S });
+        public static OpenCard UndertowTendril() => Gun("undertow_tendril", "Undertow Tendril", 1, 1, new OpenWeapon { Family = "graviton", Fore = true, Sides = true, Range = 10 * S, Damage = 2, Push = 3 * S, PullOnly = true, Snare = true, Source = "other" });
 
         static OpenCard Missile(string art, string name, int heat, int cooldown, OpenWeapon w, int crew = 0)
         {
@@ -53,78 +53,80 @@ namespace Silence.Core.Open
             return card;
         }
 
-        public static OpenCard SwarmRockets() => Missile("ripple_salvo", "Swarm Rockets", 1, 1, new OpenWeapon { Damage = 1, Salvo = 6, Speed = 10 * S, Range = 30 * S });
-        public static OpenCard HunterKiller() => Missile("seeker_salvo", "Hunter-Killer", 1, 1, new OpenWeapon { Damage = 3, Seeker = true, Hunter = 3 * S, Speed = 12 * S, Range = 30 * S });
-        public static OpenCard BreachingTorpedo() => Missile("cluster_torpedo", "Breaching Torpedo", 2, 1, new OpenWeapon { Damage = 5, BreachHit = true, Speed = 8 * S });
-        public static OpenCard IonTorpedo() => Missile("cluster_torpedo", "Ion Torpedo", 1, 2, new OpenWeapon { NoDamage = true, Blast = 4 * S, BlastIonise = 3, BlastStrip = 2, Speed = 8 * S });
-        public static OpenCard LanceTorpedo() => Missile("seeker_salvo", "Lance Torpedo", 1, 1, new OpenWeapon { Damage = 4, Type = OpenDamage.Lance, Speed = 14 * S, Range = 30 * S });
-        public static OpenCard GravityBomb() => Missile("cluster_torpedo", "Gravity Bomb", 2, 2, new OpenWeapon { Damage = 2, Blast = 5 * S, BlastPull = 2 * S, BlastDamage = 2, Speed = 8 * S });
-        public static OpenCard BoardingTorpedo() => Missile("cluster_torpedo", "Boarding Torpedo", 1, 2, new OpenWeapon { Damage = 2, Disable = 2, Speed = 8 * S }, 2);
-        public static OpenCard HeavyTorpedo() => Missile("cluster_torpedo", "Heavy Torpedo", 2, 2, new OpenWeapon { Damage = 10, Speed = 6 * S });
+        public static OpenCard SwarmRockets() => Missile("swarm_rockets", "Swarm Rockets", 1, 1, new OpenWeapon { Damage = 1, Salvo = 6, Speed = 10 * S, Range = 30 * S });
+        public static OpenCard HunterKiller() => Missile("hunter_killer", "Hunter-Killer", 1, 1, new OpenWeapon { Damage = 3, Seeker = true, Hunter = 3 * S, Speed = 12 * S, Range = 30 * S });
+        public static OpenCard BreachingTorpedo() => Missile("breaching_torpedo", "Breaching Torpedo", 2, 1, new OpenWeapon { Damage = 5, BreachHit = true, Speed = 8 * S });
+        public static OpenCard IonTorpedo() => Missile("ion_torpedo", "Ion Torpedo", 1, 2, new OpenWeapon { NoDamage = true, Blast = 4 * S, BlastIonise = 3, BlastStrip = 2, Speed = 8 * S });
+        public static OpenCard LanceTorpedo() => Missile("lance_torpedo", "Lance Torpedo", 1, 1, new OpenWeapon { Damage = 4, Type = OpenDamage.Lance, Speed = 14 * S, Range = 30 * S });
+        public static OpenCard GravityBomb() => Missile("gravity_bomb", "Gravity Bomb", 2, 2, new OpenWeapon { Damage = 2, Blast = 5 * S, BlastPull = 2 * S, BlastDamage = 2, Speed = 8 * S });
+        public static OpenCard BoardingTorpedo() => Missile("boarding_torpedo", "Boarding Torpedo", 1, 2, new OpenWeapon { Damage = 2, Disable = 2, Speed = 8 * S }, 2);
+        public static OpenCard HeavyTorpedo() => Missile("heavy_torpedo", "Heavy Torpedo", 2, 2, new OpenWeapon { Damage = 10, Speed = 6 * S });
 
         public static OpenCard MineSpread() => new OpenCard
         {
-            Art = "lay_mines", Name = "Mine Spread", Kind = OpenKind.Mine, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 2,
+            Art = "mine_spread", Name = "Mine Spread", Kind = OpenKind.Mine, Type = CardType.Weapon, Cost = 1, Heat = 1, Cooldown = 2,
             Weapon = new OpenWeapon { Name = "Mine", Mine = true, Damage = 3, Trigger = 1500, Blast = 2 * S, MineRow = 3, Source = "other" },
             Text = "Lay 3 mines in a row astern. Each goes off when an enemy ship moves within 1.5 spans: 3 dmg to every ship within 2 spans, yours too. +1 Heat. Rests 2 turns.",
         };
 
         public static OpenCard DecoyDrone() => new OpenCard
         {
-            Art = "launch_darts", Name = "Decoy Drone", Kind = OpenKind.Mine, Type = CardType.Defense, Cost = 1, Heat = 0, Cooldown = 2,
+            Art = "decoy_drone", Name = "Decoy Drone", Kind = OpenKind.Mine, Type = CardType.Defense, Cost = 1, Heat = 0, Cooldown = 2,
             Weapon = new OpenWeapon { Name = "Decoy", Mine = true, NoDamage = true, Decoy = 2, DecoyReach = 6 * S, Source = "other" },
             Text = "Drop a decoy astern for 2 turns. Enemy missiles aimed at any ship of yours within 6 spans of it fly at the decoy instead and are lost. Rests 2 turns.",
         };
 
         public static OpenCard PointDefence() => new OpenCard
         {
-            Art = "flak_lattice", Name = "Point Defence", Kind = OpenKind.Passive, Type = CardType.Defense, Passive = "point_defence", Reach = 6 * S,
+            Art = "point_defence", Name = "Point Defence", Kind = OpenKind.Passive, Type = CardType.Defense, Passive = "point_defence", Reach = 6 * S,
             Text = "Always on. Each enemy turn, shoots down the first enemy missile that ends its flight within 6 spans of this ship.",
         };
 
-        static OpenCard Sys(string id, string art, string name, string text, int amount = 0, int reach = 0) => new OpenCard
+        static OpenCard Sys(string id, string name, string text, int amount = 0, int reach = 0) => new OpenCard
         {
-            Art = art, Name = name, Kind = OpenKind.Passive, Type = CardType.Defense, Passive = id, Amount = amount, Reach = reach, Text = "Always on. " + text,
+            Art = id, Name = name, Kind = OpenKind.Passive, Type = CardType.Defense, Passive = id, Amount = amount, Reach = reach, Text = "Always on. " + text,
         };
 
-        public static OpenCard ReactiveArmor() => Sys("reactive_armor", "brace", "Reactive Armor", "The first hit on each side of this ship each turn does 3 less.", 3);
-        public static OpenCard AblativePlating() => Sys("ablative_plating", "brace", "Ablative Plating", "+8 hull at the start of every fight, lost first. What is left of it is not kept; damage past it is.", 8);
-        public static OpenCard HeatSink() => Sys("heat_sink", "vent_plasma", "Heat Sink", "This ship's Vent clears 3 more Heat, and the first thermal hit on it each fight adds none.", 3);
-        public static OpenCard ShieldCapacitor() => Sys("shield_capacitor", "ring_shield", "Shield Capacitor", "Shields on every side charge up to 2 past their maximum.", 2);
-        public static OpenCard DamageControl() => Sys("damage_control", "patch_crews", "Damage Control", "As each of this ship's turns begins it puts out its fire; if there is none, closes one Breached side; if none, scrubs 1 Corroded.");
-        public static OpenCard TargetingComputer() => Sys("targeting_computer", "waymind_targeting", "Targeting Computer", "This ship's guns lose nothing at long range and do 1 more at point blank.", 1);
-        public static OpenCard Jammer() => Sys("jammer", "scry_the_void", "Jammer", "Guns more than 12 spans away cannot target this ship, and seekers aimed at it fly as plain missiles: wrecks stop them.", 0, 12 * S);
-        public static OpenCard ColdRunning() => Sys("cold_running", "cold_discipline", "Cold Running", "While this ship has 0 Heat, nothing more than 15 spans away can target it.", 0, 15 * S);
-        public static OpenCard CommandRelay() => Sys("command_relay", "precision_edict", "Command Relay", "+1 command on every turn that begins with this ship within 8 spans of the flagship.", 0, 8 * S);
-        public static OpenCard Magazine() => Sys("magazine", "ripple_salvo", "Magazine", "Every missile and mine launcher on this ship rests a turn less.");
-        public static OpenCard HangarExtension() => Sys("hangar_extension", "launch_darts", "Hangar Extension", "+2 craft in the bay at the start of every fight. They are the first lost and are not kept.", 2);
+        public static OpenCard ReactiveArmor() => Sys("reactive_armor", "Reactive Armor", "The first hit on each side of this ship each turn does 3 less.", 3);
+        public static OpenCard AblativePlating() => Sys("ablative_plating", "Ablative Plating", "+8 hull at the start of every fight, lost first. What is left of it is not kept; damage past it is.", 8);
+        public static OpenCard HeatSink() => Sys("heat_sink", "Heat Sink", "This ship's Vent clears 3 more Heat, and the first thermal hit on it each fight adds none.", 3);
+        public static OpenCard ShieldCapacitor() => Sys("shield_capacitor", "Shield Capacitor", "Shields on every side charge up to 2 past their maximum.", 2);
+        public static OpenCard DamageControl() => Sys("damage_control", "Damage Control", "As each of this ship's turns begins it puts out its fire; if there is none, closes one Breached side; if none, scrubs 1 Corroded.");
+        public static OpenCard TargetingComputer() => Sys("targeting_computer", "Targeting Computer", "This ship's guns lose nothing at long range and do 1 more at point blank.", 1);
+        public static OpenCard Jammer() => Sys("jammer", "Jammer", "Guns more than 12 spans away cannot target this ship, and seekers aimed at it fly as plain missiles: wrecks stop them.", 0, 12 * S);
+        public static OpenCard ColdRunning() => Sys("cold_running", "Cold Running", "While this ship has 0 Heat, nothing more than 15 spans away can target it.", 0, 15 * S);
+        public static OpenCard CommandRelay() => Sys("command_relay", "Command Relay", "+1 command on every turn that begins with this ship within 8 spans of the flagship.", 0, 8 * S);
+        public static OpenCard Magazine() => Sys("magazine", "Magazine", "Every missile and mine launcher on this ship rests a turn less.");
+        public static OpenCard HangarExtension() => Sys("hangar_extension", "Hangar Extension", "+2 craft in the bay at the start of every fight. They are the first lost and are not kept.", 2);
 
         public static OpenCard Afterburners() => new OpenCard
         {
-            Art = "burn", Name = "Afterburners", Kind = OpenKind.Burn, Type = CardType.Maneuver, Cost = 0, Heat = 2, Amount = 3,
+            Art = "afterburners", Name = "Afterburners", Kind = OpenKind.Burn, Type = CardType.Maneuver, Cost = 0, Heat = 2, Amount = 3,
             Text = "Move 3 spans further this turn. Free, once a turn. +2 Heat.",
         };
 
         public static OpenCard TractorProjector()
         {
             var a = TractorBeam();
+            a.Art = "tractor_projector";
             a.Name = a.Weapon.Name = "Tractor Projector";
             return a;
         }
 
-        public static OpenCard SiegeMortar() => Gun("mass_driver", "Siege Mortar", 2, 2, new OpenWeapon { Fore = true, Sides = true, Range = 26 * S, Damage = 7, Indirect = true, MinRange = 10 * S, Source = "lance" });
+        public static OpenCard SiegeMortar() => Gun("siege_mortar", "Siege Mortar", 2, 2, new OpenWeapon { Fore = true, Sides = true, Range = 26 * S, Damage = 7, Indirect = true, MinRange = 10 * S, Source = "lance" });
 
-        public static OpenCard TowCable() => Gun("harpoon_tendril", "Tow Cable", 1, 0, new OpenWeapon { Family = "graviton", Fore = true, Sides = true, Aft = true, Range = 6 * S, NoDamage = true, Push = 4 * S, Source = "other" });
+        public static OpenCard TowCable() => Gun("tow_cable", "Tow Cable", 1, 0, new OpenWeapon { Family = "graviton", Fore = true, Sides = true, Aft = true, Range = 6 * S, NoDamage = true, Push = 4 * S, Source = "other" });
 
         public static OpenCard Detonate() => new OpenCard
         {
-            Art = "sacrificial_ram", Name = "Detonate", Kind = OpenKind.Detonate, Type = CardType.Weapon, Cost = 1, Target = OpenTarget.Ally, Amount = 8, Reach = 3 * S, Stacks = 3,
+            Art = "detonate", Name = "Detonate", Kind = OpenKind.Detonate, Type = CardType.Weapon, Cost = 1, Target = OpenTarget.Ally, Amount = 8, Reach = 3 * S, Stacks = 3,
             Text = "This ship destroys itself: 8 dmg and Burning 3 to every ship within 3 spans, yours too. The ship is lost for good. Click the ship itself to set it off.",
         };
 
         public static OpenCard PyreDetonate()
         {
             var a = Detonate();
+            a.Art = "pyre_detonate";
             a.Name = "Penitent Fire";
             a.CrewCost = 2;
             a.Text = a.Text.Replace("Click the ship", "Costs 2 crew. Click the ship");
@@ -133,7 +135,7 @@ namespace Silence.Core.Open
 
         public static OpenCard FeverSpore() => new OpenCard
         {
-            Art = "spore_pod", Name = "Fever Spore", Kind = OpenKind.Spores, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy, Amount = 3, Reach = 12 * S, Cooldown = 2, CloudHeat = 1,
+            Art = "fever_spore", Name = "Fever Spore", Kind = OpenKind.Spores, Type = CardType.Weapon, Cost = 1, Heat = 1, Target = OpenTarget.Enemy, Amount = 3, Reach = 12 * S, Cooldown = 2, CloudHeat = 1,
             Text = "A fever cloud 6 spans across on an enemy within 12 spans, for 3 turns: no gun fires into, out of or through it, and every ship in it, yours too, gains 1 Heat as your turn begins. +1 Heat. Rests 2 turns.",
         };
 

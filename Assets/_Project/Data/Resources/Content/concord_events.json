@@ -542,7 +542,7 @@
   {
    "id": "free_crews",
    "title": "Free Crews",
-   "art": "event_market",
+   "art": "event_free_crews",
    "body": "A crew whose ship was voted out of the fleet years ago has kept it flying anyway. They have heard where you are going.",
    "choices": [
     {
@@ -597,7 +597,7 @@
   {
    "id": "salvage_skiff",
    "title": "A Skiff on the Beacon",
-   "art": "event_convoy",
+   "art": "event_salvage_skiff",
    "body": "A distress beacon, and under it a skiff with no crew and half a hull. Its log says they were picked up. It does not say by whom.",
    "choices": [
     {
@@ -640,7 +640,7 @@
   {
    "id": "relic_site_crown",
    "title": "Relic Site: The Blank Reach",
-   "art": "event_marker",
+   "art": "event_relic_site_crown",
    "body": "A place the charts leave blank. Nothing here reflects light, and two things are waiting in it that were not made by anyone.\n\nEach is strong. Each takes something back. You may take one, or neither.",
    "choices": [
     {
@@ -683,7 +683,7 @@
   {
    "id": "relic_site_light",
    "title": "Relic Site: The Unlit Shoal",
-   "art": "event_marker",
+   "art": "event_relic_site_light",
    "body": "A place the charts leave blank. Nothing here reflects light, and two things are waiting in it that were not made by anyone.\n\nEach is strong. Each takes something back. You may take one, or neither.",
    "choices": [
     {

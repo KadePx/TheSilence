@@ -112,6 +112,10 @@ namespace Silence.Core.Open
         public string Family;
         /// <summary>It does no damage at all: no band, focus or mark adds to nothing (a tractor beam, a heat projector).</summary>
         public bool NoDamage;
+        /// <summary>What it hits for, in words: "4 dmg", or "no damage" where a 0 would read as a fault.</summary>
+        public string DamageText => NoDamage ? "no damage" : $"{Damage} dmg";
+        /// <summary>Its name and what it hits for, as a callout gives them: "Lance 4", or the name alone when it does no damage.</summary>
+        public string Callout => NoDamage ? Name : $"{Name} {Damage}";
         /// <summary>Rail: the shot goes on through the target to the next enemy behind it within this far (edge to edge), for half damage rounded down. 0: none.</summary>
         public int Pierce;
         /// <summary>Rail: a hit on a side with no shields up opens its plating (Breached).</summary>

@@ -557,7 +557,7 @@
   {
    "id": "silent_verdict",
    "title": "A Silent Verdict",
-   "art": "event_convoy",
+   "art": "event_silent_verdict",
    "body": "A Verdict-class frigate drifts with its lights out. Its Ordinals are at their stations, waiting for an order that never came.",
    "choices": [
     {
@@ -600,7 +600,7 @@
   {
    "id": "needle_wreck",
    "title": "Needles in the Ice",
-   "art": "event_convoy",
+   "art": "event_needle_wreck",
    "body": "Two Needle skirmishers frozen into a comet's tail, one cracked open, one whole and cold.",
    "choices": [
     {
@@ -643,7 +643,7 @@
   {
    "id": "relic_site_crown",
    "title": "Relic Site: The Blank Reach",
-   "art": "event_marker",
+   "art": "event_relic_site_crown",
    "body": "A place the charts leave blank. Nothing here reflects light, and two things are waiting in it that were not made by anyone.\n\nEach is strong. Each takes something back. You may take one, or neither.",
    "choices": [
     {
@@ -686,7 +686,7 @@
   {
    "id": "relic_site_light",
    "title": "Relic Site: The Unlit Shoal",
-   "art": "event_marker",
+   "art": "event_relic_site_light",
    "body": "A place the charts leave blank. Nothing here reflects light, and two things are waiting in it that were not made by anyone.\n\nEach is strong. Each takes something back. You may take one, or neither.",
    "choices": [
     {

@@ -38,6 +38,21 @@ namespace Silence.Tests
         }
 
         [Test]
+        public void AGunThatDoesNoDamageIsNamedWithoutANumber()
+        {
+            var heat = FieldBattle.FamilyGun("ascendancy", false);
+            Assert.IsTrue(heat.NoDamage, "the heat projector");
+            Assert.AreEqual("no damage", heat.DamageText);
+            Assert.AreEqual("4 dmg", Gun("Lance", 4, true, true).DamageText);
+
+            var b = Setup(out _, out var enemy, Gun("Lance", 4, true, true), heat);
+            b.Start();
+            StringAssert.Contains("Lance 4", enemy.IntentText);
+            StringAssert.Contains("Heat projector", enemy.IntentText);
+            StringAssert.DoesNotContain("projector 0", enemy.IntentText);
+        }
+
+        [Test]
         public void AGunOutOfArcHoldsItsFire()
         {
             var b = Setup(out _, out var enemy, Gun("Lance", 4, true, false), Gun("Broadside", 3, false, true));

@@ -3,7 +3,7 @@
   {
    "id": "drifting_hulk",
    "title": "A Drifting Hulk",
-   "art": "event_convoy",
+   "art": "event_drifting_hulk",
    "body": "A dead Concord hauler turns slowly in the dark. Its holds are full of things that were alive.\n\nWe are hungry.",
    "choices": [
     {
@@ -46,7 +46,7 @@
   {
    "id": "the_voice",
    "title": "The Voice",
-   "art": "event_convoy",
+   "art": "event_the_voice",
    "body": "For a moment the voice beyond the Reef is very clear. It says our name. It says it again, closer.\n\nSome of us want to answer.",
    "choices": [
     {
@@ -82,7 +82,7 @@
   {
    "id": "spawning_pool",
    "title": "A Warm Pool",
-   "art": "event_convoy",
+   "art": "event_spawning_pool",
    "body": "A gas giant's moon, warm under the ice. A good place to grow.",
    "choices": [
     {
@@ -125,7 +125,7 @@
   {
    "id": "lost_mote",
    "title": "Lost Motes",
-   "art": "event_convoy",
+   "art": "event_lost_mote",
    "body": "A cloud of motes drifts alone, cut off from some other Cantor long ago. They have forgotten how to be part of anything.",
    "choices": [
     {
@@ -162,7 +162,7 @@
   {
    "id": "derelict_relic",
    "title": "Something Old",
-   "art": "event_convoy",
+   "art": "event_derelict_relic",
    "body": "An Antecessor structure, dark and dead. Something inside it is still warm.",
    "choices": [
     {
@@ -267,7 +267,7 @@
   {
    "id": "hunting_song",
    "title": "A Hunting Song",
-   "art": "event_convoy",
+   "art": "event_hunting_song",
    "body": "An Ascendancy picket sits alone at the edge of the Reef, its lights low. It has not seen us.",
    "choices": [
     {
@@ -310,7 +310,7 @@
   {
    "id": "molt",
    "title": "Molting",
-   "art": "event_convoy",
+   "art": "event_molt",
    "body": "The Cantor's bell has grown too tight. It wants to shed.",
    "choices": [
     {
@@ -353,7 +353,7 @@
   {
    "id": "concord_listener",
    "title": "A Listener",
-   "art": "event_convoy",
+   "art": "event_concord_listener",
    "body": "A Concord survey skiff has been following us for a day, recording our song. Its crew have stopped arguing. They are only listening now.",
    "choices": [
     {
@@ -402,7 +402,7 @@
   {
    "id": "lost_brood",
    "title": "A Lost Brood",
-   "art": "event_convoy",
+   "art": "event_lost_brood",
    "body": "A brood of ours, budded by some other Cantor long ago and left behind. It has been waiting a long time for a song.",
    "choices": [
     {
@@ -439,7 +439,7 @@
   {
    "id": "wild_chorister",
    "title": "A Wild Chorister",
-   "art": "event_convoy",
+   "art": "event_wild_chorister",
    "body": "A Chorister drifting alone, feral, snapping at its own tendrils.",
    "choices": [
     {
@@ -475,7 +475,7 @@
   {
    "id": "relic_site_crown",
    "title": "Relic Site: The Blank Reach",
-   "art": "event_marker",
+   "art": "event_relic_site_crown",
    "body": "A place the charts leave blank. Nothing here reflects light, and two things are waiting in it that were not made by anyone.\n\nEach is strong. Each takes something back. You may take one, or neither.",
    "choices": [
     {
@@ -518,7 +518,7 @@
   {
    "id": "relic_site_light",
    "title": "Relic Site: The Unlit Shoal",
-   "art": "event_marker",
+   "art": "event_relic_site_light",
    "body": "A place the charts leave blank. Nothing here reflects light, and two things are waiting in it that were not made by anyone.\n\nEach is strong. Each takes something back. You may take one, or neither.",
    "choices": [
     {

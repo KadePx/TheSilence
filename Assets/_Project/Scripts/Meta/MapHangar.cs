@@ -247,9 +247,10 @@ namespace Silence.Meta
         {
             var w = a.Weapon;
             if (w == null) return a.Kind == OpenKind.Launch ? "Hangar" : "System";
-            if (w.Missile) return $"{w.Damage} dmg, any arc";
-            if (w.Mine) return $"{w.Damage} dmg, laid astern";
-            return $"{w.Damage} dmg, range {w.Range / 1000f:0.#}";
+            string dmg = w.NoDamage ? "" : w.DamageText + ", "; // the line is short: one that does no damage says only where it reaches
+            if (w.Missile) return dmg + "any arc";
+            if (w.Mine) return dmg + "laid astern";
+            return dmg + $"range {w.Range / 1000f:0.#}";
         }
 
         RectTransform SocketCard(RectTransform d, BayTarget b, ItemState item, float x, float y, bool alive)

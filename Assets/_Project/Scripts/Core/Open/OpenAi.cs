@@ -81,12 +81,12 @@ namespace Silence.Core.Open
             if (w != null)
             {
                 ship.IntentTargetId = t.Id;
-                ship.IntentText = ship.Feral ? $"FERAL  {w.Name} {w.Damage}" : $"{w.Name} {w.Damage}";
+                ship.IntentText = ship.Feral ? "FERAL  " + w.Callout : w.Callout;
                 // the rest of its guns that bear from here, on the same target or the best other one
                 if (!OneGun(b, ship))
                     foreach (var other in ship.Weapons)
                         if (other != w && !other.Missile && other.Disabled == 0 && (BestShot(b, ship, t.Id, other).Item1 ?? BestShot(b, ship, -1, other).Item1) != null)
-                            ship.IntentText += $" + {other.Name} {other.Damage}";
+                            ship.IntentText += " + " + other.Callout;
                 b.Spot(ship, t);
                 return;
             }

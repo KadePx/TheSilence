@@ -1966,7 +1966,8 @@ namespace Silence.View
                 {
                     if (shot.TargetId != id) continue;
                     if (!first) text.Append(" + ");
-                    text.Append(shot.Weapon).Append(' ').Append(shot.Damage);
+                    text.Append(shot.Weapon);
+                    if (shot.Damage > 0) text.Append(' ').Append(shot.Damage);
                     first = false;
                 }
                 text.Append(" AT ").Append(battle.Get(id).Name);
@@ -2346,7 +2347,7 @@ namespace Silence.View
             var sh = shown[s.Id];
             return $"{Hu}Hull {sh.Hull}/{s.MaxHull}{E}\n{Sh}Shields fore {sh.Arcs[0]}, starboard {sh.Arcs[1]}, aft {sh.Arcs[2]}, port {sh.Arcs[3]}{E}\n"
                 + $"{Ar}Armor fore {s.Armor[0]}, starboard {s.Armor[1]}, aft {s.Armor[2]}, port {s.Armor[3]}{E}\n{Sh}Speed {s.MaxSpeed} spans{E}\n"
-                + string.Join("\n", s.Weapons.Select(w => $"{w.Name}: {Dm}{w.Damage} dmg{E}, {w.ArcText}, range {w.Range / 1000f:0.#}" + (w.Type == OpenDamage.Lance ? ", ignores armor" : "")))
+                + string.Join("\n", s.Weapons.Select(w => $"{w.Name}: {Dm}{w.DamageText}{E}, {w.ArcText}, range {w.Range / 1000f:0.#}" + (w.Type == OpenDamage.Lance ? ", ignores armor" : "")))
                 + (s.IntentText != "" ? $"\n{Dm}{s.IntentText}{E}" : "");
         }
 
@@ -2470,10 +2471,15 @@ namespace Silence.View
                         {
                             // how many enemies this weapon can hit from here, right now; none: ready, but dimmed
                             if (targets == 0) Ui.Fill(well.transform, "Dim", 4, 4, SlotSize - 8, SlotSize - 8, new Color(0f, 0f, 0f, 0.3f));
-                            Chip(well.transform, targets == 0 ? "NO SHOT" : $"{targets} IN {(a.Weapon.Missile ? "RANGE" : "ARC")}", targets == 0 ? Muted : Skin.Good);
+                            Chip(well.transform, targets == 0 ? "NO SHOT" : $"{targets} IN {(a.Weapon.Missile ? "RANGE" : "ARC")}|{targets} FOES", targets == 0 ? Muted : Skin.Good);
                         }
                         // names wrap onto two lines so neighbours never run together; two rows have no room for them (hover names it)
-                        if (!twoRows) Ui.Label(handRoot, a.Name.ToUpperInvariant(), Skin.Stencil, 12, why == null ? Skin.Text : Muted, x - 2, y + SlotSize + 5, SlotSize + 4, 30, TextAlignmentOptions.Top);
+                        if (!twoRows)
+                        {
+                            // the smallest slots take the lighter weight, which is narrower: a word like PROJECTOR fits under them only in that
+                            var name = Ui.Label(handRoot, a.Name.ToUpperInvariant(), SlotSize < 70f ? Skin.Body : Skin.Stencil, 12, why == null ? Skin.Text : Muted, x - 2, y + SlotSize + 5, SlotSize + 4, 30, TextAlignmentOptions.Top);
+                            if (name.preferredWidth > SlotSize + 4 && LongNames.TryGetValue(name.text, out string broken)) name.text = broken;
+                        }
                         x += SlotStep;
                     }
                     x += GroupGap - (SlotStep - SlotSize);
@@ -2509,6 +2515,12 @@ namespace Silence.View
             }
             DrawDescription();
         }
+
+        /// <summary>Names of one long word, and where each breaks when its slot is too narrow for it.</summary>
+        static readonly Dictionary<string, string> LongNames = new Dictionary<string, string>
+        {
+            { "AFTERBURNERS", "AFTER-BURNERS" }, { "AUTOCANNON", "AUTO-CANNON" }, { "CALEFACTOR", "CALE-FACTOR" },
+        };
 
         // The ability bar's groups, in the order they are shown and numbered.
         static readonly string[] GroupNames = { "WEAPONS", "MOVEMENT", "DEFENCE", "SYSTEMS" };
@@ -2570,8 +2582,10 @@ namespace Silence.View
             string text = null; Color col = Skin.Text;
             switch (c.Kind)
             {
-                case OpenKind.Fire when c.Weapon != null: text = c.Weapon.Damage.ToString(); col = Skin.Bad; break;
-                case OpenKind.Mine when c.Weapon != null: text = c.Weapon.Damage.ToString(); col = Skin.Bad; break;
+                case OpenKind.Fire: case OpenKind.Mine:
+                    // one that only pulls, heats or lures has no damage to show
+                    if (c.Weapon != null && !c.Weapon.NoDamage) { text = c.Weapon.Damage.ToString(); col = Skin.Bad; }
+                    break;
                 case OpenKind.Shields: text = "+" + c.Amount; col = Skin.Cyan; break;
                 case OpenKind.Repair: text = "+" + c.Amount; col = Skin.Good; break;
                 case OpenKind.Brace: case OpenKind.HoldLine: text = "+" + c.Amount; col = ArmorCol; break;
@@ -2586,31 +2600,41 @@ namespace Silence.View
             Ui.Label(well, text, Skin.Stencil, 12, col, SlotSize - 30, 26, 26, 14, TextAlignmentOptions.Center);
         }
 
-        /// <summary>A short state along the bottom of a slot, on a dark chip so it reads over the picture.</summary>
+        /// <summary>
+        /// A short state along the bottom of a slot, on a dark chip so it reads over the picture. Slots shrink as a ship
+        /// gains abilities, so a long state has a shorter wording too, "ALWAYS ON|PASSIVE": the first that fits is shown.
+        /// </summary>
         void Chip(Transform well, string text, Color col)
         {
-            Ui.Fill(well, "Chip", 4, SlotSize - 24, SlotSize - 8, 20, ChipBg);
-            var t = Ui.Label(well, text, Skin.Stencil, 12, col, 0, SlotSize - 21, SlotSize, 14, TextAlignmentOptions.Center);
+            float room = SlotSize - 8;
+            Ui.Fill(well, "Chip", 4, SlotSize - 24, room, 20, ChipBg);
+            var t = Ui.Label(well, "", Skin.Stencil, 12, col, 0, SlotSize - 21, SlotSize, 14, TextAlignmentOptions.Center);
             t.textWrappingMode = TextWrappingModes.NoWrap;
+            foreach (string wording in text.Split('|'))
+            {
+                t.text = wording;
+                if (t.preferredWidth <= room) break;
+            }
         }
 
-        /// <summary>Why an ability cannot be used, in a word or two.</summary>
+        /// <summary>The number key that uses an ability, or nothing past the tenth.</summary>
         string BarKey(OpenCard card)
         {
             int i = barOrder.IndexOf(card);
             return i >= 0 && i < 10 ? ((i + 1) % 10).ToString() : "";
         }
 
+        /// <summary>Why an ability cannot be used, in a word or two (worded for <see cref="Chip"/>).</summary>
         string Short(OpenShip s, OpenCard a)
         {
             if (a.Stolen) return "STOLEN";
             if (a.CrewCost > 0 && a.CrewCost > battle.Ordinals) return "NO CREW";
-            if (s.Silenced > 0 && a.Kind != OpenKind.Fire && a.Kind != OpenKind.Passive) return "SILENCED";
-            if (a.Kind == OpenKind.Fire && a.Weapon != null && a.Weapon.Disabled > 0) return "KNOCKED OUT";
+            if (s.Silenced > 0 && a.Kind != OpenKind.Fire && a.Kind != OpenKind.Passive) return "SILENCED|SILENT";
+            if (a.Kind == OpenKind.Fire && a.Weapon != null && a.Weapon.Disabled > 0) return "KNOCKED OUT|OFFLINE";
             if (a.Wait > 0) return a.Cooldown == 0 ? (a.Kind == OpenKind.Fire ? "FIRED" : "USED") : $"REST {a.Wait}";
-            if (a.Kind == OpenKind.Passive) return "ALWAYS ON";
-            if (a.Kind == OpenKind.Guard && s.Guarding) return "ON GUARD";
-            if (s.AP < System.Math.Max(1, a.Cost)) return s.AP == 0 ? "NO AP" : $"NEED {a.Cost} AP";
+            if (a.Kind == OpenKind.Passive) return "ALWAYS ON|PASSIVE";
+            if (a.Kind == OpenKind.Guard && s.Guarding) return "ON GUARD|ACTIVE";
+            if (s.AP < System.Math.Max(1, a.Cost)) return s.AP == 0 ? "NO AP" : $"NEED {a.Cost} AP|LOW AP";
             if (a.Kind == OpenKind.Burn) return "NO ROOM";
             if (a.Kind == OpenKind.Launch) return battle.Hangar <= 0 ? "EMPTY" : "MAX OUT";
             return "NOT NOW";
@@ -2997,7 +3021,7 @@ namespace Silence.View
             else if (hoverShip >= 0 && battle.Ships[hoverShip].Side == OpenSide.Enemy)
             {
                 var e = battle.Ships[hoverShip];
-                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + (battle.Boss != null && e.Id == battle.Boss.CoreId ? Bosses.Describe(battle) + "  " : "") + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.Damage} dmg, {w.ArcText}, range {w.Range / 1000}." + (w.Type == OpenDamage.Lance ? " Ignores armor." : w.Type == OpenDamage.Plasma && w.Stacks > 0 ? $" Burning {w.Stacks} past shields." : w.Type == OpenDamage.Ion ? $" Strips shields, Ionised {w.Stacks}." : w.Type == OpenDamage.Acid && w.Stacks > 0 ? $" Corroded {w.Stacks} where it reaches the plating." : "") + (w.Missile ? $" Flies {w.Speed / 1000} spans a turn." : "") + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "") + EnemyFamily(w)))
+                hint.text = $"<color=#d9573f>{e.Name.ToUpperInvariant()}</color>  " + (battle.Boss != null && e.Id == battle.Boss.CoreId ? Bosses.Describe(battle) + "  " : "") + StatusWords(e) + string.Join("  ", e.Weapons.Select(w => $"{w.Name}: {w.DamageText}, {w.ArcText}, range {w.Range / 1000}." + (w.Type == OpenDamage.Lance ? " Ignores armor." : w.Type == OpenDamage.Plasma && w.Stacks > 0 ? $" Burning {w.Stacks} past shields." : w.Type == OpenDamage.Ion ? $" Strips shields, Ionised {w.Stacks}." : w.Type == OpenDamage.Acid && w.Stacks > 0 ? $" Corroded {w.Stacks} where it reaches the plating." : "") + (w.Missile ? $" Flies {w.Speed / 1000} spans a turn." : "") + (w.Seeker ? " Seeker: wrecks do not stop it." : "") + (w.Blast > 0 ? $" Bursts: {w.BlastDamage} to every other ship within {w.Blast / 1000} spans." : "") + EnemyFamily(w)))
                     + (e.MineEvery > 0 && e.MineWeapon != null ? $"  Minelayer: every {e.MineEvery} turns it lays a Mine astern, {e.MineWeapon.Damage} dmg to every ship within {e.MineWeapon.Blast / 1000} spans of it." : "")
                     + (e.FlakReach > 0 ? $"  Flak: each turn it shoots down one salvo and hits every craft within {e.FlakReach / 1000} spans." : "")
                     + (e.Spotter > 0 ? $"  Spotter: every third turn the ship it aims at is Marked {e.Spotter}." : "")
@@ -3099,7 +3123,7 @@ namespace Silence.View
         static string EnemyFamily(OpenWeapon w)
             => (w.Pierce > 0 ? $" Goes on through to the next of your ships behind within {w.Pierce / 1000} spans, for half." : "")
              + (w.Jumps > 0 ? $" Jumps to your nearest other ship within {w.JumpReach / 1000} spans for 1 less, up to {w.Jumps} times." : "")
-             + (w.HeatDealt > 0 ? $" No damage: your ship gains {w.HeatDealt} Heat." : "")
+             + (w.HeatDealt > 0 ? $" Your ship gains {w.HeatDealt} Heat." : "")
              + (w.Push > 0 ? $" Shoved {w.Push / 1000} spans {(w.PullOnly ? "toward it" : "away")}; into a rock: {OpenBattle.ShoveRockDamage} dmg." : "")
              + (w.Tether > 0 ? $" Tethered {w.Tether}." : "");
 

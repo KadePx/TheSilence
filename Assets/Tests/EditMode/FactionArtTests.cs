@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Silence.Core.Open;
 using Silence.Data;
 
 namespace Silence.Tests
@@ -86,6 +88,28 @@ namespace Silence.Tests
             {
                 var f = ContentLoader.Load(faction).Faction;
                 return (f.YardSold, f.YardMended);
+            }
+        }
+
+        /// <summary>Two weapons with one icon cannot be told apart in the hold, and one with none is an empty tile.</summary>
+        [Test]
+        public void EveryArsenalWeaponAndSystemHasAnIconOfItsOwn()
+        {
+            foreach (string id in Arsenal.Ids)
+            {
+                Assert.AreEqual(id, Arsenal.Ability(id).Art, $"{id} borrows another's icon");
+                Assert.IsNotNull(ArtLibrary.Instance.Sprite("card_" + id), $"no card_{id}: add it, then Silence > Rebuild Art Library");
+            }
+        }
+
+        [Test]
+        public void EveryEventHasAPictureNoOtherEventOfThatFleetUses([Values("ascendancy", "concord", "chorus")] string faction)
+        {
+            var used = new HashSet<string>();
+            foreach (var e in ContentLoader.Load(faction).Events)
+            {
+                Assert.IsNotNull(ArtLibrary.Instance.Sprite(e.Art), $"{faction}, {e.Title}: no picture {e.Art}");
+                Assert.IsTrue(used.Add(e.Art), $"{faction}, {e.Title}: {e.Art} is another event's picture");
             }
         }
 
